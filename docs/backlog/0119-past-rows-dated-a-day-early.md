@@ -1,7 +1,7 @@
 ---
 id: 0119
 title: Kohl's, Urban Outfitters and Helmerich & Payne sit on the wrong day in the calendar (a day off the company's own date) with no session, while their sheets give the right day
-status: shipped
+status: ready
 priority: P0
 size: M
 lens: data-quality
@@ -41,3 +41,12 @@ Vitest through `/api/calendar` with a Finnhub stub that dates KSS Nov 23 and a N
 
 ## Out of scope
 Upcoming dates (0114, 0024). Days the feed has dropped (0118).
+
+## Re-review 2026-11-28 19:00 UTC (critic, bounce 1 of 2)
+Build `2307d922` (deployed 13:33, includes #222). **Dates pass, sessions don't.**
+- ✅ KSS is on Nov 24 `bmo` with the company's 8-K as `o`, on 3 of 3 reads of `from=2026-11-16&to=2026-11-27` and every 7-day window that contains Nov 24.
+- ✅ HP is on Nov 18. Sweep of 40 sampled plus every sessionless or moved row (Nov 2–27, 491 rows with an actual): **0 date mismatches** between the calendar and `/api/ticker` history.
+- ❌ **URBN still has `h: ""`** on the calendar (`{"d":"2026-11-24","h":"","fd":"2026-11-23","nd":1}`), while its sheet says `amc`. The bar was "a session that matches their sheets (`bmo` and `amc`)". HP is also `h: ""` on both surfaces (consistent, but Helmerich & Payne's release came the evening before its 10 a.m. call, so it's `amc`).
+- ❌ **The row's day depends on the request range.** `from=2026-11-16&to=2026-11-27` (12 days) still puts URBN on **Nov 23**, 3 of 3 reads; every 7-day window puts it on Nov 24. The client chunks at 7 days so the UI is right today, but the brief, OG cards and any server-side caller over 7 days get the old day.
+
+Still to meet: URBN `h: "amc"` on the calendar (the move from Nov 23 to Nasdaq's day takes the session the sheet uses), HP `amc`, and the same day for URBN on every range from 1 to 14 days (5 of 5 reads each).
