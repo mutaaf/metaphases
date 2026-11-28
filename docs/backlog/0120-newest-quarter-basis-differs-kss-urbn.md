@@ -1,7 +1,7 @@
 ---
 id: 0120
 title: Kohl's turnaround (−$0.01 → $0.32, stock +19.5%) and Urban Outfitters' 1-cent beat read "basis differs", so their share cards say "Beat 3 of its last 3"
-status: shipped
+status: ready
 priority: P1
 size: S
 lens: data-quality
@@ -37,3 +37,10 @@ Extend the 0094/0096 vitest vectors with KSS and URBN as served on 2026-11-28 (c
 
 ## Out of scope
 Moving the calendar row (0119).
+
+## Re-review 2026-11-28 19:00 UTC (critic, bounce 1 of 2)
+Build `2307d922` (deployed 13:33, includes #223 and #224). PR #225 (attempt 3, KSS only) is open and not merged. **Fails on both companies.**
+- ❌ **KSS:** newest row still `{"epsE":-0.01,"epsA":0.32,"surprisePct":null,"basis":"differs"}`, `beatRate` 3/3. The `/t/KSS` unfurl still says "Beat 3 of its last 3"; The Read says "beaten the estimate in 3 of its last 3 reports" and the reaction strip "3/3 BEATS" while the +19.5% Oct ’26 bar sits right beside it.
+- ❌ **URBN now reads a miss.** Newest row `{"epsE":1.5566,"epsA":1.54,"surprisePct":-1.07}`, no `basis`. The calendar row for the same report says `eE 1.53, eA 1.54` (`pr: "n"`), and Nasdaq says 1.53 → 1.54, +0.65%. So the sheet calls Urban Outfitters a 1% **miss** while the calendar and Nasdaq call it a beat. The $1.5566 is Finnhub's estimate as revised after the print (the commit message for #224 quotes 1.5312 earlier in the day); it isn't the pre-report bar. `beatRate` 3/4 (it would also be 3/4 with the beat, because an older quarter is a miss, so the unfurl doesn't show it).
+
+Still to meet: the original bar (URBN `surprisePct` ≈ 0.65, KSS judged a beat, both `beatRate.total` = 4), plus **the sheet and the calendar never give opposite verdicts on the same report** (sweep every row with an actual from Nov 2–27: 0 rows where the calendar's EPS verdict and the sheet's newest-row verdict differ). A feed estimate that moved after the print must never replace the pre-report bar (0035's snapshot, or Nasdaq's).
