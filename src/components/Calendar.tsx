@@ -37,8 +37,19 @@ const PER_CELL = 3;
 // that nobody does: Japan's megabanks and hundreds of small caps can (0051).
 const WEEKDAY_LONG = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const NONE_OURS = "None of the companies we follow";
-function EmptyTag() {
+// 0122: an empty cell on a day others report shows how many, and the day's drawer lists them; never "none".
+function OthersChip({ n }: { n: number }) {
+  return <span className="more more-others" data-testid="cell-others" title={`${n} ${n === 1 ? "company outside this filter reports" : "companies outside this filter report"}: tap the day to see ${n === 1 ? "it" : "them"}`}>+{n}<small>{n === 1 ? "other" : "others"}</small></span>;
+}
+// Only "Most popular" counts the others in a cell: a narrow filter (watchlist, sector…) would read "+140" every day.
+function useCellOthers(dated: number, events: EarningsEvent[], all: EarningsEvent[], today: string, show: boolean) {
   const { prefs } = useStore();
+  if (!show || dated > 0 || prefs.filter !== "popular" || prefs.sector) return 0;
+  return dayCount(events, all, today).more.length;
+}
+function EmptyTag({ others = 0 }: { others?: number }) {
+  const { prefs } = useStore();
+  if (others > 0) return <OthersChip n={others} />;
   // Watchlist, holdings, S&P 500, mega caps or a sector: plenty of ours may report.
   if (!["popular", "everything"].includes(prefs.filter) || prefs.sector) return <span className="empty-tag">None with these filters</span>;
   return <span className="empty-tag empty-none"><Term k="follow">{NONE_OURS}</Term></span>;
@@ -132,7 +143,7 @@ function TileButton({ e, size = 44 }: { e: EarningsEvent; size?: number }) {
   );
 }
 
-function DayCell({ day, events, inMonth, today, next, macro, onOpen, unknown }: { day: string; events: EarningsEvent[]; inMonth: boolean; today: string; next: string; macro: MacroEvent[]; onOpen: () => void; unknown?: "loading" | "failed" }) {
+function DayCell({ day, events, all = events, inMonth, today, next, macro, onOpen, unknown }: { day: string; events: EarningsEvent[]; all?: EarningsEvent[]; inMonth: boolean; today: string; next: string; macro: MacroEvent[]; onOpen: () => void; unknown?: "loading" | "failed" }) {
   const d = parse(day);
   const holiday = HOLIDAY[day];
   const isNext = day === next;
@@ -142,9 +153,14 @@ function DayCell({ day, events, inMonth, today, next, macro, onOpen, unknown }: 
   const dated = splitClosed(events, todayISO()).dated.length;
   // 0067: a holiday cell holding the feed's projections says so, to the eye and to a screen reader.
   const unconfirmedN = holiday ? events.length - dated : 0;
-  const aria = unconfirmedN > 0 ? `${fmtLong(day)}: market closed for ${holiday}. ${unconfirmedN} report date${unconfirmedN === 1 ? "" : "s"} not confirmed inside` : undefined;
+  // 0122: the same "N other companies do" count the day's drawer gives.
+  // Same rule as the drawer: no dated row in the filter (unconfirmed tiles don't count), but others report.
+  const others = useCellOthers(dated, events, all, today, inMonth && !holiday && !unknown);
+  const aria = unconfirmedN > 0 ? `${fmtLong(day)}: market closed for ${holiday}. ${unconfirmedN} report date${unconfirmedN === 1 ? "" : "s"} not confirmed inside`
+    : others > 0 ? `${fmtLong(day)}: none with this filter, ${others} other ${others === 1 ? "company reports" : "companies report"}` : undefined;
+  const open = events.length > 0 || others > 0;
   return (
-    <div className={`cell ${inMonth ? "" : "out"} ${isNext ? "next" : ""} ${past ? "past" : ""} ${holiday ? "holiday" : ""}`} aria-label={aria} onClick={events.length ? onOpen : undefined} role={events.length ? "button" : undefined} tabIndex={events.length ? 0 : -1} onKeyDown={(e) => e.key === "Enter" && events.length && onOpen()}>
+    <div className={`cell ${inMonth ? "" : "out"} ${isNext ? "next" : ""} ${past ? "past" : ""} ${holiday ? "holiday" : ""}`} aria-label={aria} onClick={open ? onOpen : undefined} role={open ? "button" : undefined} tabIndex={open ? 0 : -1} onKeyDown={(e) => e.key === "Enter" && open && onOpen()}>
       <div className="cell-head">
         {isNext ? (
           <span className="next-badge"><i />{MON3[d.getMonth()]} {String(d.getDate()).padStart(2, "0")} · {day === today ? "Today" : "Next trading day"}</span>
@@ -165,11 +181,12 @@ function DayCell({ day, events, inMonth, today, next, macro, onOpen, unknown }: 
         !inMonth ? null
           : unknown === "failed" ? <span className="empty-tag unknown-tag">Didn't load</span>
           : unknown === "loading" ? null
-          : <EmptyTag />
+          : <EmptyTag others={others} />
       ) : (
         <div className="cell-tiles">
           {events.slice(0, PER_CELL).map((e) => <TileButton key={e.s} e={e} />)}
           {events.length > PER_CELL && <span className="more">+{events.length - PER_CELL}</span>}
+          {others > 0 && <OthersChip n={others} />}
         </div>
       )}
       {EARLY_CLOSE[day] && <span className="early">{EARLY_CLOSE[day]}</span>}
@@ -538,9 +555,9 @@ export function CalendarPage({ onSearch }: { onSearch: () => void }) {
             loading && !data ? (
               <div key={d} className="cell"><Skeleton w={60} h={10} /><div className="cell-tiles"><Skeleton w={44} h={44} /><Skeleton w={44} h={44} /><Skeleton w={44} h={44} /></div></div>
             ) : view === "week" ? (
-              <WeekColumn key={d} day={d} events={byDay[d] ?? []} checking={checkingDays.has(d)} loaded={covered(d)} failed={unknownDay(d) === "failed" || failedDays.has(d)} next={next} macro={macroByDay[d] ?? []} />
+              <WeekColumn key={d} day={d} events={byDay[d] ?? []} all={allByDay[d] ?? []} checking={checkingDays.has(d)} loaded={covered(d)} failed={unknownDay(d) === "failed" || failedDays.has(d)} next={next} macro={macroByDay[d] ?? []} />
             ) : (
-              <DayCell key={d} day={d} events={byDay[d] ?? []} unknown={unknownDay(d) ?? (failedDays.has(d) ? "failed" : undefined)} inMonth={inMonth(d)} today={today} next={next} macro={macroByDay[d] ?? []} onOpen={() => openDrawer(d)} />
+              <DayCell key={d} day={d} events={byDay[d] ?? []} all={allByDay[d] ?? []} unknown={unknownDay(d) ?? (failedDays.has(d) ? "failed" : undefined)} inMonth={inMonth(d)} today={today} next={next} macro={macroByDay[d] ?? []} onOpen={() => openDrawer(d)} />
             ),
           )}
         </div>
@@ -550,16 +567,21 @@ export function CalendarPage({ onSearch }: { onSearch: () => void }) {
   );
 }
 
-function WeekColumn({ day, events, next, macro, failed, loaded, checking = false }: { day: string; events: EarningsEvent[]; next: string; macro: MacroEvent[]; failed?: boolean; loaded?: boolean; checking?: boolean }) {
+function WeekColumn({ day, events, all = events, next, macro, failed, loaded, checking = false }: { day: string; events: EarningsEvent[]; all?: EarningsEvent[]; next: string; macro: MacroEvent[]; failed?: boolean; loaded?: boolean; checking?: boolean }) {
   const d = parse(day);
   const dated = splitClosed(events, todayISO()).dated.length;
+  const others = useCellOthers(dated, events, all, todayISO(), !!loaded && !failed && !HOLIDAY[day]);
+  const othersBtn = others > 0 && (
+    // 0122: the week has no drawer, so the count opens that day's view, where "more reporting" lists them.
+    <button className="wcol-others" aria-label={`${others} other ${others === 1 ? "company reports" : "companies report"} on ${fmtLong(day)}: open the day view`} onClick={() => { actions.setPref("view", "day"); setParam("d", day); }}><OthersChip n={others} /></button>
+  );
   return (
     <div className={`wcol ${day === next ? "next" : ""}`}>
       <div className="cell-head"><span className="cell-date">{MON3[d.getMonth()]} <b>{String(d.getDate()).padStart(2, "0")}</b></span>{!failed && !(HOLIDAY[day] && !dated) && <span className="cell-count">{dated}</span>}</div>
       {macro.map((m) => <span key={m.key} className={`mtag kind-${m.kind}`}>{m.name}</span>)}
       {HOLIDAY[day] && <span className="empty-tag">Market closed · {HOLIDAY[day]}</span>}
       {failed && !HOLIDAY[day] && !events.length && <span className="empty-tag unknown-tag">Didn't load</span>}
-      {loaded && !failed && !HOLIDAY[day] && !events.length && <EmptyTag />}
+      {loaded && !failed && !HOLIDAY[day] && !events.length && (othersBtn || <EmptyTag />)}
       {groupBySession(events).map((g) => (
         <div key={g.h} className="wsess">
           <span className="eyebrow sess-mini"><Phase h={g.h} size={10} /> {sessionLabel(g.h, checking)}</span>
@@ -572,6 +594,7 @@ function WeekColumn({ day, events, next, macro, failed, loaded, checking = false
         </div>
       ))}
       <UnconfirmedGroup events={events} compact />
+      {events.length > 0 && othersBtn}
     </div>
   );
 }

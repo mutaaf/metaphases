@@ -64,6 +64,11 @@ button.chip:hover { border-color: var(--ink); }
 .early { font: 400 9.5px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--mixed); }
 .more { display: grid; place-items: center; width: 44px; height: 44px; border: 1px dashed var(--line-2); font: 500 11px var(--mono); color: var(--ink-2); border-radius: 10px; }
 .cell[role="button"]:hover .more { border-color: var(--ink); color: var(--ink); }
+/* 0122: a day with none in the filter but others reporting: the count, never "none". */
+.more-others { align-self: start; display: inline-flex; gap: 5px; width: auto; min-width: 44px; padding: 0 10px; }
+.more-others small { font: 400 9.5px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.wcol-others { align-self: start; padding: 0; border: 0; background: none; cursor: pointer; color: inherit; }
+.wcol-others:hover .more { border-color: var(--ink); color: var(--ink); }
 .rstrip { position: absolute; left: 0; right: 0; bottom: 0; display: flex; height: 3px; }
 .rstrip i.res-beat { background: var(--beat); } .rstrip i.res-mixed { background: var(--mixed); } .rstrip i.res-miss { background: var(--miss); }
 .cell.past:not(.next) .cell-tiles { opacity: .92; }
