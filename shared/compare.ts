@@ -203,6 +203,14 @@ export const needsEpsBasis = (e: Pick<EarningsEvent, "eA" | "eE">, snapE?: numbe
   e.eA != null && (snapE ?? e.eE) != null && !sameEpsBasis(e.eA, snapE ?? e.eE);
 
 /**
+ * Only a complete snapshot (every figure the row has) counts as the pre-report bar, and only in the row's unit: a
+ * snapshot recorded before a share-class rescale (0046, BRK.B) is 1,500× off, not drift. 0120: the ticker sheet asks
+ * the same question, so the sheet and the calendar never judge one report against two bars.
+ */
+export const snapIsBar = (e: Pick<EarningsEvent, "s" | "eE" | "rE">, s: { eE: number | null; rE: number | null } | undefined): s is { eE: number | null; rE: number | null } =>
+  !!s && (s.eE != null || s.rE != null) && (s.eE != null || e.eE == null) && (s.rE != null || e.rE == null) && sameEpsUnit(e.s, s.eE, e.eE);
+
+/**
  * 0058: a row judged against Nasdaq's estimate (`pr: "n"`) is judged against Nasdaq's actual for the same quarter
  * too (`nA`), because the two feeds' EPS bases differ by 5–25% for many names (LITE: Finnhub $4.57 against
  * Nasdaq's $3.82 estimate, while Nasdaq's own actual is $3.76). `nA` is set only when it differs from `eA`;
@@ -228,9 +236,7 @@ export function applyPreReport(events: EarningsEvent[], snap: EstSnapshot, nasda
       return e;
     }
     const s = snap[e.s];
-    // Only a complete snapshot (every figure the row has) counts as the pre-report bar, and only in the row's
-    // unit: a snapshot recorded before a share-class rescale (0046, BRK.B) is 1,500× off, not drift.
-    if (s && (s.eE != null || s.rE != null) && (s.eE != null || e.eE == null) && (s.rE != null || e.rE == null) && sameEpsUnit(e.s, s.eE, e.eE)) return withNasdaqBasis({ ...e, eE: s.eE, rE: s.rE, pr: "s" as const }, nasdaqEps[e.s], usd);
+    if (s && snapIsBar(e, s)) return withNasdaqBasis({ ...e, eE: s.eE, rE: s.rE, pr: "s" as const }, nasdaqEps[e.s], usd);
     const n = nasdaqEps[e.s];
     if (n != null && usd(e.s) && sameEpsBasis(n, e.eE)) return withNasdaqActual({ ...e, eE: n, pr: "n" as const }, nasdaqAct);
     return withNasdaqBasis(e, n, usd);
