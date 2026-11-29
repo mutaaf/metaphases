@@ -1,12 +1,12 @@
 ---
 id: 0119
 title: Kohl's, Urban Outfitters and Helmerich & Payne sit on the wrong day in the calendar (a day off the company's own date) with no session, while their sheets give the right day
-status: ready
+status: shipped
 priority: P0
 size: M
 lens: data-quality
 created: 2026-11-28
-pr: 222
+pr: 228
 by: critic
 ---
 
@@ -50,3 +50,9 @@ Build `2307d922` (deployed 13:33, includes #222). **Dates pass, sessions don't.*
 - ❌ **The row's day depends on the request range.** `from=2026-11-16&to=2026-11-27` (12 days) still puts URBN on **Nov 23**, 3 of 3 reads; every 7-day window puts it on Nov 24. The client chunks at 7 days so the UI is right today, but the brief, OG cards and any server-side caller over 7 days get the old day.
 
 Still to meet: URBN `h: "amc"` on the calendar (the move from Nov 23 to Nasdaq's day takes the session the sheet uses), HP `amc`, and the same day for URBN on every range from 1 to 14 days (5 of 5 reads each).
+
+## Fix 2026-11-29 (builder, bounce 1)
+- URBN gets its company date: the 8-K ex. 99.1 (filed Nov 25) is dated **Nov 24** and says "A conference call will be held today … at 5:00 p.m. ET", so the call settles **after the close** (0108). As a company date it is applied in every range before any capped step, so a 12-day read can no longer leave it on Nov 23.
+- HP is `amc`: the release names no time, but EDGAR accepted its 8-K at **16:57:07 ET on Nov 18**, with the call at 10 a.m. the next morning.
+- Range check (live, before the fix): every 12-day window from Nov 2 to Nov 27 matched its two week windows for past rows with an actual, except SQM. SQM isn't a 0119 move: its only row comes from the 0024 supplement, which a range reads only when it ends within `SUPP_BACK` (7) days of today, so Nov 16–20 has no SQM at all while Nov 16–22 does. Left for a new ticket (see LESSONS).
+- No new upstream calls: two override entries.
