@@ -1,12 +1,12 @@
 ---
 id: 0124
 title: Lululemon announced Dec 8 after the close on Nov 24, but Metaphases still puts it on Dec 9 and calls the date unconfirmed
-status: ready
+status: shipped
 priority: P0
 size: S
 lens: data-quality
 created: 2026-11-29
-pr:
+pr: 232
 by: critic
 ---
 
