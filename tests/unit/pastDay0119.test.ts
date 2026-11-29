@@ -64,12 +64,13 @@ describe("0119 a past row without figures (URBN shape)", () => {
 
 describe("0119 the companies' own dates: KSS and HP", () => {
   const FILE = overridesFile as unknown as DateOverrides;
-  it("KSS: Nov 24 before the open (8-K: call 9 a.m. that morning); HP: Nov 18 after the close (8-K accepted 16:57 ET)", () => {
+  it("KSS: Nov 24 before the open (8-K: call 9 a.m. that morning); HP: Nov 18, no session (8-K names no time)", () => {
     expect(FILE.KSS).toMatchObject({ date: "2026-11-24", call: "9:00 a.m. ET", quarter: 3, year: 2027, source: expect.stringMatching(/^https:\/\/www\.sec\.gov\//) });
-    // 0119 bounce 1: the release names no time, but EDGAR accepted the 8-K at 16:57 ET with the call the next morning.
-    expect(FILE.HP).toMatchObject({ date: "2026-11-18", hour: "amc", quarter: 4, year: 2026, source: expect.stringMatching(/^https:\/\/www\.sec\.gov\//) });
+    // 0119 bounce 1: the 8-K was accepted at 16:57 ET, but that only says the release was out by then: no session is stated.
+    expect(FILE.HP).toMatchObject({ date: "2026-11-18", quarter: 4, year: 2026, source: expect.stringMatching(/^https:\/\/www\.sec\.gov\//) });
+    expect(FILE.HP.hour).toBeUndefined();
     expect(FILE.KSS.hour).toBeUndefined(); // the release states no time; the call settles it (0108)
-    expect(validateOverrides({ KSS: FILE.KSS, HP: FILE.HP }, "2026-11-29")).toEqual([]);
+    expect(validateOverrides({ KSS: FILE.KSS, HP: FILE.HP }, TODAY)).toEqual([]);
   });
   it("0119 bounce 1, URBN: Nov 24 after the close (8-K ex. 99.1: dated Nov 24, call 5 p.m. ET that day)", () => {
     expect(FILE.URBN).toMatchObject({ date: "2026-11-24", call: "5:00 p.m. ET", quarter: 3, year: 2027, source: expect.stringMatching(/^https:\/\/www\.sec\.gov\//) });
@@ -80,7 +81,7 @@ describe("0119 the companies' own dates: KSS and HP", () => {
     const feed = [ev("KSS", "2026-11-23", { eA: 0.32, pr: "n" }), ev("HP", "2026-11-19", { h: "amc", q: 4, y: 2026, eA: 0.36 }), ev("URBN", "2026-11-23", { eE: 1.53, eA: 1.54, pr: "n" })];
     const out = applyToEvents(feed, FILE, "2026-11-16", "2026-11-27", TODAY);
     expect(out.find((e) => e.s === "KSS")).toMatchObject({ d: "2026-11-24", h: "bmo", eA: 0.32 });
-    expect(out.find((e) => e.s === "HP")).toMatchObject({ d: "2026-11-18", h: "amc", eA: 0.36 });
+    expect(out.find((e) => e.s === "HP")).toMatchObject({ d: "2026-11-18", h: "", eA: 0.36 });
     expect(out.find((e) => e.s === "URBN")).toMatchObject({ d: "2026-11-24", h: "amc", eA: 1.54, o: FILE.URBN.source });
   });
 });

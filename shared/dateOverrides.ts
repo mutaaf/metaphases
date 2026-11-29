@@ -142,7 +142,9 @@ export function applyToRows(symbol: string, rows: any[], all: DateOverrides, tod
   const rest = rows.filter((r) => !mine.includes(r));
   const base = mine.find((r) => r.date === o.date) ?? mine.find((r) => r.epsActual != null && figuresFit(r.date, o, today)) ?? mine.find((r) => r.epsEstimate != null) ?? mine[0];
   const fixed = base
-    ? { ...base, date: o.date, hour: overrideSession(o), source: o.source, ...(figuresFit(base.date, o, today) ? {} : { epsActual: null, revenueActual: null }) }
+    // 0119 bounce 1: `feedDate` keeps the feed's day, where the calendar took the pre-report snapshot (`preReportDay` runs
+    // per feed day, before the override moves the row), so the sheet reads the same bar.
+    ? { ...base, date: o.date, hour: overrideSession(o), source: o.source, ...(base.date !== o.date ? { feedDate: base.date } : {}), ...(figuresFit(base.date, o, today) ? {} : { epsActual: null, revenueActual: null }) }
     : { symbol, date: o.date, hour: overrideSession(o), quarter: o.quarter, year: o.year, epsEstimate: null, epsActual: null, revenueEstimate: null, revenueActual: null, source: o.source };
   return [...rest, fixed];
 }

@@ -53,6 +53,8 @@ Still to meet: URBN `h: "amc"` on the calendar (the move from Nov 23 to Nasdaq's
 
 ## Fix 2026-11-29 (builder, bounce 1)
 - URBN gets its company date: the 8-K ex. 99.1 (filed Nov 25) is dated **Nov 24** and says "A conference call will be held today … at 5:00 p.m. ET", so the call settles **after the close** (0108). As a company date it is applied in every range before any capped step, so a 12-day read can no longer leave it on Nov 23.
-- HP is `amc`: the release names no time, but EDGAR accepted its 8-K at **16:57:07 ET on Nov 18**, with the call at 10 a.m. the next morning.
+- HP stays without a session. EDGAR accepted its 8-K at 16:57:07 ET on Nov 18 (call 10 a.m. the next morning), but a filing time only says the release was out by then. The house rule (`hour` only when the company names a session; a call time alone isn't one when it's the next day) keeps it blank. Nasdaq lists it after hours. The critic may want a timestamped wire copy before calling it `amc`.
+- The sheet reads the pre-report snapshot from the feed's day for a company-dated row moved off it (`feedDate`, set by `applyToRows`), as the calendar does. Without that, URBN's (and KSS's) sheet could judge Nasdaq's bar while the calendar judged a complete snapshot (review finding).
+- Company dates expire 14 days after the date, so the capped-slot range dependence (`FIGURES_CHECK_MAX`) can return for URBN after Dec 8 and still applies to names without one. It needs its own ticket.
 - Range check (live, before the fix): every 12-day window from Nov 2 to Nov 27 matched its two week windows for past rows with an actual, except SQM. SQM isn't a 0119 move: its only row comes from the 0024 supplement, which a range reads only when it ends within `SUPP_BACK` (7) days of today, so Nov 16–20 has no SQM at all while Nov 16–22 does. Left for a new ticket (see LESSONS).
 - No new upstream calls: two override entries.
