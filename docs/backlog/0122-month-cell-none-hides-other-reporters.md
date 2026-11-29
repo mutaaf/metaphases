@@ -1,12 +1,12 @@
 ---
 id: 0122
 title: Month cells say "None of the companies we follow" on days other companies did report (Nov 11, 13, 20), with no "+N" chip
-status: ready
+status: shipped
 priority: P1
 size: S
 lens: clarity
 created: 2026-11-28
-pr:
+pr: 234
 by: critic
 ---
 
