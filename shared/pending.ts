@@ -60,12 +60,16 @@ export const SAME_REPORT_AFTER = { min: 4, max: 30 };
 /**
  * 0123: a projected "next" for a quarter that's already out (ZS: Nasdaq dates the Oct 2026 quarter Nov 23, Finnhub
  * still projects Q1 FY27 on Dec 2). Any reporter's next report is at least a couple of months after its last, so a
- * feed row with no company date and no figures, still ahead, 4–29 days after Nasdaq's newest report, is that report
+ * feed row with no company date and no figures, today or later, 4–29 days after Nasdaq's newest report, is that report
  * misdated: no next date is known yet. Within 3 days it's the ±3-day match of a late feed (0039, 0120), never dropped.
  * `reported`: Nasdaq report dates, newest first.
  */
 export function alreadyReported(next: { date: string; source?: string; epsActual?: number | null; revenueActual?: number | null } | null | undefined, reported: string[], today: string): boolean {
-  if (!next || next.source || next.epsActual != null || next.revenueActual != null || next.date <= today || !reported.length) return false;
+  // Review: no `date > today` exit, or the phantom comes back as "reports today" on its own day; the 4-day floor already
+  // keeps a late feed's report-day row. A late filer catching up (two reports under 60 days apart) can have a real next
+  // report soon after its newest, so it's left alone.
+  if (!next || next.source || next.epsActual != null || next.revenueActual != null || !reported.length || next.date < today) return false;
+  if (reported[1] && daysApart(reported[1], reported[0]) < 60) return false;
   const d = daysApart(reported[0], next.date);
   return d >= SAME_REPORT_AFTER.min && d < SAME_REPORT_AFTER.max;
 }

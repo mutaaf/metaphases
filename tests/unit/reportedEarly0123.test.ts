@@ -70,7 +70,13 @@ describe("0123 no phantom next report for a quarter that's already out", () => {
   it("the next quarter's projection (ZS early March) is a real next report", () => {
     expect(alreadyReported({ date: "2027-03-02", epsActual: null, revenueActual: null }, reported, today)).toBe(false);
   });
-  it("a company-dated row, a row with figures, or today's row is never dropped", () => {
+  it("on the phantom's own day it is still no report (review: never 'reports today' for a quarter that's out)", () => {
+    expect(alreadyReported({ date: "2026-12-02", epsActual: null, revenueActual: null }, reported, "2026-12-02")).toBe(true);
+  });
+  it("a late filer catching up (two reports 40 days apart) keeps its next report", () => {
+    expect(alreadyReported({ date: "2026-12-01", epsActual: null, revenueActual: null }, ["2026-11-10", "2026-10-01"], today)).toBe(false);
+  });
+  it("a company-dated row, a row with figures, or a late feed's report-day row is never dropped", () => {
     expect(alreadyReported({ date: "2026-12-02", source: "https://example.com/notice", epsActual: null, revenueActual: null }, reported, today)).toBe(false);
     expect(alreadyReported({ date: "2026-12-02", epsActual: 0.1, revenueActual: null }, reported, today)).toBe(false);
     // A feed a day or so behind Nasdaq on the report itself (0039's "figures pending") is not a phantom.

@@ -1364,8 +1364,8 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     if (r && r.d < today && !(r.ec && r.ec !== "USD")) cal.push({ symbol, date: r.d, hour: r.h ?? "", quarter: r.q, year: r.y, epsEstimate: r.eE, epsActual: r.eA, revenueEstimate: r.rE ?? null, revenueActual: r.rA ?? null, ...(r.o ? { source: r.o } : {}) });
   }
   // 0123: a projected row for the quarter Nasdaq already dates (ZS Dec 2 after its Nov 23 report) is no next report.
-  const nqNewestAny = nqDate(nasdaq?.data?.earningsSurpriseTable?.rows?.[0]?.dateReported);
-  const nextE = cal.filter((e) => e.date >= today && !alreadyReported(e, nqNewestAny ? [nqNewestAny] : [], today)).sort((a, b) => a.date.localeCompare(b.date))[0];
+  const nqReported = listOf(nasdaq?.data?.earningsSurpriseTable?.rows).slice(0, 2).map((r) => nqDate(r?.dateReported)).filter((d): d is string => d != null);
+  const nextE = cal.filter((e) => e.date >= today && !alreadyReported(e, nqReported, today)).sort((a, b) => a.date.localeCompare(b.date))[0];
   const lastE = cal.filter((e) => e.date < today).sort((a, b) => b.date.localeCompare(a.date))[0];
   // 0015/0059: the calendar's Nasdaq cross-check, from the cached days (folded or not: one slow day must not
   // blind every sheet). A blank session both feeds agree on is filled before the report-day state (0039) is
@@ -1641,8 +1641,12 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   // beat record. The test reads every Nasdaq actual in the table, also the quarters Finnhub covers, and Finnhub's own actuals where it has them. Those
   // rows read "basis differs" instead of turning real beats into misses.
   const nextEst = duePending ? duePending.eE : checking ? checking.eE : pending ? pending.eE : upNext?.epsEstimate;
+  // 0123 review: with the phantom next dropped (ZS's Dec 2) or moved onto the report day by a company date, the feed's
+  // newest estimate is still the evidence of its basis; without it Nasdaq's GAAP-style pairs (ZS 0.12 → −0.03) would be
+  // judged instead of reading "basis differs" (0096).
+  const basisEst = nextEst ?? [...cal].filter((e) => typeof e.epsEstimate === "number").sort((a, b) => b.date.localeCompare(a.date))[0]?.epsEstimate;
   // 0121: a degraded build with no Finnhub estimate at all can't test Nasdaq's basis (UPST's 0.23 → 0.40 read +74%).
-  if (usd && !reit && nasdaqOnly.size && ((fhDown && nextEst == null) || nasdaqHistoryOffBasis(recent.map((r: any) => parseFloat(String(r.eps))), nextEst, recent.map((r: any, i) => ({ nq: Number.isFinite(parseFloat(String(r.eps))) ? parseFloat(String(r.eps)) : null, fh: typeof fhQuarter[i]?.actual === "number" ? fhQuarter[i].actual : null }))))) {
+  if (usd && !reit && nasdaqOnly.size && ((fhDown && nextEst == null) || nasdaqHistoryOffBasis(recent.map((r: any) => parseFloat(String(r.eps))), basisEst, recent.map((r: any, i) => ({ nq: Number.isFinite(parseFloat(String(r.eps))) ? parseFloat(String(r.eps)) : null, fh: typeof fhQuarter[i]?.actual === "number" ? fhQuarter[i].actual : null }))))) {
     for (const h of nasdaqOnly) Object.assign(h, { surprisePct: null, basis: "differs" as const });
   }
   // Fall back to Finnhub's four quarters if Nasdaq was unreachable.

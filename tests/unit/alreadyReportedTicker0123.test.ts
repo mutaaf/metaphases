@@ -53,6 +53,16 @@ describe("worker /api/ticker: no next report for a quarter that's already out (0
     nqSurprise = zsNq();
     const r = await get("/api/ticker/DDOG");
     expect(r.next == null || r.next.date >= "2027-02-01").toBe(true);
+    expect(r.history[0].basis).toBe("differs");
+  });
+
+  it("on Dec 2 itself the dropped projection doesn't come back as a report-day row", async () => {
+    vi.setSystemTime(new Date("2026-12-02T15:00:00Z"));
+    calRows = [cal("DDOG", "2026-12-02", "", 1, 2027, 1.1944, null)];
+    nqSurprise = zsNq();
+    const r = await get("/api/ticker/DDOG");
+    expect(r.next == null || r.next.date >= "2027-02-01").toBe(true);
+    expect(r.reported ?? null).toBeNull();
   });
 
   it("the following quarter's projection is still the next report", async () => {
@@ -66,6 +76,10 @@ describe("worker /api/ticker: no next report for a quarter that's already out (0
     calRows = [cal("ZS", "2026-12-02", "", 1, 2027, 1.1944, null)];
     nqSurprise = zsNq();
     const r = await get("/api/ticker/ZS");
+    // Review: dropping the phantom must not lose 0096's guard: Nasdaq's GAAP-style pairs beside the feed's $1.19
+    // adjusted estimate still read "basis differs", never a 0.12 → −0.03 miss.
+    expect(r.history.filter((h: any) => h.date >= "2026-09-01").map((h: any) => h.basis)).toEqual(["differs", "differs"]);
+    expect(r.history[0]).toMatchObject({ date: "2026-11-23", session: "bmo" });
     expect(r.next == null || r.next.date >= "2027-02-01").toBe(true);
     const html = await (await worker.fetch(new Request("https://mutaafaziz.com/metaphases/t/ZS"), { ...env, ASSETS: { fetch: async () => new Response("<html><head><title>x</title></head><body></body></html>", { headers: { "content-type": "text/html" } }) } }, ctx)).text();
     await Promise.all(waits); waits = [];
