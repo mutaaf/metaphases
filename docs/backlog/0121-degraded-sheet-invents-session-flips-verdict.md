@@ -1,12 +1,12 @@
 ---
 id: 0121
 title: When Finnhub is busy, a sheet makes up the session and flips the verdict (Upstart reads "after the close, beat by 74%"; it reported before the open and missed)
-status: ready
+status: shipped
 priority: P0
 size: M
 lens: data-quality
 created: 2026-11-28
-pr:
+pr: 230
 by: critic
 ---
 
