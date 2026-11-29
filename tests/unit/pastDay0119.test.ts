@@ -66,16 +66,23 @@ describe("0119 the companies' own dates: KSS and HP", () => {
   const FILE = overridesFile as unknown as DateOverrides;
   it("KSS: Nov 24 before the open (8-K: call 9 a.m. that morning); HP: Nov 18, no session (8-K names no time)", () => {
     expect(FILE.KSS).toMatchObject({ date: "2026-11-24", call: "9:00 a.m. ET", quarter: 3, year: 2027, source: expect.stringMatching(/^https:\/\/www\.sec\.gov\//) });
+    // 0119 bounce 1: the 8-K was accepted at 16:57 ET, but that only says the release was out by then: no session is stated.
     expect(FILE.HP).toMatchObject({ date: "2026-11-18", quarter: 4, year: 2026, source: expect.stringMatching(/^https:\/\/www\.sec\.gov\//) });
     expect(FILE.HP.hour).toBeUndefined();
     expect(FILE.KSS.hour).toBeUndefined(); // the release states no time; the call settles it (0108)
     expect(validateOverrides({ KSS: FILE.KSS, HP: FILE.HP }, TODAY)).toEqual([]);
   });
+  it("0119 bounce 1, URBN: Nov 24 after the close (8-K ex. 99.1: dated Nov 24, call 5 p.m. ET that day)", () => {
+    expect(FILE.URBN).toMatchObject({ date: "2026-11-24", call: "5:00 p.m. ET", quarter: 3, year: 2027, source: expect.stringMatching(/^https:\/\/www\.sec\.gov\//) });
+    expect(FILE.URBN.hour).toBeUndefined(); // the call settles it (0108)
+    expect(validateOverrides({ URBN: FILE.URBN }, "2026-11-29")).toEqual([]);
+  });
   it("the feed's rows land on the companies' days", () => {
-    const feed = [ev("KSS", "2026-11-23", { eA: 0.32, pr: "n" }), ev("HP", "2026-11-19", { h: "amc", q: 4, y: 2026, eA: 0.36 })];
+    const feed = [ev("KSS", "2026-11-23", { eA: 0.32, pr: "n" }), ev("HP", "2026-11-19", { h: "amc", q: 4, y: 2026, eA: 0.36 }), ev("URBN", "2026-11-23", { eE: 1.53, eA: 1.54, pr: "n" })];
     const out = applyToEvents(feed, FILE, "2026-11-16", "2026-11-27", TODAY);
     expect(out.find((e) => e.s === "KSS")).toMatchObject({ d: "2026-11-24", h: "bmo", eA: 0.32 });
     expect(out.find((e) => e.s === "HP")).toMatchObject({ d: "2026-11-18", h: "", eA: 0.36 });
+    expect(out.find((e) => e.s === "URBN")).toMatchObject({ d: "2026-11-24", h: "amc", eA: 1.54, o: FILE.URBN.source });
   });
 });
 
@@ -157,5 +164,41 @@ describe("0119 through /api/calendar", () => {
     const tue = qq(await get("/api/calendar?from=2026-11-24&to=2026-11-24"));
     expect(Object.keys(tue).sort()).toEqual(["QQKS", "QQUR"]);
     expect(tue.QQKS).toMatchObject({ d: "2026-11-24", eA: 0.32 });
+  });
+});
+
+// 0119 bounce 1: URBN's day and session must not depend on the range asked for. Before its company date, a 12-day
+// read put it back on the feed's Nov 23 (it lost the capped suspect slots to bigger names) while every week read
+// moved it to Nov 24, and the move left its session blank where the sheet says after the close.
+describe("0119 bounce 1: URBN is on Nov 24 after the close whatever the range", () => {
+  const RFEED = [{ symbol: "URBN", date: "2026-11-23", hour: "", quarter: 3, year: 2027, epsEstimate: 1.5566, epsActual: 1.54, revenueEstimate: 1.7e9, revenueActual: null }];
+  beforeEach(() => {
+    waits = [];
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-29T14:00:00Z"));
+    (globalThis as any).caches = { default: new MemCache() };
+    vi.stubGlobal("fetch", vi.fn(async (u: string) => {
+      const url = new URL(u);
+      if (url.hostname === "api.nasdaq.com" && url.pathname === "/api/calendar/earnings") return new Response(JSON.stringify({ data: { rows: [{ symbol: "FILLER", epsForecast: "$1.00", eps: "$1.10" }] } }));
+      if (/\/api\/company\/URBN\/earnings-surprise/.test(url.pathname)) return new Response(JSON.stringify(surprise([["11/24/2026", 1.54, 1.53, "Oct 2026"], ["8/26/2026", 1.72, 1.72, "Jul 2026"]])));
+      if (url.hostname === "finnhub.io" && url.pathname.endsWith("/calendar/earnings")) {
+        if (url.searchParams.get("symbol")) return new Response(JSON.stringify({ earningsCalendar: [] }));
+        const from = url.searchParams.get("from") ?? "", to = url.searchParams.get("to") ?? "";
+        return new Response(JSON.stringify({ earningsCalendar: RFEED.filter((r) => r.date >= from && r.date <= to) }));
+      }
+      if (url.pathname.endsWith("/stock/earnings")) return new Response("[]");
+      return new Response("{}", { status: 200 });
+    }));
+  });
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+  it("12-day, week, two-day and single-day reads agree: one row, Nov 24, amc, the company's 8-K as its source", async () => {
+    for (const [from, to] of [["2026-11-16", "2026-11-27"], ["2026-11-23", "2026-11-27"], ["2026-11-23", "2026-11-24"], ["2026-11-24", "2026-11-24"], ["2026-11-12", "2026-11-25"]]) {
+      const rows = ((await get(`/api/calendar?from=${from}&to=${to}`)).events as EarningsEvent[]).filter((e) => e.s === "URBN");
+      expect(rows, `${from}..${to}`).toHaveLength(1);
+      expect(rows[0], `${from}..${to}`).toMatchObject({ d: "2026-11-24", h: "amc", eA: 1.54 });
+      expect(rows[0].o).toMatch(/^https:\/\/www\.sec\.gov\//);
+    }
+    expect(((await get("/api/calendar?from=2026-11-23&to=2026-11-23")).events as EarningsEvent[]).some((e) => e.s === "URBN")).toBe(false);
   });
 });

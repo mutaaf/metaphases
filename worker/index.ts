@@ -1442,7 +1442,8 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   // 0120 bounce 1: by the calendar's own rule (`snapIsBar`): a snapshot missing a figure the row has isn't the bar. URBN's
   // eE-only snapshot ($1.5566, no revenue) set the sheet's bar while the calendar judged $1.53 (Nasdaq's): a "miss" on
   // the sheet, a beat on the calendar.
-  const lastSnapEntry = lastE ? (await readSnap(lastE.date))[symbol] : undefined;
+  // 0119 bounce 1: a company-dated row moved off the feed's day reads the snapshot the calendar used (the feed's day).
+  const lastSnapEntry = lastE ? (await readSnap(lastE.feedDate ?? lastE.date))[symbol] : undefined;
   const lastSnap = lastE && snapIsBar({ s: symbol, eE: lastE.epsEstimate ?? null, rE: lastE.revenueEstimate ?? null }, lastSnapEntry) ? lastSnapEntry.eE : null;
 
   // Finnhub's estimates for foreign filers are in the reporting currency; Nasdaq's history is USD.

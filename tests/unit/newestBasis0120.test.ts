@@ -215,17 +215,33 @@ describe("worker /api/ticker: the sheet and the calendar judge one report with o
     expect(r.beatRate).toEqual({ beats: 4, total: 4 });
   });
 
+  // 0119 bounce 1: URBN now has its company date (Nov 24, 8-K), so this 0035 vector runs on a symbol without one.
   it("a complete snapshot on the feed's day is still the bar (0035), on the sheet as in applyPreReport", async () => {
+    seedSnap("2026-11-23", { QQUB: { eE: 1.5566, rE: 1.7e9 } });
+    calRows = [{ ...urbnRow(1.6), symbol: "QQUB" }, cal("QQUB", "2027-02-23", "amc", 4, 2027, 1.6724, null)];
+    surprises = older;
+    nqSurprise = urbnNq();
+    const r = await get("/api/ticker/QQUB");
+    const nov = r.history.find((h: any) => h.date === "2026-11-24");
+    expect(nov.epsE).toBe(1.5566);
+    const { events } = applyPreReport([{ s: "QQUB", d: "2026-11-23", h: "", q: 3, y: 2027, eE: 1.6, eA: 1.54, rE: 1699873268, rA: null, t: 1 } as any],
+      { QQUB: { eE: 1.5566, rE: 1.7e9 } }, { QQUB: 1.53 }, () => true, false);
+    expect(events[0].eE).toBe(nov.epsE);
+  });
+
+  // 0119 bounce 1 review: a company date that moves the row off the feed's day (URBN Nov 23 → Nov 24, KSS too) must
+  // not split the bar: the calendar takes the snapshot on the feed's day, so the sheet reads that day's snapshot too.
+  it("URBN company-dated: a complete snapshot on the feed's day is the bar on the sheet and the calendar alike", async () => {
     seedSnap("2026-11-23", { URBN: { eE: 1.5566, rE: 1.7e9 } });
     calRows = [urbnRow(1.6), cal("URBN", "2027-02-23", "amc", 4, 2027, 1.6724, null)];
     surprises = older;
     nqSurprise = urbnNq();
     const r = await get("/api/ticker/URBN");
     const nov = r.history.find((h: any) => h.date === "2026-11-24");
-    expect(nov.epsE).toBe(1.5566);
-    const { events } = applyPreReport([{ s: "URBN", d: "2026-11-23", h: "", q: 3, y: 2027, eE: 1.6, eA: 1.54, rE: 1699873268, rA: null, t: 1 } as any],
-      { URBN: { eE: 1.5566, rE: 1.7e9 } }, { URBN: 1.53 }, () => true, false);
-    expect(events[0].eE).toBe(nov.epsE);
+    const c = (await get("/api/calendar?from=2026-11-23&to=2026-11-27")).events.find((e: any) => e.s === "URBN");
+    expect(c).toMatchObject({ d: "2026-11-24", h: "amc", eE: 1.5566 });
+    expect(nov.epsE).toBe(c.eE);
+    expect(nov.session).toBe("amc");
   });
 
   it("the calendar's step and the sheet agree on the incomplete snapshot: both take Nasdaq's $1.53", () => {
