@@ -169,6 +169,8 @@ describe("review fixes", () => {
       const url = new URL(u);
       if (url.hostname === "api.nasdaq.com") return new Response(JSON.stringify({ data: { earningsSurpriseTable: { rows } } }));
       if (url.pathname.endsWith("/calendar/earnings")) return new Response(JSON.stringify({ earningsCalendar: symbolRows }));
+      // A healthy build: Finnhub answers (0121: a failed history call leaves no beat record of its own).
+      if (url.pathname.endsWith("/stock/earnings")) return new Response("[]");
       return new Response("{}", { status: 404 });
     }));
     cache.store.set(CAL("cal:v3:2026-11-03"), JSON.stringify([{ ...q3Day, eA: 0.87 }]));

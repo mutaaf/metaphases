@@ -1351,6 +1351,18 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   for (const e of cal) {
     if (e.date < today && (e.epsActual != null || e.revenueActual != null) && phantomReport(e.date, nqHist, today, e.source) && (await nasdaqDayOmits(symbol, e.date, today, ctx))) { e.epsActual = null; e.revenueActual = null; }
   }
+  // 0121: Finnhub's per-symbol calls failed (rate limit). `symbol=` would have listed the newest report with its session
+  // and pair; the calendar's cached row for that day is the same feed's (cache only, at most 4 reads), so it stands in.
+  // Nothing cached: that report's session stays unknown below, never guessed from price moves.
+  // `symbol=` is the call that dates past reports with a session; `stock/earnings` only lends figures (no session).
+  const fhDown = feedUpcoming == null;
+  const nqNewest = fhDown ? nqDate(nasdaq?.data?.earningsSurpriseTable?.rows?.[0]?.dateReported) : null;
+  if (nqNewest && nqNewest < today && !cal.some((e) => e.date < today && Math.abs(daysApart(e.date, nqNewest)) <= 3)) {
+    const r = await calendarRowNear(symbol, nqNewest);
+    // Review: dollar rows only (a CN¥ pair must never read as dollars on a sheet whose profile also failed), and a
+    // company-dated row keeps the company's word (`source`), so `ownSession` never fills its blank session.
+    if (r && r.d < today && !(r.ec && r.ec !== "USD")) cal.push({ symbol, date: r.d, hour: r.h ?? "", quarter: r.q, year: r.y, epsEstimate: r.eE, epsActual: r.eA, revenueEstimate: r.rE ?? null, revenueActual: r.rA ?? null, ...(r.o ? { source: r.o } : {}) });
+  }
   const nextE = cal.filter((e) => e.date >= today).sort((a, b) => a.date.localeCompare(b.date))[0];
   const lastE = cal.filter((e) => e.date < today).sort((a, b) => b.date.localeCompare(a.date))[0];
   // 0015/0059: the calendar's Nasdaq cross-check, from the cached days (folded or not: one slow day must not
@@ -1425,7 +1437,8 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     if (fix) row.hs = "h"; else delete row.hs;
     return fix;
   };
-  const projectedNext = !contest && projectedTimed(nextE, today);
+  // 0121 review: a degraded build never settles a projection from price moves either (the row keeps the calendar's word).
+  const projectedNext = !contest && !fhDown && projectedTimed(nextE, today);
   const lastHour = projectedNext ? await lastReportedHour(symbol, lastE, today, pastDates) : undefined;
   const nextFix = projectedNext ? settleProjected(nextE, lastHour) : null;
   // 0088: an unsettled projection ("") shows no session, but it is no evidence against the reports the company dated
@@ -1437,7 +1450,14 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   // 0090: any other unknown next session (DELL's date-only notice, a blank feed time) once `symbol=` has dropped the
   // last print: the cached last report (cache only), Nasdaq's, then the stock's own moves (3 of 4), else unknown. A
   // contested session stays as 0060 settled it.
-  if (!habit && !contest) habit = pastSession(sessionlessDated(symbol, today) ? undefined : lastHour ?? (await lastReportedHour(symbol, lastE, today, pastDates)), nqNextHour, pastDates, closeOn);
+  // 0121: a degraded build (Finnhub failed) never guesses the session from price moves (UPST read "after the close"):
+  // not for a contested session (unknown), and a projected next session is no evidence about past reports.
+  if (fhDown && contest) habit = "";
+  else if (fhDown && projectedTimed(nextE, today)) habit = "";
+  if (!habit && !contest) {
+    const known = sessionlessDated(symbol, today) ? undefined : lastHour ?? (await lastReportedHour(symbol, lastE, today, pastDates));
+    habit = fhDown ? sessionHabit(known, nqNextHour, undefined) : pastSession(known, nqNextHour, pastDates, closeOn);
+  }
   // The last print's estimate as it stood before the report (0035), when the calendar recorded it.
   // 0120 bounce 1: by the calendar's own rule (`snapIsBar`): a snapshot missing a figure the row has isn't the bar. URBN's
   // eE-only snapshot ($1.5566, no revenue) set the sheet's bar while the calendar judged $1.53 (Nasdaq's): a "miss" on
@@ -1619,7 +1639,8 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   // beat record. The test reads every Nasdaq actual in the table, also the quarters Finnhub covers, and Finnhub's own actuals where it has them. Those
   // rows read "basis differs" instead of turning real beats into misses.
   const nextEst = duePending ? duePending.eE : checking ? checking.eE : pending ? pending.eE : upNext?.epsEstimate;
-  if (usd && !reit && nasdaqOnly.size && nasdaqHistoryOffBasis(recent.map((r: any) => parseFloat(String(r.eps))), nextEst, recent.map((r: any, i) => ({ nq: Number.isFinite(parseFloat(String(r.eps))) ? parseFloat(String(r.eps)) : null, fh: typeof fhQuarter[i]?.actual === "number" ? fhQuarter[i].actual : null })))) {
+  // 0121: a degraded build with no Finnhub estimate at all can't test Nasdaq's basis (UPST's 0.23 → 0.40 read +74%).
+  if (usd && !reit && nasdaqOnly.size && ((fhDown && nextEst == null) || nasdaqHistoryOffBasis(recent.map((r: any) => parseFloat(String(r.eps))), nextEst, recent.map((r: any, i) => ({ nq: Number.isFinite(parseFloat(String(r.eps))) ? parseFloat(String(r.eps)) : null, fh: typeof fhQuarter[i]?.actual === "number" ? fhQuarter[i].actual : null }))))) {
     for (const h of nasdaqOnly) Object.assign(h, { surprisePct: null, basis: "differs" as const });
   }
   // Fall back to Finnhub's four quarters if Nasdaq was unreachable.
@@ -1670,7 +1691,8 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
 
   const judged = history.filter((h) => h.epsA != null && h.epsE != null && !h.basis);
   const beats = judged.filter((h) => (h.epsA as number) >= (h.epsE as number)).length;
-  const beatRate = judged.length ? { beats, total: judged.length } : null;
+  // 0121: a degraded build can't confirm the record (no Finnhub pairs): none, never a different count from a good read.
+  const beatRate = judged.length && !fhDown && surprises != null ? { beats, total: judged.length } : null;
   // 0096: one judged quarter (CRWD once its GAAP-style rows are set aside) isn't a habit: the setup grade's track
   // record factor waits for two.
   const moves = history.map((h) => h.move).filter((m): m is number => m != null);
@@ -1822,21 +1844,23 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
 /** 0100: the calendar's cached row for `symbol`'s report on `day`, or a day either side (the feed's day can be one off
  *  Nasdaq's). Cache only, read in order and stopping at the first row with figures: only non-dollar sheets ask. The
  *  last good copy only for the day itself, so a cold sheet costs at most 4 cache reads (the 50-per-request cap). */
-async function calendarRowNear(symbol: string, day: string): Promise<{ d: string; eE: number | null; eA: number | null; ec?: string } | null> {
+type CalRowNear = { d: string; eE: number | null; eA: number | null; ec?: string; o?: string; h?: string; q?: number; y?: number; rE?: number | null; rA?: number | null };
+async function calendarRowNear(symbol: string, day: string): Promise<CalRowNear | null> {
+  const near = (d: string, r: EarningsEvent): CalRowNear => ({ d, eE: r.eE ?? null, eA: r.eA ?? null, ...(r.ec ? { ec: r.ec } : {}), ...(r.o ? { o: r.o } : {}), h: r.h ?? "", q: r.q, y: r.y, rE: r.rE ?? null, rA: r.rA ?? null });
   // 0103: the report the calendar confirmed on Nasdaq's day comes first: a twin cached next door (another basis, a
   // day off) must never stand in for it on the sheet (review of #188).
   if (symbol in ADS_SHARES) {
     const memo = await readAdsMemo();
     for (const d of [day, addDays(day, -1), addDays(day, 1)]) {
       const r = memo[adsMemoKey(symbol, d)]?.row;
-      if (r && r.eA != null) return { d, eE: r.eE ?? null, eA: r.eA ?? null, ...(r.ec ? { ec: r.ec } : {}) };
+      if (r && r.eA != null) return near(d, r);
     }
   }
   for (const d of [day, addDays(day, -1), addDays(day, 1)]) {
     try {
       const hit = (await caches.default.match(CAL_DAY(d))) ?? (d === day ? await caches.default.match(CAL(`cal:stale:v3:${d}`)) : undefined);
       const e = hit ? ((await hit.json()) as EarningsEvent[]).find((x) => x.s === symbol && x.eA != null) : undefined;
-      if (e) return { d, eE: e.eE ?? null, eA: e.eA ?? null, ...(e.ec ? { ec: e.ec } : {}) };
+      if (e) return near(d, e);
     } catch { /* an unreadable day says nothing */ }
   }
   return null;
