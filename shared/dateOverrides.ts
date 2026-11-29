@@ -71,6 +71,24 @@ export const FIGURES_EARLY_DAYS = 7;
  */
 const figuresFit = (d: string, o: DateOverride, today: string) =>
   o.date <= today && (d >= o.date || gap(d, o.date) <= FIGURES_EARLY_DAYS);
+/** 0123: how far before the company's date a same-quarter actual still means the report came early (CRWD: 8 days). */
+export const REPORTED_EARLY_DAYS = 14;
+/**
+ * 0123: a report that has happened outranks an announced date. A company can pull its report forward (CrowdStrike
+ * reported Q3 FY27 on Nov 23 with its Zscaler deal; its notice had said Dec 1), and then the feed's row for that
+ * quarter carries the actual on the real day. Moving it to the old date would blank the figures and show a report
+ * that won't happen. True when a row with the override's exact quarter label has an actual, is dated before the
+ * company's date, has passed, and is more than FIGURES_EARLY_DAYS but at most REPORTED_EARLY_DAYS before it. Within a
+ * week the feed's day is just off and the company's date wins as before (0081's FIS-style rule); figures weeks
+ * earlier stay a misfiled phantom (PATH, 0080/0081).
+ */
+export function reportedEarly(rows: { date: string; quarter?: number; year?: number; actual: number | null | undefined }[], o: DateOverride, today: string): boolean {
+  return rows.some((r) => r.actual != null && r.quarter === o.quarter && r.year === o.year && r.date < o.date && r.date <= today
+    && gap(r.date, o.date) > FIGURES_EARLY_DAYS && gap(r.date, o.date) <= REPORTED_EARLY_DAYS);
+}
+/** 0123: rows of a report that came early: the reported row(s) stay where they are, its other rows (projections) go. */
+const keepReported = <T>(mine: T[], actual: (r: T) => number | null | undefined) => mine.filter((r) => actual(r) != null);
+
 /** Which of several rows for the same report to keep: the one on the company's date, then one with results that fit, then estimates. */
 const rank = (e: EarningsEvent, o: DateOverride, today: string) =>
   (e.d === o.date ? 4 : 0) + (e.eA != null && figuresFit(e.d, o, today) ? 2 : 0) + (e.eE != null ? 1 : 0);
@@ -98,7 +116,11 @@ export function applyToEvents(events: EarningsEvent[], all: DateOverrides, from:
     }
     out.push(e);
   }
+  // 0123: a symbol whose report came early: its override is inert, the reported row stays with its figures.
+  const early = new Set(Object.entries(live).filter(([s, o]) => reportedEarly(events.filter((e) => e.s === s && sameReport(o, e.d, e.q, e.y)).map((e) => ({ date: e.d, quarter: e.q, year: e.y, actual: e.eA })), o, today)).map(([s]) => s));
+  if (early.size) out.push(...keepReported(events.filter((e) => early.has(e.s) && sameReport(live[e.s], e.d, e.q, e.y)), (e) => e.eA));
   for (const [s, o] of Object.entries(live)) {
+    if (early.has(s)) continue;
     if (o.date < from || o.date > to) continue;
     const wd = new Date(o.date + "T12:00:00Z").getUTCDay();
     if (wd === 0 || wd === 6) continue;
@@ -140,6 +162,7 @@ export function applyToRows(symbol: string, rows: any[], all: DateOverrides, tod
   if (!o) return rows;
   const mine = rows.filter((r) => sameReport(o, r.date, r.quarter, r.year));
   const rest = rows.filter((r) => !mine.includes(r));
+  if (reportedEarly(mine.map((r) => ({ date: r.date, quarter: r.quarter, year: r.year, actual: r.epsActual })), o, today)) return [...rest, ...keepReported(mine, (r) => r.epsActual)];
   const base = mine.find((r) => r.date === o.date) ?? mine.find((r) => r.epsActual != null && figuresFit(r.date, o, today)) ?? mine.find((r) => r.epsEstimate != null) ?? mine[0];
   const fixed = base
     // 0119 bounce 1: `feedDate` keeps the feed's day, where the calendar took the pre-report snapshot (`preReportDay` runs

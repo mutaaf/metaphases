@@ -33,7 +33,7 @@ import { mergeShare, NQW_STALE_MS, shareBudgetLeft, shareDocOk, sharedDays, shar
 import { activeOverrides, applyToEvents, applyToRows, carryEstimates, closedDay, flagClosed, overrideSession, type DateOverrides } from "../shared/dateOverrides";
 import { dayShareText } from "../shared/dayShare";
 import { unconfirmedRow } from "../shared/closedRows";
-import { daysApart, isDated, lookbackDays, LOOKBACK_DAYS, tickerShareTitle, tradingDaysSince, nqDate, passedQuarter, skippedQuarter } from "../shared/pending";
+import { alreadyReported, daysApart, isDated, lookbackDays, LOOKBACK_DAYS, tickerShareTitle, tradingDaysSince, nqDate, passedQuarter, skippedQuarter } from "../shared/pending";
 import { JUST_DAYS, pendingLine, reportedCard, reportedLine, reportOutcome, surprisePct, tickerShareDesc, type DayRow, type Outcome } from "../shared/reported";
 import { holdUnchecked, shownSession } from "../shared/contestedTime";
 import { applyLeads, leadFor, LEAD_MEMO_DAYS, nasdaqSessionLeads, noteLead, type SessionLeads } from "../shared/sessionLead";
@@ -1363,7 +1363,9 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     // company-dated row keeps the company's word (`source`), so `ownSession` never fills its blank session.
     if (r && r.d < today && !(r.ec && r.ec !== "USD")) cal.push({ symbol, date: r.d, hour: r.h ?? "", quarter: r.q, year: r.y, epsEstimate: r.eE, epsActual: r.eA, revenueEstimate: r.rE ?? null, revenueActual: r.rA ?? null, ...(r.o ? { source: r.o } : {}) });
   }
-  const nextE = cal.filter((e) => e.date >= today).sort((a, b) => a.date.localeCompare(b.date))[0];
+  // 0123: a projected row for the quarter Nasdaq already dates (ZS Dec 2 after its Nov 23 report) is no next report.
+  const nqNewestAny = nqDate(nasdaq?.data?.earningsSurpriseTable?.rows?.[0]?.dateReported);
+  const nextE = cal.filter((e) => e.date >= today && !alreadyReported(e, nqNewestAny ? [nqNewestAny] : [], today)).sort((a, b) => a.date.localeCompare(b.date))[0];
   const lastE = cal.filter((e) => e.date < today).sort((a, b) => b.date.localeCompare(a.date))[0];
   // 0015/0059: the calendar's Nasdaq cross-check, from the cached days (folded or not: one slow day must not
   // blind every sheet). A blank session both feeds agree on is filled before the report-day state (0039) is
