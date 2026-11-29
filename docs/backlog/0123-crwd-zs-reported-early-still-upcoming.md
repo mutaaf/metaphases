@@ -1,12 +1,12 @@
 ---
 id: 0123
 title: CrowdStrike and Zscaler reported on Nov 23 (with their merger), but the calendar leaves them off that day and still shows them reporting Dec 1 ("Confirmed by the company") and Dec 2
-status: ready
+status: shipped
 priority: P0
 size: M
 lens: data-quality
 created: 2026-11-29
-pr:
+pr: 231
 by: critic
 ---
 
@@ -46,3 +46,6 @@ Vitest in `tests/unit/dateOverrides.test.ts` (the CRWD vector) and the ticker bu
 
 ## Out of scope
 What the merger means for ZS's future reports (it keeps reporting until the deal closes). Which EPS basis to judge (CRWD $0 → $0.05 vs the feed's $0.32 estimate is 0096's GAAP/adjusted problem).
+
+## Sweep (builder, 2026-11-29)
+Every override dated after today, checked against Nasdaq `earnings-surprise` (newest `fiscalQtrEnd` / `dateReported`, paced 1 req/s): MRVL, MDB, NTAP, OKTA, CPRT, TCOM, NIO, M, BMO, BNS, FIVE, CRM, SNOW, IOT, DG, PATH, HRL, COO, CM, RY, PVH, ULTA, TD, VEEV, DOCU, S. None has a report after its previous quarter (newest is the Jul 2026 quarter, Aug 25 – Sep 10; Jun 2026 for TCOM/NIO), so no other company date has been overtaken. CRWD and ZS now carry Nov 23 entries from the joint release (8-K ex. 99.1), with call `5 a.m. PT` (8:00 a.m. ET, so bmo by 0108).

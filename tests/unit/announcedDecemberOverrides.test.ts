@@ -7,7 +7,9 @@ import worker from "../../worker/index";
 // 0075: seven companies published their date and session; Finnhub has the right day for each but no session, so
 // the sheet and share title called it "not yet confirmed". Company releases (wire copies read 2026-11-15):
 //  LI   GlobeNewswire Nov 10: "before the U.S. market opens on Wednesday, November 25, 2026"
-//  CRWD Business Wire Nov 4: "after the U.S. market close on Tuesday, December 1, 2026"
+//  CRWD Business Wire Nov 4: "after the U.S. market close on Tuesday, December 1, 2026" (0123: CrowdStrike then pulled
+//       the report forward to Nov 23 with its Zscaler deal, so its entry moved and its case left this list;
+//       `reportedEarly0123.test.ts` covers it. MDB carries the firm-title check instead.)
 //  MDB  PR Newswire Nov 5: "after the U.S. financial markets close on Tuesday, December 1, 2026"
 //  NTAP Business Wire Nov 10: "After market close on December 1, 2026"
 //  OKTA Business Wire Nov 2: "after the U.S. market close on Tuesday, December 1, 2026"
@@ -18,8 +20,7 @@ const FILE = overridesFile as unknown as DateOverrides;
 const today = "2026-11-15";
 const CASES = [
   { s: "LI", date: "2026-11-25", hour: "bmo", q: 3, y: 2026, title: "LI reports Wed, Nov 25 before the open" },
-  { s: "CRWD", date: "2026-12-01", hour: "amc", q: 3, y: 2027, title: "CRWD reports Tue, Dec 1 after the close" },
-  { s: "MDB", date: "2026-12-01", hour: "amc", q: 3, y: 2027 },
+  { s: "MDB", date: "2026-12-01", hour: "amc", q: 3, y: 2027, title: "MDB reports Tue, Dec 1 after the close" },
   { s: "NTAP", date: "2026-12-01", hour: "amc", q: 2, y: 2027 },
   { s: "OKTA", date: "2026-12-01", hour: "amc", q: 3, y: 2027 },
   { s: "IOT", date: "2026-12-03", hour: "amc", q: 3, y: 2027 },

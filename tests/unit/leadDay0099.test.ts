@@ -220,7 +220,8 @@ describe("0099 on the worker", () => {
     expect(of("QQAM")).toEqual([expect.objectContaining({ d: "2026-11-23", h: "amc", xd: "2026-11-24" })]);
     const tue = r.events.filter((e: EarningsEvent) => e.d === "2026-11-24" && e.x === "differs").map((e: EarningsEvent) => e.s).sort();
     expect(tue).toEqual(["QQKS", "QQUR"]);
-    expect(r.events.filter((e: EarningsEvent) => e.d === "2026-11-23").map((e: EarningsEvent) => e.s).sort()).toEqual(["QQAM", "QQNT"]);
+    // The test's own (QQ*) companies: committed company dates (CRWD, ZS on Nov 23, 0123) also land on this day.
+    expect(r.events.filter((e: EarningsEvent) => e.d === "2026-11-23" && e.s.startsWith("QQ")).map((e: EarningsEvent) => e.s).sort()).toEqual(["QQAM", "QQNT"]);
   });
 
   it("on the feed's own day (Mon Nov 23), the sheet and the calendar still lead with Tuesday", async () => {
@@ -254,7 +255,7 @@ describe("0099 on the worker", () => {
     }
     unlock();
     const mon = await call("/api/calendar?from=2026-11-23&to=2026-11-23");
-    expect(mon.events.map((e: EarningsEvent) => e.s).sort()).toEqual(["QQAM", "QQNT"]);
+    expect(mon.events.map((e: EarningsEvent) => e.s).filter((s: string) => s.startsWith("QQ")).sort()).toEqual(["QQAM", "QQNT"]);
     unlock();
     const tue = await call("/api/calendar?from=2026-11-24&to=2026-11-24");
     expect(tue.events.filter((e: EarningsEvent) => e.s === "QQKS")).toEqual([expect.objectContaining({ d: "2026-11-24", h: "bmo", hs: "n", x: "differs", xd: "2026-11-23", xf: 1, eE: 0.1 })]);
