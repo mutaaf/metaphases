@@ -51,16 +51,46 @@ test("recorded October: Oct 7 (0 popular, 1 in all) reads +1 other, and every 'n
   }
 });
 
-test("week column: 0 popular and 2 others reads +2 others and opens that day's view with them listed", async ({ page }) => {
+for (const vp of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) test(`week column: 0 popular and 2 others reads +2 others and opens that day's view with them listed (${vp.width}px)`, async ({ page }) => {
   await page.addInitScript(() => { try { const k = "metaphases:v1"; const cur = JSON.parse(localStorage.getItem(k) || "{}"); localStorage.setItem(k, JSON.stringify({ ...cur, prefs: { ...(cur.prefs || {}), view: "week" } })); } catch {} });
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.setViewportSize(vp);
   await serveNov13(page);
   await page.goto("./?d=2026-11-13");
   const col = page.locator(".wcol", { hasText: /Nov\s*13/i });
   await expect(col.getByTestId("cell-others")).toHaveText(/^\+2\s*others$/i);
   await expect(col.locator(".empty-none")).toHaveCount(0);
-  await page.screenshot({ path: "test-results/0122-week-1440.png" });
+  await page.screenshot({ path: `test-results/0122-week-${vp.width}.png` });
   await col.getByRole("button", { name: /2 other companies report/ }).click();
   const more = page.locator(".dayview").getByTestId("more-reporting");
   await expect(more.locator("summary")).toHaveText("+2 more reporting");
+});
+
+test("a narrow filter keeps 'None with these filters', never a '+N others' on every day", async ({ page }) => {
+  await page.addInitScript(() => { try { const k = "metaphases:v1"; const cur = JSON.parse(localStorage.getItem(k) || "{}"); localStorage.setItem(k, JSON.stringify({ ...cur, prefs: { ...(cur.prefs || {}), filter: "watch" } })); } catch {} });
+  await serveNov13(page);
+  await page.goto("./?d=2026-11-13");
+  const cell = page.locator(".cell", { hasText: /Nov\s*13/i }).first();
+  await expect(cell.locator(".empty-tag")).toHaveText(/None with these filters/i);
+  await expect(page.getByTestId("cell-others")).toHaveCount(0);
+});
+
+test("out-of-month cells never carry an invisible '+N others' button (1440px)", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("./?d=2026-11-13");
+  await expect(page.locator(".cell:not(.out)").first()).toBeVisible();
+  // Oct 7 is in the loaded October range, but the November grid doesn't show it as its own month.
+  await expect(page.locator(".cell.out[aria-label*='other compan']")).toHaveCount(0);
+});
+
+test("a day that didn't load shows 'Didn't load', never a count of others", async ({ page }) => {
+  await page.route("**/api/calendar**", async (r) => {
+    const to = new URL(r.request().url()).searchParams.get("to") ?? "";
+    if (to < "2026-11-07") return r.fallback();
+    return r.fulfill({ contentType: "application/json", body: JSON.stringify({ ...withOthers, warnings: ["Couldn't load 2026-11-13 — the market data service is busy."] }) });
+  });
+  await page.goto("./?d=2026-11-13");
+  const cell = page.locator(".cell", { hasText: /Nov\s*13/i }).first();
+  await expect(cell.locator(".unknown-tag")).toHaveText(/Didn't load/i);
+  await expect(cell.getByTestId("cell-others")).toHaveCount(0);
+  await expect(cell).not.toHaveAttribute("aria-label", /other compan/);
 });
