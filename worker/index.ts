@@ -1576,6 +1576,12 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   const newestNq = recent.length ? reportedOn(recent[0]) : "";
   const isLast = (date: string) => !!lastE && (lastE.date === date
     || (date === newestNq && (lastE.epsActual != null || lastE.epsEstimate != null) && Math.abs(daysApart(lastE.date, date)) <= 3));
+  // 0120 bounce 1: the bar for a report the feed misdated is the snapshot for Nasdaq's day, the day the calendar moves
+  // the row to and judges it on (0119), never the one cached for the feed's wrong day (URBN $1.5566 for Nov 23 against
+  // the calendar's $1.53 on Nov 24: a "miss" on the sheet, a beat on the calendar).
+  const movedSnapRaw = lastE && newestNq && lastE.date !== newestNq && isLast(newestNq) ? (await readSnap(newestNq))[symbol]?.eE ?? null : null;
+  const snapFor = (date: string) => !isLast(date) ? null : lastE.date === date ? lastSnap
+    : sameEpsUnit(symbol, movedSnapRaw, lastE.epsEstimate) ? movedSnapRaw : null;
   recent.forEach((r, i) => {
     const date = reportedOn(r);
     // One consensus per quarter: Finnhub's (the calendar's) when we have it for this quarter, else Nasdaq's.
@@ -1590,7 +1596,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     const session: Session = lastE && lastE.date === date ? ownSession(lastE) : habit;
     const move = reactionMove(session, date, closeOn);
     const nq = { estimate: r.consensusForecast, actual: r.eps, surprisePct: r.percentageSurprise };
-    let pick = pickConsensus(nq, f, isLast(date) ? lastSnap : null);
+    let pick = pickConsensus(nq, f, snapFor(date));
     // 0049: an actual on another basis from its estimate gets no surprise; Nasdaq's consensus stands in when it matches.
     const nE = typeof r.consensusForecast === "number" ? r.consensusForecast : parseFloat(r.consensusForecast);
     // 0120: Finnhub's pair that can't be judged (KSS −$0.0017 → $0.32) beside the same actual in Nasdaq's table: Nasdaq's

@@ -187,3 +187,38 @@ describe("worker /api/ticker: a near-zero feed estimate vouches for Nasdaq's nea
     expect(r.beatRate.total).toBe(4);
   });
 });
+
+// 0120 bounce 1 (critic 2026-11-28 19:00): URBN's sheet read $1.5566 → $1.54, a 1.1% miss, while the calendar (and
+// Nasdaq) read $1.53 → $1.54, a beat. The sheet took the estimate snapshot cached for the feed's Nov 23, the day the
+// feed misdated; the calendar moves the row to Nasdaq's Nov 24 (0119) and judges it with that day's bar.
+describe("worker /api/ticker: the sheet and the calendar judge one report with one bar (0120)", () => {
+  const seedSnap = (day: string, snap: Record<string, { eE: number | null; rE: number | null }>) =>
+    (globalThis as any).caches.default.store.set(`https://cache.metaphases.internal/${encodeURIComponent(`est:v1:${day}`)}`, JSON.stringify(snap));
+
+  it("URBN live: a snapshot on the feed's misdated Nov 23 ($1.5566) never overrides Nasdaq's Nov 24 bar: +0.65%, a beat", async () => {
+    seedSnap("2026-11-23", { URBN: { eE: 1.5566, rE: null } });
+    calRows = [cal("URBN", "2026-11-23", "", 3, 2027, 1.5566, 1.54), cal("URBN", "2027-02-23", "amc", 4, 2027, 1.6724, null)];
+    surprises = [
+      { period: "2026-09-30", quarter: 2, year: 2027, estimate: 1.72, actual: 1.72 },
+      { period: "2026-06-30", quarter: 1, year: 2027, estimate: 1.12, actual: 1.3 },
+      { period: "2026-03-31", quarter: 4, year: 2026, estimate: 1.24, actual: 1.43 },
+    ];
+    nqSurprise = urbnNq();
+    const r = await get("/api/ticker/URBN");
+    const nov = r.history.find((h: any) => h.date === "2026-11-24");
+    expect(nov).toMatchObject({ epsE: 1.53, epsA: 1.54 });
+    expect(nov.surprisePct).toBeCloseTo(0.65, 1);
+    expect(nov.basis).toBeUndefined();
+    expect(r.beatRate).toEqual({ beats: 4, total: 4 });
+  });
+
+  it("a snapshot on Nasdaq's own report day still sets the bar (0035): the feed's day and Nasdaq's agree", async () => {
+    seedSnap("2026-11-24", { URBN: { eE: 1.5, rE: null } });
+    calRows = [cal("URBN", "2026-11-24", "amc", 3, 2027, 1.5566, 1.54), cal("URBN", "2027-02-23", "amc", 4, 2027, 1.6724, null)];
+    surprises = [];
+    nqSurprise = urbnNq();
+    const r = await get("/api/ticker/URBN");
+    const nov = r.history.find((h: any) => h.date === "2026-11-24");
+    expect(nov).toMatchObject({ epsE: 1.5, epsA: 1.54 });
+  });
+});
