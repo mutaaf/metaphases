@@ -25,7 +25,7 @@ import { ADS_SHARES, adsMemoEntry, adsMemoKey, fromAdsMemo, mergeAdsMemo, onAdsB
 import { isProjected } from "../shared/projected";
 import { buildIcs, cardSvg, quartersFrom, shapeChart, nyDate, type IcsItem } from "../shared/depth";
 import { contestedSession, isContested, pastSession, projectedSession, reactionMove, sessionHabit, typicalMove, usualSession } from "../shared/reaction";
-import { applyPreReport, epsVerdict, sameEpsBasis, fillMovedFigures, isReit, judgeReaction, matchQuarters, nasdaqHistoryOffBasis, reitEstimateOffBasis, sameActual, nasdaqDayActuals, nasdaqDayEps, needsEpsBasis, periodKey, pickConsensus, sameEpsUnit, type EstSnapshot } from "../shared/compare";
+import { applyPreReport, snapIsBar, epsVerdict, fillMovedFigures, isReit, judgeReaction, matchQuarters, nasdaqHistoryOffBasis, reitEstimateOffBasis, sameActual, nasdaqDayActuals, nasdaqDayEps, needsEpsBasis, periodKey, pickConsensus, sameEpsUnit, type EstSnapshot } from "../shared/compare";
 import { shareEps, yahooSymbol } from "../shared/shareClass";
 import overridesFile from "../data/date-overrides.json" with { type: "json" };
 import { admitUntracked, capsGrow, capUsd, foldCaps, mergeCapDocs, nasdaqDayCaps, type CapDoc, type NqCaps } from "../shared/untrackedGate";
@@ -1439,8 +1439,11 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   // contested session stays as 0060 settled it.
   if (!habit && !contest) habit = pastSession(sessionlessDated(symbol, today) ? undefined : lastHour ?? (await lastReportedHour(symbol, lastE, today, pastDates)), nqNextHour, pastDates, closeOn);
   // The last print's estimate as it stood before the report (0035), when the calendar recorded it.
-  const lastSnapRaw = lastE ? (await readSnap(lastE.date))[symbol]?.eE ?? null : null;
-  const lastSnap = sameEpsUnit(symbol, lastSnapRaw, lastE?.epsEstimate) ? lastSnapRaw : null;
+  // 0120 bounce 1: by the calendar's own rule (`snapIsBar`): a snapshot missing a figure the row has isn't the bar. URBN's
+  // eE-only snapshot ($1.5566, no revenue) set the sheet's bar while the calendar judged $1.53 (Nasdaq's): a "miss" on
+  // the sheet, a beat on the calendar.
+  const lastSnapEntry = lastE ? (await readSnap(lastE.date))[symbol] : undefined;
+  const lastSnap = lastE && snapIsBar({ s: symbol, eE: lastE.epsEstimate ?? null, rE: lastE.revenueEstimate ?? null }, lastSnapEntry) ? lastSnapEntry.eE : null;
 
   // Finnhub's estimates for foreign filers are in the reporting currency; Nasdaq's history is USD.
   const currency = estimateCurrency({
@@ -1604,7 +1607,10 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     const h = keep(judgeReaction({ date, session, period: r.fiscalQtrEnd, epsE: pick.epsE, epsA: pick.epsA, surprisePct: pick.surprisePct, move } as Reaction, Number.isFinite(nE) ? nE : null, reit, undefined, sameSource), f ? f.actual : fhQuarter[i]?.actual);
     // 0120: the feed's own estimate for this report on Nasdaq's basis (URBN $1.5312 vs $1.53) vouches for Nasdaq's
     // pair, so it isn't Nasdaq's alone for 0096's test; one on another basis (CRWD $0.29 vs $0.05) doesn't.
-    const vouched = f != null && sameEpsBasis(typeof f.estimate === "number" ? f.estimate : null, Number.isFinite(nE) ? nE : null);
+    // Attempt 3: sameActual's near-zero rule too (KSS −$0.0017 vs −$0.01, both a cent from zero: one consensus).
+    // Review: never across zero (an adjusted +$0.03 beside a GAAP −$0.01 is two bases, however close).
+    const fE = typeof f?.estimate === "number" ? f.estimate : null, qE = Number.isFinite(nE) ? nE : null;
+    const vouched = f != null && sameActual(fE, qE) && Math.sign(fE!) * Math.sign(qE!) >= 0;
     if (sameSource && f?.actual == null && fhQuarter[i]?.actual == null && !vouched) nasdaqOnly.add(h);
     history.push(h);
   });

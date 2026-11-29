@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker from "../../worker/index";
+import { applyPreReport } from "../../shared/compare";
 
 // 0120: the critic's 2026-11-28 07:00 check. The newest quarter on two sheets read "basis differs" although Nasdaq
 // gives both figures in one table:
@@ -165,5 +166,71 @@ describe("worker /api/ticker: the feed has the estimate but not the actual yet (
     nqSurprise = [row("Jul 2026", "8/27/2026", 0.01, "0.05"), row("Apr 2026", "6/3/2026", 0.04, "0.03"), row("Jan 2026", "3/3/2026", 0.06, "0.05")];
     const r = await get("/api/ticker/CRWD");
     expect(r.history.find((h: any) => h.date === "2026-08-27").basis).toBe("differs");
+  });
+});
+
+// 0120 attempt 3: production at 13:40 (build 2307d922): KSS's newest row was Nasdaq's −$0.01 → $0.32 but still
+// "basis differs". One older Finnhub actual is on another measure (0096's mix test fires), and the feed's −$0.0017
+// estimate failed the ratio test against −$0.01, although both are a cent from zero: the same consensus.
+describe("worker /api/ticker: a near-zero feed estimate vouches for Nasdaq's near-zero one (0120)", () => {
+  it("KSS live: feed −$0.0017 (no actual) beside Nasdaq −$0.01 → $0.32, one older Finnhub actual off: a beat", async () => {
+    calRows = [cal("KSS", "2026-11-24", "bmo", 3, 2027, -0.0017, null), cal("KSS", "2027-03-09", "bmo", 4, 2027, 1.1, null)];
+    surprises = [
+      { period: "2026-09-30", quarter: 2, year: 2027, estimate: 0.5512, actual: 1.28 },
+      { period: "2026-06-30", quarter: 1, year: 2027, estimate: -0.19, actual: -0.13 },
+      { period: "2026-03-31", quarter: 4, year: 2026, estimate: 0.86, actual: 0.8 },
+    ];
+    nqSurprise = kssNq();
+    const r = await get("/api/ticker/KSS");
+    const nov = r.history.find((h: any) => h.date === "2026-11-24");
+    expect(nov).toMatchObject({ epsE: -0.01, epsA: 0.32 });
+    expect(nov.basis).toBeUndefined();
+    expect(r.beatRate.total).toBe(4);
+  });
+});
+
+// 0120 bounce 1 (critic 2026-11-28 19:00): URBN's sheet read $1.5566 → $1.54, a 1.1% miss, while the calendar (and
+// Nasdaq) read $1.53 → $1.54, a beat. The colo's Nov 23 snapshot held the EPS estimate but no revenue figure: the
+// calendar's rule (0035, complete snapshots only) set it aside, the sheet's eE-only read used it.
+describe("worker /api/ticker: the sheet and the calendar judge one report with one bar (0120)", () => {
+  const seedSnap = (day: string, snap: Record<string, { eE: number | null; rE: number | null }>) =>
+    (globalThis as any).caches.default.store.set(`https://cache.metaphases.internal/${encodeURIComponent(`est:v1:${day}`)}`, JSON.stringify(snap));
+  const urbnRow = (eE: number) => ({ ...cal("URBN", "2026-11-23", "", 3, 2027, eE, 1.54), revenueEstimate: 1699873268 });
+  const older = [
+    { period: "2026-09-30", quarter: 2, year: 2027, estimate: 1.72, actual: 1.72 },
+    { period: "2026-06-30", quarter: 1, year: 2027, estimate: 1.12, actual: 1.3 },
+    { period: "2026-03-31", quarter: 4, year: 2026, estimate: 1.24, actual: 1.43 },
+  ];
+
+  it("URBN live: an incomplete snapshot ($1.5566, no revenue) isn't the bar on the sheet either: +0.65%, a beat", async () => {
+    seedSnap("2026-11-23", { URBN: { eE: 1.5566, rE: null } });
+    calRows = [urbnRow(1.5566), cal("URBN", "2027-02-23", "amc", 4, 2027, 1.6724, null)];
+    surprises = older;
+    nqSurprise = urbnNq();
+    const r = await get("/api/ticker/URBN");
+    const nov = r.history.find((h: any) => h.date === "2026-11-24");
+    expect(nov).toMatchObject({ epsE: 1.53, epsA: 1.54 });
+    expect(nov.surprisePct).toBeCloseTo(0.65, 1);
+    expect(nov.basis).toBeUndefined();
+    expect(r.beatRate).toEqual({ beats: 4, total: 4 });
+  });
+
+  it("a complete snapshot on the feed's day is still the bar (0035), on the sheet as in applyPreReport", async () => {
+    seedSnap("2026-11-23", { URBN: { eE: 1.5566, rE: 1.7e9 } });
+    calRows = [urbnRow(1.6), cal("URBN", "2027-02-23", "amc", 4, 2027, 1.6724, null)];
+    surprises = older;
+    nqSurprise = urbnNq();
+    const r = await get("/api/ticker/URBN");
+    const nov = r.history.find((h: any) => h.date === "2026-11-24");
+    expect(nov.epsE).toBe(1.5566);
+    const { events } = applyPreReport([{ s: "URBN", d: "2026-11-23", h: "", q: 3, y: 2027, eE: 1.6, eA: 1.54, rE: 1699873268, rA: null, t: 1 } as any],
+      { URBN: { eE: 1.5566, rE: 1.7e9 } }, { URBN: 1.53 }, () => true, false);
+    expect(events[0].eE).toBe(nov.epsE);
+  });
+
+  it("the calendar's step and the sheet agree on the incomplete snapshot: both take Nasdaq's $1.53", () => {
+    const { events } = applyPreReport([{ s: "URBN", d: "2026-11-23", h: "", q: 3, y: 2027, eE: 1.5566, eA: 1.54, rE: 1699873268, rA: null, t: 1 } as any],
+      { URBN: { eE: 1.5566, rE: null } }, { URBN: 1.53 }, () => true, false);
+    expect(events[0]).toMatchObject({ eE: 1.53, pr: "n" });
   });
 });

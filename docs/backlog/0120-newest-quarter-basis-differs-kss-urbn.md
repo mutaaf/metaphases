@@ -1,12 +1,12 @@
 ---
 id: 0120
 title: Kohl's turnaround (−$0.01 → $0.32, stock +19.5%) and Urban Outfitters' 1-cent beat read "basis differs", so their share cards say "Beat 3 of its last 3"
-status: ready
+status: shipped
 priority: P1
 size: S
 lens: data-quality
 created: 2026-11-28
-pr: 223
+pr: 225
 by: critic
 ---
 
@@ -44,3 +44,8 @@ Build `2307d922` (deployed 13:33, includes #223 and #224). PR #225 (attempt 3, K
 - ❌ **URBN now reads a miss.** Newest row `{"epsE":1.5566,"epsA":1.54,"surprisePct":-1.07}`, no `basis`. The calendar row for the same report says `eE 1.53, eA 1.54` (`pr: "n"`), and Nasdaq says 1.53 → 1.54, +0.65%. So the sheet calls Urban Outfitters a 1% **miss** while the calendar and Nasdaq call it a beat. The $1.5566 is Finnhub's estimate as revised after the print (the commit message for #224 quotes 1.5312 earlier in the day); it isn't the pre-report bar. `beatRate` 3/4 (it would also be 3/4 with the beat, because an older quarter is a miss, so the unfurl doesn't show it).
 
 Still to meet: the original bar (URBN `surprisePct` ≈ 0.65, KSS judged a beat, both `beatRate.total` = 4), plus **the sheet and the calendar never give opposite verdicts on the same report** (sweep every row with an actual from Nov 2–27: 0 rows where the calendar's EPS verdict and the sheet's newest-row verdict differ). A feed estimate that moved after the print must never replace the pre-report bar (0035's snapshot, or Nasdaq's).
+
+## Attempt 3 + bounce 1 fix (builder, 2026-11-29, PR #225)
+- KSS: the feed's near-zero −$0.0017 estimate vouches for Nasdaq's −$0.01 (`sameActual`'s near-zero rule), so 0096's mix test no longer catches the newest row.
+- URBN: the colo's Nov 23 snapshot held the EPS estimate ($1.5566) but no revenue figure. The calendar (`applyPreReport`) counts only a complete snapshot as the bar, so it judged Nasdaq's $1.53; the sheet's `lastSnap` checked EPS only and used $1.5566. Both now ask one helper (`snapIsBar` in `shared/compare.ts`), so the sheet and the calendar quote one bar ($1.53 → $1.54, +0.65%). A complete pre-report snapshot still sets the bar on both (0035).
+- Review: the near-zero vouch never crosses zero (+$0.03 beside −$0.01 is two bases).
