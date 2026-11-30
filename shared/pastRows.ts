@@ -22,6 +22,7 @@
 import type { EarningsEvent } from "./types";
 import { daysApart, nqDate, tradingDaysSince } from "./pending";
 import { closedDay } from "./dateOverrides";
+import { feedEstOffBasis } from "./compare";
 
 export interface NqReport { date: string; eps: number | null; est: number | null; /** 0076: the fiscal quarter's last day ("Sep 2026" → 2026-09-30), when Nasdaq gives it. */ pe?: string }
 
@@ -111,7 +112,9 @@ export function settlePastRow(e: EarningsEvent, reports: NqReport[] | null, usd:
     if (!usd || hit.eps == null) return e;
     // Nasdaq's own pair, so the verdict never mixes two feeds' EPS bases (0058). No Nasdaq consensus: the feed's
     // estimate stays, and epsVerdict's basis band decides whether the pair can be judged.
-    return hit.est != null ? { ...e, eA: hit.eps, eE: hit.est, pr: "n" } : { ...e, eA: hit.eps };
+    // 0125: a feed estimate on another basis from Nasdaq's consensus (ZS, CRWD Nov 23) marks the pair `ob`: not judged.
+    if (hit.est != null) { const { ob: _ob, ...rest } = e; return { ...rest, eA: hit.eps, eE: hit.est, pr: "n", ...(feedEstOffBasis(e.eE, hit.est) ? { ob: 1 as const } : {}) }; }
+    return { ...e, eA: hit.eps };
   }
   // A company-dated row (o) that passed with nothing in is the company's word, not a projection: leave it.
   if (e.o) return e;
