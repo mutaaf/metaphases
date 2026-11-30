@@ -22,6 +22,9 @@ describe("0125 Nasdaq's pair on another basis from the Street's estimate is neve
     expect(feedEstOffBasis(-0.0017, -0.01)).toBe(false); // KSS (0120): rounding near zero, same basis
     expect(feedEstOffBasis(1.5566, 1.53)).toBe(false); // URBN
     expect(feedEstOffBasis(null, 0.12)).toBe(false); // no feed estimate: no evidence either way
+    expect(feedEstOffBasis(4.57, 3.82)).toBe(false); // LITE (0058): two consensus on one basis, 20% apart, stays judged
+    expect(feedEstOffBasis(0.2, 0.15)).toBe(false); // a low base a third apart is not evidence
+    expect(feedEstOffBasis(0.4, -0.1)).toBe(true); // a sign change is another measure
   });
 
   it("epsVerdict: an `ob` row is 'basis differs', never a miss (ZS) or a beat (CRWD)", () => {

@@ -110,11 +110,12 @@ export const sameActual = (a: number | null | undefined, b: number | null | unde
 /**
  * 0125: the feed's estimate for a report and Nasdaq's consensus aren't one measure (Finnhub's adjusted $1.1944 against
  * Nasdaq's GAAP-style $0.12 for ZS; $0.3176 against $0.00 for CRWD), so Nasdaq's pair replacing the feed's estimate
- * isn't judged against the bar the Street set. `sameActual`'s tolerance, so a cent apart near zero (KSS −$0.0017 vs
- * −$0.01, 0120) or a revision within 20% (URBN $1.5566 vs $1.53) is the same basis. No feed estimate: no evidence.
+ * isn't judged against the bar the Street set. Same basis: a cent apart near zero (KSS −$0.0017 vs −$0.01, 0120), or
+ * inside EPS_BAND, since the two feeds' consensus on one basis differ by 5–25% for many names (0058's LITE $4.57 vs
+ * $3.82). Off basis takes more than 2× or a sign change. No feed estimate: no evidence.
  */
 export const feedEstOffBasis = (feedE: number | null | undefined, nqE: number | null | undefined) =>
-  fin(feedE) && fin(nqE) && !sameActual(feedE, nqE);
+  fin(feedE) && fin(nqE) && !sameActual(feedE, nqE) && !epsInBand(nqE, feedE);
 
 /** 0096: how many times every past actual the next (adjusted) estimate may be before the history reads as another basis. */
 export const EPS_OFF_BASIS_RATIO = 3;
