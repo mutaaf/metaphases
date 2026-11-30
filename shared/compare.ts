@@ -107,6 +107,15 @@ export function matchQuarters<T extends { period?: unknown; year?: unknown; quar
 export const sameActual = (a: number | null | undefined, b: number | null | undefined) =>
   a != null && b != null && Number.isFinite(a) && Number.isFinite(b) && (a === b || sameEpsBasis(a, b) || Math.abs(a - b) < EPS_NEAR_ZERO / 2);
 
+/**
+ * 0125: the feed's estimate for a report and Nasdaq's consensus aren't one measure (Finnhub's adjusted $1.1944 against
+ * Nasdaq's GAAP-style $0.12 for ZS; $0.3176 against $0.00 for CRWD), so Nasdaq's pair replacing the feed's estimate
+ * isn't judged against the bar the Street set. `sameActual`'s tolerance, so a cent apart near zero (KSS −$0.0017 vs
+ * −$0.01, 0120) or a revision within 20% (URBN $1.5566 vs $1.53) is the same basis. No feed estimate: no evidence.
+ */
+export const feedEstOffBasis = (feedE: number | null | undefined, nqE: number | null | undefined) =>
+  fin(feedE) && fin(nqE) && !sameActual(feedE, nqE);
+
 /** 0096: how many times every past actual the next (adjusted) estimate may be before the history reads as another basis. */
 export const EPS_OFF_BASIS_RATIO = 3;
 /** 0096: the 3× test needs a next estimate at least this big (a few cents against a cent or two is noise, not a basis). */
@@ -260,8 +269,11 @@ export function fillMovedFigures(events: EarningsEvent[], day: string, nq: { e: 
     if (!e.o || e.d !== day || (only && !only.has(e.s)) || e.eA != null || e.rA != null || e.c) return e;
     const a = nq.a?.[e.s], est = nq.e[e.s];
     if (a == null || est == null) return e;
-    const { nA: _nA, nE: _nE, ...rest } = e;
-    return usd(e.s) ? { ...rest, eA: a, eE: est, pr: "n" as const } : { ...rest, eA: a, eE: est, rE: null, rA: null, pr: "n" as const, ec: "USD" as const };
+    const { nA: _nA, nE: _nE, ob: _ob, ...rest } = e;
+    // 0125: a dollar feed estimate on another basis from Nasdaq's consensus (ZS, CRWD Nov 23) marks the pair `ob`. A
+    // non-dollar estimate (PDD's yuan) is another currency, not evidence about the basis.
+    if (usd(e.s)) return { ...rest, eA: a, eE: est, pr: "n" as const, ...(feedEstOffBasis(e.eE, est) ? { ob: 1 as const } : {}) };
+    return { ...rest, eA: a, eE: est, rE: null, rA: null, pr: "n" as const, ec: "USD" as const };
   });
 }
 
@@ -358,12 +370,15 @@ const judge = (a: number, e: number, pct = true): EpsJudgment => ({ v: a >= e ? 
  * `reit`: a REIT, whose actual is often FFO against a GAAP estimate even inside EPS_BAND (PSA $2.42 → $4.34
  * Core FFO, "+80%"), so it only counts as the same basis within EPS_BASIS_MAX.
  */
-export function epsVerdict(e: { eA: number | null | undefined; eE: number | null | undefined; nE?: number | null; nA?: number | null; reit?: boolean; /** 0094: both figures come from Nasdaq's own row for the quarter. */ same?: "nasdaq"; /** 0094: "n" = a calendar row judged on Nasdaq's estimate and actual (0058), so one source too. */ pr?: string }): EpsJudgment {
+export function epsVerdict(e: { eA: number | null | undefined; eE: number | null | undefined; nE?: number | null; nA?: number | null; reit?: boolean; /** 0125: Nasdaq's pair replaced a feed estimate on another basis. */ ob?: 1; /** 0094: both figures come from Nasdaq's own row for the quarter. */ same?: "nasdaq"; /** 0094: "n" = a calendar row judged on Nasdaq's estimate and actual (0058), so one source too. */ pr?: string }): EpsJudgment {
   const { eA, eE, nE } = e;
   if (!fin(eA) || !fin(eE)) return { v: null, est: fin(eE) ? eE : null, pct: null };
   // 0058: an estimate from Nasdaq is judged with Nasdaq's actual, never against the other feed's figure.
   // No Nasdaq actual yet: nothing to judge yet (not "basis differs": Nasdaq posts it a day or two later).
   if (e.nA === null) return { v: null, est: eE, pct: null, pending: true };
+  // 0125: Nasdaq's pair took the place of a feed estimate on another basis (ZS $1.19 adjusted vs $0.12): it isn't the
+  // Street's bar, so neither the same-source nor the near-zero rule may judge it. The sheet reads "basis differs" too.
+  if (e.ob) return { v: "not-comparable", est: eE, pct: null };
   if (fin(e.nA)) {
     // 0094: `nA` exists only on a `pr: "n"` row, so Nasdaq's estimate meets Nasdaq's own actual: one source.
     const j = epsVerdict({ eA: e.nA, eE, reit: e.reit, same: "nasdaq" });

@@ -30,6 +30,8 @@ export interface EarningsEvent {
   pr?: "s" | "n";
   /** 0097: the currency of this row's EPS pair when it isn't the company's: a non-dollar company-dated row filled with Nasdaq's own dollars-per-ADR pair (PDD). Absent = the company's estimate currency. */
   ec?: "USD";
+  /** 0125: `eE`/`eA` are Nasdaq's pair (`pr: "n"`), which replaced a feed estimate on another basis (ZS: Finnhub's adjusted $1.19 against Nasdaq's $0.12 GAAP-style consensus), so the pair isn't the bar the Street set: never a Beat or a Miss ("basis differs", as the sheet says). */
+  ob?: 1;
   /** 0049: Nasdaq's pre-report EPS consensus when `eE` is on another basis from `eA` (REIT FFO vs GAAP EPS) and Nasdaq's is on the actual's. Judge with `epsVerdict`. */
   nE?: number;
   /** 0058: Nasdaq's actual for the quarter when `eE` is Nasdaq's (`pr: "n"`) and its actual differs from `eA`; null = Nasdaq has none, so the pair isn't judged. Judge with `epsVerdict`. */
