@@ -270,10 +270,11 @@ export function fillMovedFigures(events: EarningsEvent[], day: string, nq: { e: 
     if (!e.o || e.d !== day || (only && !only.has(e.s)) || e.eA != null || e.rA != null || e.c) return e;
     const a = nq.a?.[e.s], est = nq.e[e.s];
     if (a == null || est == null) return e;
-    const { nA: _nA, nE: _nE, ob: _ob, ...rest } = e;
-    // 0125: a dollar feed estimate on another basis from Nasdaq's consensus (ZS, CRWD Nov 23) marks the pair `ob`. A
-    // non-dollar estimate (PDD's yuan) is another currency, not evidence about the basis.
-    if (usd(e.s)) return { ...rest, eA: a, eE: est, pr: "n" as const, ...(feedEstOffBasis(e.eE, est) ? { ob: 1 as const } : {}) };
+    const { nA: _nA, nE: _nE, ...rest } = e;
+    // 0125: a dollar feed estimate on another basis from Nasdaq's consensus (ZS, CRWD Nov 23) marks the pair `ob`, and an
+    // override's `basis: "differs"` mark (set before this) stays. A non-dollar estimate (PDD's yuan) is another
+    // currency, not evidence about the basis.
+    if (usd(e.s)) return { ...rest, eA: a, eE: est, pr: "n" as const, ...(e.ob || feedEstOffBasis(e.eE, est) ? { ob: 1 as const } : {}) };
     return { ...rest, eA: a, eE: est, rE: null, rA: null, pr: "n" as const, ec: "USD" as const };
   });
 }

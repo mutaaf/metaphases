@@ -3,6 +3,8 @@ import worker from "../../worker/index";
 import { epsVerdict, feedEstOffBasis, fillMovedFigures } from "../../shared/compare";
 import { settlePastRow, type NqReport } from "../../shared/pastRows";
 import type { EarningsEvent } from "../../shared/types";
+import overridesFile from "../../data/date-overrides.json" with { type: "json" };
+import { applyToEvents, validateOverrides, type DateOverrides } from "../../shared/dateOverrides";
 
 // 0125: the critic's 2026-11-29 19:00 check. After 0123 put CRWD and ZS back on Nov 23, the calendar called Zscaler a
 // MISS ($0.12 → −$0.03) and CrowdStrike a BEAT ($0.00 → $0.05) on Nasdaq's GAAP-style pair, while each sheet said
@@ -60,9 +62,26 @@ describe("0125 Nasdaq's pair on another basis from the Street's estimate is neve
     expect(out.map((e) => [e.s, e.ob ?? 0, epsVerdict(e).v])).toEqual([["ZS", 1, "not-comparable"], ["CRWD", 1, "not-comparable"], ["KSS", 0, "beat"]]);
   });
 
-  it("a re-fill without the feed's estimate drops a stale mark", () => {
+  it("an override's mark survives the fill when the feed's own row was out of range (no feed estimate)", () => {
     const out = fillMovedFigures([row("ZS", null, { q: 1, ob: 1 })], "2026-11-23", { e: { ZS: 0.12 }, a: { ZS: -0.03 } }, () => true);
-    expect(out[0].ob).toBeUndefined();
+    expect(out[0]).toMatchObject({ eA: -0.03, eE: 0.12, ob: 1 });
+    expect(settlePastRow(row("CRWD", null, { ob: 1 }), rep(0.05, 0), true, today)).toMatchObject({ eA: 0.05, ob: 1 });
+  });
+
+  it("the committed entries mark ZS and CRWD off basis on every range (`basis: \"differs\"`, from the 8-Ks)", () => {
+    const FILE = overridesFile as unknown as DateOverrides;
+    expect([FILE.ZS.basis, FILE.CRWD.basis]).toEqual(["differs", "differs"]);
+    // A Nov 16–27 range never sees the feed's Dec 1 / Dec 2 rows: the entry builds the row and carries the mark.
+    const out = applyToEvents([], FILE, "2026-11-16", "2026-11-27", today).filter((e) => e.s === "ZS" || e.s === "CRWD");
+    expect(out.map((e) => [e.s, e.d, e.ob])).toEqual([["CRWD", "2026-11-23", 1], ["ZS", "2026-11-23", 1]]);
+    // Entries without it are untouched.
+    expect(applyToEvents([], FILE, "2026-11-16", "2026-11-27", today).filter((e) => e.s !== "ZS" && e.s !== "CRWD").some((e) => e.ob)).toBe(false);
+  });
+
+  it("validateOverrides: basis is \"differs\" or left out", () => {
+    const base = { date: "2026-11-23", quarter: 1, year: 2027, source: SRC, checked: "2026-11-29" };
+    expect(validateOverrides({ ZS: { ...base, basis: "differs" } }, today)).toEqual([]);
+    expect(validateOverrides({ ZS: { ...base, basis: "gaap" } }, today)).toEqual([expect.stringMatching(/^ZS: basis must be "differs"/)]);
   });
 });
 
@@ -110,8 +129,8 @@ describe("0125 the Nov 23 calendar read", () => {
   });
   afterEach(async () => { await Promise.allSettled(waits); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
-  it("ZS and CRWD sit on Nov 23 with no Beat or Miss and no invented revenue", async () => {
-    const res = await worker.fetch(new Request("https://mutaafaziz.com/metaphases/api/calendar?from=2026-11-23&to=2026-12-04"), env, ctx);
+  it.each([["2026-11-23", "2026-12-04"], ["2026-11-16", "2026-11-27"], ["2026-11-23", "2026-11-23"]])("ZS and CRWD sit on Nov 23 with no Beat or Miss and no invented revenue (%s – %s)", async (from, to) => {
+    const res = await worker.fetch(new Request(`https://mutaafaziz.com/metaphases/api/calendar?from=${from}&to=${to}`), env, ctx);
     const body = (await res.json()) as { events: EarningsEvent[] };
     const mine = body.events.filter((e) => e.s === "ZS" || e.s === "CRWD");
     expect(mine.map((e) => [e.s, e.d]).sort()).toEqual([["CRWD", "2026-11-23"], ["ZS", "2026-11-23"]]);
