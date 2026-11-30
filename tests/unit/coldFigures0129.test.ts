@@ -111,15 +111,43 @@ describe("0129: a cold read never drops a company-dated report's figures silentl
     }
   });
 
-  it("a report Nasdaq lists but hasn't judged yet is a real 'no figures yet', not a failure", async () => {
+  it("a report Nasdaq lists but hasn't judged yet is a real 'no figures yet' once its history has answered, not a failure", async () => {
     BUDGET = 1e6;
     nq24 = Object.keys(FIVE).map((s) => ({ ...nqRow(s), eps: "", surprise: "N/A" }));
     history = false; // nor posted to its history yet
-    const r = await run("MRS", "/api/calendar?from=2026-11-24&to=2026-11-24");
-    const dks = r.events.find((e: any) => e.s === "DKS");
-    expect(dks).toMatchObject({ d: DAY, eA: null });
-    expect(dks.fu).toBeUndefined();
+    // A read checks at most PAST_FETCH_MAX histories; the client's retry reads the rest (cached ones cost no call).
+    let r = await run("MRS", "/api/calendar?from=2026-11-24&to=2026-11-24");
+    r = await run("MRS", "/api/calendar?from=2026-11-24&to=2026-11-24");
+    for (const s of Object.keys(FIVE)) {
+      const e = r.events.find((x: any) => x.s === s);
+      expect(e, s).toMatchObject({ d: DAY, eA: null });
+      expect(e.fu, s).toBeUndefined();
+    }
     expect(r.warnings).not.toContain(figuresWarning(DAY));
+  });
+});
+
+describe("0129 review: the report history is the other source", () => {
+  it("listed but not judged in the day's copy, with the history read refused by the budget: marked and warned, never bare", async () => {
+    nq24 = Object.keys(FIVE).map((s) => ({ ...nqRow(s), eps: "", surprise: "N/A" }));
+    for (const [from, to] of SHAPES) {
+      colos = {};
+      const r = await run("MRS", `/api/calendar?from=${from}&to=${to}`);
+      for (const [s, [, eA]] of Object.entries(FIVE)) {
+        const e = r.events.find((x: any) => x.s === s);
+        if (e.eA != null) { expect(e.eA, s).toBeCloseTo(eA, 2); continue; }
+        expect(e.fu, `${s} ${from} bare with no mark`).toBe(1);
+        expect(r.warnings, s).toContain(figuresWarning(DAY));
+      }
+    }
+  });
+
+  it("the client's retries at the same colo bring the five in, and their day's warning goes", async () => {
+    const R = "/api/calendar?from=2026-11-23&to=2026-11-27";
+    let r = await run("MRS", R);
+    for (let i = 0; i < 3; i++) { vi.setSystemTime(new Date(Date.now() + 5000)); r = await run("MRS", R); }
+    for (const [s, [eE, eA]] of Object.entries(FIVE)) expect(r.events.find((e: any) => e.s === s), s).toMatchObject({ eE, eA, pr: "n" });
+    expect(r.events.filter((e: any) => Object.keys(FIVE).includes(e.s) && e.fu)).toEqual([]);
   });
 });
 

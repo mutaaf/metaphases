@@ -385,6 +385,9 @@ async function preReportMoved(events: EarningsEvent[], today: string, ctx: Execu
   // A day Nasdaq refused or never answered (a spent budget, a timeout) warns, so the client asks again (0026).
   days.forEach((d, i) => { if (!got[i]) for (const e of events) if (want(e) && e.d === d) miss(d, unreadKey(e.s, d)); });
   const filled = days.reduce((out, d, i) => { const nq = got[i]; return nq && nq.e ? fillMovedFigures(out, d, nq, dollarFigures) : out; }, events);
+  // 0129: listed on its day but not judged in this copy: a row old enough for the report-history check depends on
+  // that read, so it is unproven until the history answers (settlePast clears it). A newer one is truly pending.
+  days.forEach((d, i) => { const nq = got[i]; if (nq?.e) for (const e of filled) if (want(e) && e.d === d && (e.s in nq.e || e.s in (nq.a ?? {})) && needsPastCheck(e, today)) miss(d, unreadKey(e.s, d)); });
   // The release can come the evening before the company's date (HP: call Nov 19 at 10 a.m., release Nov 18 after the
   // close, and Nasdaq lists it on Nov 18). A row Nasdaq's own day doesn't list at all takes the weekday before's pair,
   // well inside 0081's FIGURES_EARLY_DAYS. A row Nasdaq lists on its day but hasn't judged yet waits for that day.
@@ -400,9 +403,9 @@ async function preReportMoved(events: EarningsEvent[], today: string, ctx: Execu
   eve.forEach((x, i) => { if (!prevGot[i] && !HOLIDAYS.some((h) => h.date === x.prev)) for (const s of x.unlisted) miss(x.prev, unreadKey(s, x.d)); });
   return eve.reduce((out, x, i) => { const nq = prevGot[i]; return nq && nq.e ? fillMovedFigures(out, x.d, nq, dollarFigures, x.unlisted) : out; }, filled);
 }
-/** 0129: Nasdaq itself answered with a failure (an error status, an empty day, a body that isn't JSON), as opposed
+/** 0129: Nasdaq itself answered with a failure (an error status, a body that isn't JSON), as opposed
  *  to a read that never reached it (the invocation's subrequests spent, a timeout): only the latter is worth a retry. */
-const nasdaqAnswered = (err: unknown) => err instanceof SyntaxError || /^api\.nasdaq\.com \d{3}$|nasdaq day calendar empty/.test(String((err as Error)?.message ?? ""));
+const nasdaqAnswered = (err: unknown) => err instanceof SyntaxError || /^api\.nasdaq\.com \d{3}$/.test(String((err as Error)?.message ?? ""));
 const prevWeekday = (d: string) => { let p = addDays(d, -1); while ([0, 6].includes(new Date(p + "T12:00:00Z").getUTCDay())) p = addDays(p, -1); return p; };
 
 /**
@@ -995,7 +998,7 @@ const figuresRow = (e: EarningsEvent, reports: NqReport[] | null, today: string)
   return out === e ? reportDayRow(e, reports) : out;
 };
 
-async function settlePast(events: EarningsEvent[], today: string, ctx: ExecutionContext, fetchFresh = true, figuresMax = FIGURES_CHECK_MAX, memo?: AdsMemo): Promise<EarningsEvent[]> {
+async function settlePast(events: EarningsEvent[], today: string, ctx: ExecutionContext, fetchFresh = true, figuresMax = FIGURES_CHECK_MAX, memo?: AdsMemo, hist?: Map<string, boolean>): Promise<EarningsEvent[]> {
   // 0080: plus up to `figuresMax` suspect rows with figures (`nx`), biggest first, so the reads stay bounded.
   const suspects = new Set([...new Set(events.filter((e) => needsFiguresCheck(e, today)).map((e) => e.s))]
     .sort((x, y) => (U[y]?.mc ?? 0) - (U[x]?.mc ?? 0) || x.localeCompare(y)).slice(0, figuresMax));
@@ -1016,6 +1019,8 @@ async function settlePast(events: EarningsEvent[], today: string, ctx: Execution
     // A symbol whose read failed lately isn't asked again for 15 minutes: a Nasdaq outage must not cost 12 calls a read.
     const failed = await Promise.all(misses.map((s) => readJson<number>(nqSurpriseFail(s))));
     const ok = misses.filter((_, i) => failed[i] == null);
+    // 0129: a failure remembered for a symbol is Nasdaq's answer (quiet); a read that never answered stays loud.
+    misses.forEach((s, i) => { if (failed[i] != null) hist?.set(s, false); });
     // 0103: up to ADS_FETCH_MAX ADRs go first (cached 12 h, about one call per name per colo); the rest share what is left.
     const adrFirst = ok.filter((s) => adrs.has(s)).slice(0, ADS_FETCH_MAX);
     const take = [...adrFirst, ...ok.filter((s) => !adrFirst.includes(s))].slice(0, PAST_FETCH_MAX);
@@ -1027,6 +1032,7 @@ async function settlePast(events: EarningsEvent[], today: string, ctx: Execution
     });
     got.forEach((r, i) => {
       if (r.status !== "fulfilled" || !r.value || typeof r.value !== "object") {
+        if (r.status === "rejected" && nasdaqAnswered(r.reason)) hist?.set(take[i], false);
         ctx.waitUntil(putJson(nqSurpriseFail(take[i]), 1, 900).catch(() => {}));
         return;
       }
@@ -1037,6 +1043,7 @@ async function settlePast(events: EarningsEvent[], today: string, ctx: Execution
     });
   }
   // Nasdaq's figures are dollars: fill only rows whose figures are dollars too (untracked rows are shown in dollars).
+  for (const s of reports.keys()) hist?.set(s, true); // 0129: the history answered
   const usd = dollarFigures;
   const learned: AdsMemo = {};
   const settled = events.map((e) => {
@@ -1224,7 +1231,14 @@ async function calendar(url: URL, env: Env, ctx: ExecutionContext): Promise<Resp
   if (from < today) fixed = await preReportMoved(fixed, today, ctx, true, unreadFigures).catch(() => fixed);
   // 0103: remembered ADS decisions, read once for the range and its neighbours (only when it reaches checked days).
   const adsMemo = from < today && to >= addDays(today, -PAST_LOOKBACK_DAYS) ? await readAdsMemo() : undefined;
-  if (from < today) fixed = await settlePast(fixed, today, ctx, true, FIGURES_CHECK_MAX, adsMemo).catch(() => fixed);
+  const histRead = new Map<string, boolean>();
+  if (from < today) fixed = await settlePast(fixed, today, ctx, true, FIGURES_CHECK_MAX, adsMemo, histRead).catch(() => fixed);
+  // 0129: a row whose report history answered (with or without its report) has Nasdaq's word; one Nasdaq refused
+  // (an error, a remembered failure) is marked quietly. Only a row neither source answered for warns.
+  for (const [k, loud] of [...unreadFigures]) {
+    const h = histRead.get(k.slice(0, k.indexOf("|")));
+    if (h === true) unreadFigures.delete(k); else if (h === false && loud) unreadFigures.set(k, false);
+  }
   // 0041: one report, one row (after the past check, whose `nd` mark picks the twin that happened).
   const near: { rows?: EarningsEvent[] } = {};
   fixed = await oneRowInRange(fixed, from, to, today, ctx, adsMemo, near).catch(() => oneReportOneRow(fixed.filter((e) => e.d >= from && e.d <= to)));

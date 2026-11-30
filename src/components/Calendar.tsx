@@ -32,7 +32,7 @@ const HOLIDAY = Object.fromEntries(HOLIDAYS.map((h) => [h.date, h.name]));
 const pendingNow = (e: EarningsEvent) => figuresPending(e, todayISO(), nowMinNY());
 const PENDING_WHY = "This report's expected time has passed, but our data feed has no figures for it yet. If the company has reported, they'll show here once the feed catches up; until then it isn't called a beat or a miss.";
 // 0129: the figures' source couldn't be read on this load (the worker warns and the page asks again). Never "No figures yet".
-const UNREAD_WHY = "This company's figures didn't load this time, so it isn't called a beat or a miss yet. We're asking again in the background.";
+const UNREAD_WHY = "This company's figures didn't load this time, so it isn't called a beat or a miss yet. They'll show here once they load; that says nothing about the company.";
 const PER_CELL = 3;
 
 // An empty trading day means none of the companies we follow report, never
