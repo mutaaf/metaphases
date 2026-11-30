@@ -1,7 +1,7 @@
 ---
 id: 0128
 title: UiPath's Dec 3 calendar card shows no estimate, while its sheet and share card say the Street expects $0.20
-status: ready
+status: in-progress
 priority: P1
 size: S
 lens: data-quality

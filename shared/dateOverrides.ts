@@ -217,3 +217,25 @@ export function flagClosed(events: EarningsEvent[]): EarningsEvent[] {
     return c ? { ...e, c } : e;
   });
 }
+
+/** 0128: one quarter's estimates as another surface already shows them (the sheet's `next`). */
+export interface QuarterEstimate { quarter: number; year: number; epsE: number | null; revE: number | null }
+
+/**
+ * 0128: a company-dated row the feed's range calendar has no row for (PATH Dec 3: Finnhub's Q3 row is the Nov 12
+ * phantom, so the override builds a bare row) takes the estimates the sheet's `next` shows for that quarter, so the
+ * calendar, the sheet and the unfurl show one number. Only rows that are still bare (no estimate, no figures), only
+ * from an estimate with the row's exact quarter label, and only estimates: never figures. A different quarter (the
+ * Mar 9 projection) or no source leaves "—".
+ */
+export function fillFromSheets(rows: EarningsEvent[], bySymbol: Record<string, QuarterEstimate[] | undefined>): EarningsEvent[] {
+  return rows.map((e) => {
+    if (!e.o || e.eE != null || e.rE != null || e.eA != null || e.rA != null) return e;
+    const m = (bySymbol[e.s] ?? []).find((r) => r && r.quarter === e.q && r.year === e.y && (r.epsE != null || r.revE != null));
+    return m ? { ...e, eE: m.epsE ?? null, rE: m.revE ?? null } : e;
+  });
+}
+
+/** 0128: the override rows `fillFromSheets` would fill (company-dated, still to come, no estimate and no figures). */
+export const bareOverrideRows = (rows: EarningsEvent[], today: string): EarningsEvent[] =>
+  rows.filter((e) => e.o && e.d >= today && e.eE == null && e.rE == null && e.eA == null && e.rA == null);
