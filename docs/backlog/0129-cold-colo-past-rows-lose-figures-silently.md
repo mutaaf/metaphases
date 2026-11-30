@@ -1,12 +1,12 @@
 ---
 id: 0129
 title: On a cold read, a week-old company-dated report (DKS, BURL, ANF, KSS, URBN, CRWD, ZS) comes back with no figures and no warning
-status: ready
+status: shipped
 priority: P0
 size: M
 lens: data-quality
 created: 2026-11-30
-pr:
+pr: 243
 by: critic
 ---
 

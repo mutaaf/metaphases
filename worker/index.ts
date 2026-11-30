@@ -44,6 +44,7 @@ import { leadIns, leadRows, leadsNasdaq } from "../shared/leadDay";
 import { buildIndex, companyDayFill, crossCheck, crossOne, keepNasdaq, nasdaqDaySessions, withDay, windowDays, windowEnd, XCHECK_REACH, type Cross, type NqDay, type NqWindow } from "../shared/crossCheck";
 import { aliasMap, commitSupp, dropUnscaled, fetchedAt, homeListing, mergeShared, mergeSupplement, refreshEntry, staleSymbols, supplementSymbols, suppRows, unfetched, SUPP_LOCK_S, type SuppDoc, type Universe } from "../shared/calendarSupplement";
 import { secureHtml } from "../shared/csp";
+import { markUnreadFigures, unreadKey } from "../shared/figuresUnread";
 import { FIGURES_CHECK_MAX, needsFiguresCheck, needsPastCheck, nqReports, phantomReport, reportDayRow, settleFiguresRow, settlePastRow, PAST_LOOKBACK_DAYS, type NqReport } from "../shared/pastRows";
 import { oneReportOneRow, SAME_REPORT_DAYS } from "../shared/oneRow";
 import { INSIGHTS_TAG, isKidsPath } from "../shared/insights";
@@ -358,20 +359,35 @@ const NQ_MOVED_FAIL = (day: string) => CAL(`nq:cal:fail:v1:${day}`);
  * 0097: run company-dated rows that `applyToEvents` moved onto a past day through that day's Nasdaq figures (the same
  * cached `nasdaqDay` call the day's own pre-report step makes). `fetchFresh: false` reads the cache only (share text).
  */
-async function preReportMoved(events: EarningsEvent[], today: string, ctx: ExecutionContext, fetchFresh = true): Promise<EarningsEvent[]> {
+async function preReportMoved(events: EarningsEvent[], today: string, ctx: ExecutionContext, fetchFresh = true, unread?: Map<string, boolean>): Promise<EarningsEvent[]> {
   // Non-dollar rows too: they take Nasdaq's pair whole, in dollars (`ec`, re-review of 0097).
   const want = (e: EarningsEvent) => !!e.o && e.d < today && e.eA == null && e.rA == null && !e.c;
   const days = [...new Set(events.filter((e) => want(e) && e.d >= addDays(today, -14)).map((e) => e.d))].sort().reverse().slice(0, MOVED_DAYS_MAX);
   if (!days.length) return events;
   // Cache first; a fresh read only while no failure is remembered for that day (15 min), so a Nasdaq outage never
   // costs these calls on every read (this runs per request, not per day-cache build).
+  // 0129: days Nasdaq itself failed (an error answer, or one remembered): no evidence, but no retry will fix it.
+  const nqSaidNo = new Set<string>();
   const one = async (d: string) => {
     const hit = await readJson<{ e: Record<string, number>; a: Record<string, number> | null }>(NQ_CAL(d));
-    if (hit || !fetchFresh || (await readJson<number>(NQ_MOVED_FAIL(d))) != null) return hit;
-    return nasdaqDay(d, today, ctx).catch(() => { ctx.waitUntil(putJson(NQ_MOVED_FAIL(d), 1, 900)); return null; });
+    if (hit || !fetchFresh) return hit;
+    if ((await readJson<number>(NQ_MOVED_FAIL(d))) != null) { nqSaidNo.add(d); return null; }
+    return nasdaqDay(d, today, ctx).catch((err) => {
+      if (nasdaqAnswered(err)) nqSaidNo.add(d);
+      ctx.waitUntil(putJson(NQ_MOVED_FAIL(d), 1, 900));
+      return null;
+    });
   };
+  const miss = (d: string, key: string) => unread?.set(key, (unread.get(key) ?? false) || !nqSaidNo.has(d));
   const got = await Promise.all(days.map(one));
+  // 0129: a day whose Nasdaq figures couldn't be read (a refused read on a spent budget looks like a miss) leaves its
+  // rows unproven: the calendar marks them and warns once every other step has had its chance to fill them.
+  // A day Nasdaq refused or never answered (a spent budget, a timeout) warns, so the client asks again (0026).
+  days.forEach((d, i) => { if (!got[i]) for (const e of events) if (want(e) && e.d === d) miss(d, unreadKey(e.s, d)); });
   const filled = days.reduce((out, d, i) => { const nq = got[i]; return nq && nq.e ? fillMovedFigures(out, d, nq, dollarFigures) : out; }, events);
+  // 0129: listed on its day but not judged in this copy: a row old enough for the report-history check depends on
+  // that read, so it is unproven until the history answers (settlePast clears it). A newer one is truly pending.
+  days.forEach((d, i) => { const nq = got[i]; if (nq?.e) for (const e of filled) if (want(e) && e.d === d && (e.s in nq.e || e.s in (nq.a ?? {})) && needsPastCheck(e, today)) miss(d, unreadKey(e.s, d)); });
   // The release can come the evening before the company's date (HP: call Nov 19 at 10 a.m., release Nov 18 after the
   // close, and Nasdaq lists it on Nov 18). A row Nasdaq's own day doesn't list at all takes the weekday before's pair,
   // well inside 0081's FIGURES_EARLY_DAYS. A row Nasdaq lists on its day but hasn't judged yet waits for that day.
@@ -383,8 +399,13 @@ async function preReportMoved(events: EarningsEvent[], today: string, ctx: Execu
   }).filter((x): x is { d: string; prev: string; unlisted: Set<string> } => !!x);
   if (!eve.length) return filled;
   const prevGot = await Promise.all(eve.map((x) => one(x.prev)));
+  // A market holiday before the company's day has no Nasdaq day to read: that's no evidence lost.
+  eve.forEach((x, i) => { if (!prevGot[i] && !HOLIDAYS.some((h) => h.date === x.prev)) for (const s of x.unlisted) miss(x.prev, unreadKey(s, x.d)); });
   return eve.reduce((out, x, i) => { const nq = prevGot[i]; return nq && nq.e ? fillMovedFigures(out, x.d, nq, dollarFigures, x.unlisted) : out; }, filled);
 }
+/** 0129: Nasdaq itself answered with a failure (an error status, a body that isn't JSON), as opposed
+ *  to a read that never reached it (the invocation's subrequests spent, a timeout): only the latter is worth a retry. */
+const nasdaqAnswered = (err: unknown) => err instanceof SyntaxError || /^api\.nasdaq\.com \d{3}$/.test(String((err as Error)?.message ?? ""));
 const prevWeekday = (d: string) => { let p = addDays(d, -1); while ([0, 6].includes(new Date(p + "T12:00:00Z").getUTCDay())) p = addDays(p, -1); return p; };
 
 /**
@@ -977,7 +998,7 @@ const figuresRow = (e: EarningsEvent, reports: NqReport[] | null, today: string)
   return out === e ? reportDayRow(e, reports) : out;
 };
 
-async function settlePast(events: EarningsEvent[], today: string, ctx: ExecutionContext, fetchFresh = true, figuresMax = FIGURES_CHECK_MAX, memo?: AdsMemo): Promise<EarningsEvent[]> {
+async function settlePast(events: EarningsEvent[], today: string, ctx: ExecutionContext, fetchFresh = true, figuresMax = FIGURES_CHECK_MAX, memo?: AdsMemo, hist?: Map<string, boolean>): Promise<EarningsEvent[]> {
   // 0080: plus up to `figuresMax` suspect rows with figures (`nx`), biggest first, so the reads stay bounded.
   const suspects = new Set([...new Set(events.filter((e) => needsFiguresCheck(e, today)).map((e) => e.s))]
     .sort((x, y) => (U[y]?.mc ?? 0) - (U[x]?.mc ?? 0) || x.localeCompare(y)).slice(0, figuresMax));
@@ -998,6 +1019,8 @@ async function settlePast(events: EarningsEvent[], today: string, ctx: Execution
     // A symbol whose read failed lately isn't asked again for 15 minutes: a Nasdaq outage must not cost 12 calls a read.
     const failed = await Promise.all(misses.map((s) => readJson<number>(nqSurpriseFail(s))));
     const ok = misses.filter((_, i) => failed[i] == null);
+    // 0129: a failure remembered for a symbol is Nasdaq's answer (quiet); a read that never answered stays loud.
+    misses.forEach((s, i) => { if (failed[i] != null) hist?.set(s, false); });
     // 0103: up to ADS_FETCH_MAX ADRs go first (cached 12 h, about one call per name per colo); the rest share what is left.
     const adrFirst = ok.filter((s) => adrs.has(s)).slice(0, ADS_FETCH_MAX);
     const take = [...adrFirst, ...ok.filter((s) => !adrFirst.includes(s))].slice(0, PAST_FETCH_MAX);
@@ -1009,6 +1032,7 @@ async function settlePast(events: EarningsEvent[], today: string, ctx: Execution
     });
     got.forEach((r, i) => {
       if (r.status !== "fulfilled" || !r.value || typeof r.value !== "object") {
+        if (r.status === "rejected" && nasdaqAnswered(r.reason)) hist?.set(take[i], false);
         ctx.waitUntil(putJson(nqSurpriseFail(take[i]), 1, 900).catch(() => {}));
         return;
       }
@@ -1019,6 +1043,7 @@ async function settlePast(events: EarningsEvent[], today: string, ctx: Execution
     });
   }
   // Nasdaq's figures are dollars: fill only rows whose figures are dollars too (untracked rows are shown in dollars).
+  for (const s of reports.keys()) hist?.set(s, true); // 0129: the history answered
   const usd = dollarFigures;
   const learned: AdsMemo = {};
   const settled = events.map((e) => {
@@ -1202,10 +1227,18 @@ async function calendar(url: URL, env: Env, ctx: ExecutionContext): Promise<Resp
     pending = unfetched(doc, SUPP_SYMBOLS);
   }
   let fixed = flagClosed(applyToEvents(events, OVERRIDES, from, to, today, (s) => s in U));
-  if (from < today) fixed = await preReportMoved(fixed, today, ctx).catch(() => fixed);
+  const unreadFigures = new Map<string, boolean>();
+  if (from < today) fixed = await preReportMoved(fixed, today, ctx, true, unreadFigures).catch(() => fixed);
   // 0103: remembered ADS decisions, read once for the range and its neighbours (only when it reaches checked days).
   const adsMemo = from < today && to >= addDays(today, -PAST_LOOKBACK_DAYS) ? await readAdsMemo() : undefined;
-  if (from < today) fixed = await settlePast(fixed, today, ctx, true, FIGURES_CHECK_MAX, adsMemo).catch(() => fixed);
+  const histRead = new Map<string, boolean>();
+  if (from < today) fixed = await settlePast(fixed, today, ctx, true, FIGURES_CHECK_MAX, adsMemo, histRead).catch(() => fixed);
+  // 0129: a row whose report history answered (with or without its report) has Nasdaq's word; one Nasdaq refused
+  // (an error, a remembered failure) is marked quietly. Only a row neither source answered for warns.
+  for (const [k, loud] of [...unreadFigures]) {
+    const h = histRead.get(k.slice(0, k.indexOf("|")));
+    if (h === true) unreadFigures.delete(k); else if (h === false && loud) unreadFigures.set(k, false);
+  }
   // 0041: one report, one row (after the past check, whose `nd` mark picks the twin that happened).
   const near: { rows?: EarningsEvent[] } = {};
   fixed = await oneRowInRange(fixed, from, to, today, ctx, adsMemo, near).catch(() => oneReportOneRow(fixed.filter((e) => e.d >= from && e.d <= to)));
@@ -1252,9 +1285,14 @@ async function calendar(url: URL, env: Env, ctx: ExecutionContext): Promise<Resp
   }
   // 0127: last, so no later step (a past-row move, a hold) can blank it: a report day the company's 8-K settled.
   fixed = applySettledEvents(fixed, SETTLED, today);
+  // 0129: after every step that could fill them: a company-dated row still bare because its figures couldn't be read
+  // says so (`fu`) and names its day in a warning, so the client retries instead of showing "No figures yet".
+  const unreadMarks = markUnreadFigures(fixed, unreadFigures, today);
+  fixed = unreadMarks.events;
+  warnings.push(...unreadMarks.warnings);
   const body: CalendarResponse = { from, to, events: fixed, asOf: new Date().toISOString(), warnings, ...(pending ? { pending } : {}), ...(unchecked ? { unchecked } : {}), ...(uncheckedDays.length ? { uncheckedDays } : {}), ...(fill ? { fill: 1 as const } : {}) };
   // An unchecked answer must not sit in the browser for 10 minutes: the next read is the checked one.
-  return json(body, uncheckedDays.length ? 30 : 600);
+  return json(body, uncheckedDays.length || warnings.length ? 30 : 600);
 }
 
 // ── Yahoo candles ───────────────────────────────────────────────────────
