@@ -32,7 +32,7 @@ import settledFile from "../data/settled-sessions.json" with { type: "json" };
 import { applySettledEvents, applySettledRows, settledHour, type SettledSessions } from "../shared/settledSessions";
 import { admitUntracked, capsGrow, capUsd, foldCaps, mergeCapDocs, nasdaqDayCaps, type CapDoc, type NqCaps } from "../shared/untrackedGate";
 import { mergeShare, NQW_STALE_MS, shareBudgetLeft, shareDocOk, sharedDays, shareGrows, staleDays, type NqShareDay, type NqShareDoc } from "../shared/nqShare";
-import { activeOverrides, applyToEvents, applyToRows, carryEstimates, closedDay, flagClosed, overrideSession, type DateOverrides } from "../shared/dateOverrides";
+import { activeOverrides, applyToEvents, applyToRows, carryEstimates, closedDay, fillFromSheets, flagClosed, hasBareOverrideRow, overrideSession, sheetEstimateOf, SHEET_ESTIMATE_KEEP_DAYS, withSheetEstimate, type DateOverrides, type SheetEstimates } from "../shared/dateOverrides";
 import { dayShareText } from "../shared/dayShare";
 import { unconfirmedRow } from "../shared/closedRows";
 import { alreadyReported, daysApart, isDated, lookbackDays, LOOKBACK_DAYS, tickerShareTitle, tradingDaysSince, nqDate, passedQuarter, skippedQuarter } from "../shared/pending";
@@ -1138,6 +1138,23 @@ async function leadInRange(fixed: EarningsEvent[], from: string, to: string, tod
   return ins.length ? [...fixed, ...ins] : fixed;
 }
 
+/**
+ * 0128: per colo, symbol → the estimate its latest full sheet showed for its company-dated report (`sheetEstimateOf`).
+ * The sheet writes it (only on change); the calendar reads it once per request, and only when a company-dated row is
+ * still bare, so it costs no upstream call and at most one cache read. A colo where no sheet was built leaves "—".
+ */
+const SHEET_EST = CAL("sheet:est:v1");
+const SHEET_EST_TTL = (SHEET_ESTIMATE_KEEP_DAYS + 7) * 86400;
+
+function rememberSheetEstimate(symbol: string, next: TickerResponse["next"], today: string, ctx: ExecutionContext): void {
+  const entry = sheetEstimateOf(next);
+  ctx.waitUntil((async () => {
+    const doc = (await readJson<SheetEstimates>(SHEET_EST)) ?? {};
+    const out = withSheetEstimate(doc, symbol, entry, today, next?.date);
+    if (out !== doc) await putJson(SHEET_EST, out, SHEET_EST_TTL);
+  })().catch(() => {}));
+}
+
 async function calendar(url: URL, env: Env, ctx: ExecutionContext): Promise<Response> {
   const from = url.searchParams.get("from") ?? iso(new Date());
   const to = url.searchParams.get("to") ?? addDays(from, 34);
@@ -1192,6 +1209,8 @@ async function calendar(url: URL, env: Env, ctx: ExecutionContext): Promise<Resp
   // 0041: one report, one row (after the past check, whose `nd` mark picks the twin that happened).
   const near: { rows?: EarningsEvent[] } = {};
   fixed = await oneRowInRange(fixed, from, to, today, ctx, adsMemo, near).catch(() => oneReportOneRow(fixed.filter((e) => e.d >= from && e.d <= to)));
+  // 0128: a company-dated row still bare after the neighbour read shows the estimate its sheet showed (one cache read).
+  if (hasBareOverrideRow(fixed)) fixed = fillFromSheets(fixed, await readJson<SheetEstimates>(SHEET_EST));
   // 0103: a report Nasdaq confirmed is never missing because the feed (or the supplement) dropped it this time.
   if (adsMemo) fixed = restoreAdsReports(fixed, adsMemo, from, to, (d) => loaded.has(d));
   // 0015: only ranges that reach the next 14 days (or a month past them, for a projected date Nasdaq lists sooner).
@@ -1301,6 +1320,8 @@ async function tickerEntry(symbol: string, env: Env, ctx: ExecutionContext): Pro
     else if (!built.warnings.includes("Upcoming date unavailable.") && built.warnings.includes("Earnings history unavailable.")) { if (staleUsable(old, today, nowMin, "history")) data = borrowHistory(built, old, today); }
   } else {
     const s: StaleSheet = { at: Date.now(), day: today, data: built };
+    // 0128: the calendar shows this sheet's estimate on a company-dated row the feed lacks (a full build only).
+    rememberSheetEstimate(symbol, built.next, today, ctx);
     ctx.waitUntil(caches.default.put(staleKey, new Response(JSON.stringify(s), { headers: { "Cache-Control": `public, max-age=${SHEET_STALE_TTL}`, "Content-Type": "application/json" } })).catch(() => {}));
   }
   const ttl = sheetTtl(data);

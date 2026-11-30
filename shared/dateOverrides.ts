@@ -217,3 +217,63 @@ export function flagClosed(events: EarningsEvent[]): EarningsEvent[] {
     return c ? { ...e, c } : e;
   });
 }
+
+/** 0128: one company-dated quarter's estimates as its sheet's `next` shows them. */
+export interface QuarterEstimate { date: string; quarter: number; year: number; epsE: number | null; revE: number | null }
+/** 0128: symbol → the estimate its latest full sheet showed for its company-dated report. */
+export type SheetEstimates = Record<string, QuarterEstimate>;
+/** How long after its date an entry is kept (an override keeps correcting the feed this long, EXPIRE_DAYS). */
+export const SHEET_ESTIMATE_KEEP_DAYS = EXPIRE_DAYS;
+
+interface SheetNext { date: string; quarter: number; year: number; epsE: number | null; revE: number | null; currency?: string; confirmed?: string; status?: string; overdue?: true; feedDay?: string; epsBasis?: string }
+
+/**
+ * 0128: what a freshly built sheet says about its company-dated report's estimate, for the calendar to show the same
+ * number. Only a company date (`confirmed`, not Nasdaq's lead), in dollars, never a REIT's off-basis estimate, never
+ * "checking" or overdue. "results-pending" counts: its estimate is the bar going in. null = the sheet shows no such
+ * estimate, so the calendar mustn't either.
+ */
+export function sheetEstimateOf(next: SheetNext | null | undefined): QuarterEstimate | null {
+  // A due report's `next` ("results-pending") no longer carries the link; it is still that company-dated report (the
+  // calendar matches its date and quarter to the override row).
+  if (!next || !(next.confirmed || next.status === "results-pending") || next.feedDay || next.epsBasis || next.overdue || next.status === "checking") return null;
+  if ((next.currency ?? "USD") !== "USD" || (next.epsE == null && next.revE == null)) return null;
+  return { date: next.date, quarter: next.quarter, year: next.year, epsE: next.epsE ?? null, revE: next.revE ?? null };
+}
+
+/**
+ * 0128: the document with this symbol's latest answer and old entries pruned; the same object when nothing changed.
+ * A sheet with no estimate for the same report day (`nextDate`) removes the entry (the sheet shows "—", so must the
+ * calendar). A sheet that has moved on to the next report keeps it: that day's bar going in, until it ages out.
+ */
+export function withSheetEstimate(doc: SheetEstimates, symbol: string, entry: QuarterEstimate | null, today: string, nextDate?: string): SheetEstimates {
+  const cut = dayNum(today) - SHEET_ESTIMATE_KEEP_DAYS;
+  const old = doc?.[symbol];
+  if (!entry && old && old.date !== nextDate) entry = old;
+  const kept = Object.entries(doc ?? {}).filter(([s, e]) => s !== symbol && e && dayNum(e.date) >= cut);
+  if (entry && dayNum(entry.date) < cut) entry = null;
+  const prev = doc?.[symbol];
+  const same = JSON.stringify(prev ?? null) === JSON.stringify(entry);
+  if (same && kept.length === Object.keys(doc ?? {}).length - (prev ? 1 : 0)) return doc;
+  return Object.fromEntries(entry ? [...kept, [symbol, entry]] : kept);
+}
+
+/**
+ * 0128: a company-dated row the feed's range calendar has no row for (PATH Dec 3: Finnhub's Q3 row is the Nov 12
+ * phantom, so the override builds a bare row) takes the estimates its sheet's `next` showed for that report, so the
+ * calendar, the sheet and the unfurl show one number. Only rows that are still bare (no estimate, no figures), only
+ * from an entry with the row's exact date and quarter label, and only estimates: never figures. A different quarter
+ * (the Mar 9 projection) or no entry leaves "—".
+ */
+export function fillFromSheets(rows: EarningsEvent[], doc: SheetEstimates | null | undefined): EarningsEvent[] {
+  if (!doc) return rows;
+  return rows.map((e) => {
+    if (!bare(e)) return e;
+    const m = doc[e.s];
+    return m && m.date === e.d && m.quarter === e.q && m.year === e.y && (m.epsE != null || m.revE != null) ? { ...e, eE: m.epsE ?? null, rE: m.revE ?? null } : e;
+  });
+}
+
+const bare = (e: EarningsEvent) => !!e.o && e.eE == null && e.rE == null && e.eA == null && e.rA == null;
+/** 0128: whether any row is one `fillFromSheets` could fill (so the calendar reads the document only then). */
+export const hasBareOverrideRow = (rows: EarningsEvent[]): boolean => rows.some(bare);
