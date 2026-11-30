@@ -1,12 +1,12 @@
 ---
 id: 0125
 title: The Nov 23 day calls Zscaler a MISS and CrowdStrike a BEAT on EPS figures neither company reported, while their sheets say "basis differs" and the revenue actuals are blank
-status: in-progress
+status: shipped
 priority: P0
 size: M
 lens: data-quality
 created: 2026-11-29
-pr:
+pr: 236
 by: critic
 ---
 
