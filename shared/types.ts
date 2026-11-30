@@ -50,6 +50,8 @@ export interface EarningsEvent {
   xf?: 1;
   /** 0114: the row's day couldn't be checked against Nasdaq on this read, so the feed's session (`fh`) is held back (`h` ""): Time TBD until the re-read. */
   hu?: 1;
+  /** 0129: a past company-dated row whose figures couldn't be read on this request (a warning names its day): "Figures didn't load", never "No figures yet". */
+  fu?: 1;
 }
 
 export interface CalendarResponse {
