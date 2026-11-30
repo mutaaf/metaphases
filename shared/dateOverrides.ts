@@ -15,6 +15,10 @@ export interface DateOverride {
   /** 0091: the conference-call time as the notice gives it ("3:30 p.m. CT"). Shown under the date. 0108: a call outside
    * market hours also settles the session when `hour` is left out (`callSession`). */
   call?: string;
+  /** 0125: the company's release headlines EPS on another basis from the pair Nasdaq posts for it (ZS: non-GAAP $1.23
+   * and GAAP −$0.17 in the 8-K, Nasdaq −$0.03 against a $0.12 consensus), so that pair is never a Beat or a Miss. Set
+   * from the release only. The calendar row carries `ob` on every range, even one that can't see the feed's own row. */
+  basis?: "differs";
   note?: string;
 }
 export type DateOverrides = Record<string, DateOverride>;
@@ -128,8 +132,8 @@ export function applyToEvents(events: EarningsEvent[], all: DateOverrides, from:
     const twin = est.get(s);
     const base = chosen && twin && chosen.eE == null && chosen.rE == null ? { ...chosen, ...pickEstimates(twin) } : chosen;
     out.push(base
-      ? { ...base, d: o.date, h: overrideSession(o), o: o.source, ...(figuresFit(base.d, o, today) ? {} : { eA: null, rA: null }) }
-      : { s, d: o.date, h: overrideSession(o), q: o.quarter, y: o.year, eE: null, eA: null, rE: null, rA: null, t: tracked(s) ? 1 : 0, o: o.source });
+      ? { ...base, d: o.date, h: overrideSession(o), o: o.source, ...(figuresFit(base.d, o, today) ? {} : { eA: null, rA: null }), ...(o.basis === "differs" ? { ob: 1 as const } : {}) }
+      : { s, d: o.date, h: overrideSession(o), q: o.quarter, y: o.year, eE: null, eA: null, rE: null, rA: null, t: tracked(s) ? 1 : 0, o: o.source, ...(o.basis === "differs" ? { ob: 1 as const } : {}) });
   }
   return out;
 }
@@ -184,6 +188,7 @@ export function validateOverrides(raw: unknown, today: string): string[] {
     if (typeof v.date !== "string" || !ISO.test(v.date)) bad("date must be YYYY-MM-DD");
     else if ([0, 6].includes(new Date(v.date + "T12:00:00Z").getUTCDay())) bad("date falls on a weekend; check the release");
     if (v.hour !== undefined && !["bmo", "amc", "dmh"].includes(v.hour)) bad("hour must be bmo, amc or dmh, or left out when the company names no session");
+    if (v.basis !== undefined && v.basis !== "differs") bad('basis must be "differs" (the release headlines EPS on another basis from Nasdaq\'s pair), or left out');
     if (v.call !== undefined && (typeof v.call !== "string" || !CALL.test(v.call))) bad('call must read like "3:30 p.m. CT" (the notice\'s time and zone: ET, CT, MT or PT)');
     if (!Number.isInteger(v.quarter) || v.quarter < 1 || v.quarter > 4) bad("quarter must be 1–4");
     if (!Number.isInteger(v.year)) bad("year must be a number");
