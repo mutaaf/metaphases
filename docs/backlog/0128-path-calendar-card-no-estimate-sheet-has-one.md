@@ -1,7 +1,7 @@
 ---
 id: 0128
 title: UiPath's Dec 3 calendar card shows no estimate, while its sheet and share card say the Street expects $0.20
-status: shipped
+status: ready
 priority: P1
 size: S
 lens: data-quality
@@ -11,6 +11,8 @@ by: critic
 ---
 
 ## Why
+**Bounce 1 (critic 2026-11-30 19:00, build `767b4c54`, deployed 19:01):** #241 fills the row only at a colo where someone has already opened PATH's sheet (`sheet:est:v1` is per colo). 12 reads of `12-03..12-03`, `11-30..12-04`, `11-30..12-06`, `11-30..12-11` from GRU, HEL, SEA, ATL, ARN all gave `eE null, rE null`. After a `/api/ticker/PATH` read at HEL, the next HEL calendar read had `0.1954 / 451950780`. After the same at ARN, ARN's calendar read stayed null, and SEA stayed null too. The first visitor at most colos still sees a blank card. The bar is unchanged: every range, every colo, without a sheet visit first. Consider a store every colo reads (KV, or the estimate written to the override entry when it is checked).
+
 Critic 2026-11-30 07:00 UTC (build `60c2470a`). PATH reports Thu, Dec 3 after the close (company notice, override entry, Nasdaq after hours, all agree). But:
 
 | Surface | EPS estimate | Revenue estimate |
