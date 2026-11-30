@@ -1863,7 +1863,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
  *  last good copy only for the day itself, so a cold sheet costs at most 4 cache reads (the 50-per-request cap). */
 type CalRowNear = { d: string; eE: number | null; eA: number | null; ec?: string; o?: string; h?: string; q?: number; y?: number; rE?: number | null; rA?: number | null };
 async function calendarRowNear(symbol: string, day: string): Promise<CalRowNear | null> {
-  const near = (d: string, r: EarningsEvent): CalRowNear => ({ d, eE: r.eE ?? null, eA: r.eA ?? null, ...(r.ec ? { ec: r.ec } : {}), ...(r.o ? { o: r.o } : {}), h: r.h ?? "", q: r.q, y: r.y, rE: r.rE ?? null, rA: r.rA ?? null });
+  const near = (d: string, r: EarningsEvent): CalRowNear => ({ d, eE: r.eE ?? null, eA: r.eA ?? null, ...(r.ec ? { ec: r.ec } : {}), ...(r.o ? { o: r.o } : {}), h: settledHour(SETTLED, symbol, d, d) ?? r.h ?? "", q: r.q, y: r.y, rE: r.rE ?? null, rA: r.rA ?? null });
   // 0103: the report the calendar confirmed on Nasdaq's day comes first: a twin cached next door (another basis, a
   // day off) must never stand in for it on the sheet (review of #188).
   if (symbol in ADS_SHARES) {
@@ -1951,7 +1951,8 @@ function projectedTimed(row: any, today: string): boolean {
  */
 function sessionlessDated(symbol: string, today: string): boolean {
   const o = activeOverrides(OVERRIDES, today)[symbol];
-  return !!o && !overrideSession(o) && o.date < today;
+  // 0127: unless the company's 8-K has since settled it.
+  return !!o && !overrideSession(o) && o.date < today && !settledHour(SETTLED, symbol, o.date, today);
 }
 
 /**
@@ -1968,7 +1969,9 @@ async function lastReportedHour(symbol: string, lastE: any, today: string, pastD
       return hit ? ((await hit.json()) as EarningsEvent[]).find((x) => x.s === symbol && (x.eA != null || x.rA != null)) ?? null : null;
     } catch { return null; }
   }));
-  return found.find((e) => e != null)?.h || undefined;
+  // 0127: the cached day rows are the raw feed's; a report day the company's 8-K settled reads the filing's session.
+  const hit = found.find((e) => e != null);
+  return hit ? (settledHour(SETTLED, symbol, hit.d, today) ?? hit.h) || undefined : undefined;
 }
 
 /**
@@ -2271,7 +2274,8 @@ async function kidsWhy(url: URL, env: Env, ctx: ExecutionContext): Promise<Respo
     const [mm, dd, yy] = String(r.dateReported).split("/");
     const date = `${yy}-${(mm ?? "").padStart(2, "0")}-${(dd ?? "").padStart(2, "0")}`;
     const row = cal.find((e) => e.date === date);
-    const hour = row?.source ? row.hour || "" : contested ? habit : row?.hour || habit;
+    // 0127: a report day the company's 8-K settled reads the filing's session first.
+    const hour = settledHour(SETTLED, s, date, today) ?? (row?.source ? row.hour || "" : contested ? habit : row?.hour || habit);
     return { date, eA: num(r.eps), eE: num(r.consensusForecast), hour: (hour || "") as "bmo" | "amc" | "dmh" | "" };
   });
   const input = buildWhyInput({ s, nick: co.nick, range, stock, spy, sector, reports, dividends: stock?.div ?? [] });

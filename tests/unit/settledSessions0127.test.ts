@@ -189,3 +189,83 @@ describe("worker: Nov 16–27 on Nov 30 (company dates live)", () => {
     }
   });
 });
+
+describe("applySettledEvents drops the marks of a guessed, held or contested session", () => {
+  it("hs/fh/hu/xh go; a same-day session contest goes; a contest about another day stays", () => {
+    const base: EarningsEvent = { s: "DE", d: "2026-11-25", h: "amc", q: 4, y: 2026, eE: 4, eA: 3.89, rE: 1, rA: 1, t: 1 };
+    const [a] = applySettledEvents([{ ...base, hs: "n", fh: "amc", hu: 1, x: "differs", xd: "2026-11-25", xh: "amc" } as EarningsEvent], SETTLED, "2026-11-30");
+    expect(a).toEqual({ ...base, h: "bmo" });
+    const [b] = applySettledEvents([{ ...base, x: "differs", xd: "2026-11-26" } as EarningsEvent], SETTLED, "2026-11-30");
+    expect(b).toMatchObject({ h: "bmo", x: "differs", xd: "2026-11-26" });
+  });
+});
+
+// Review: `symbol=` returns future dates only, so the day after the print the sheet's last report comes from the
+// calendar's cached day rows, which are the raw feed's (Nov 25 after the close). The habit and the next report's
+// session must read the filing's session there too.
+describe("worker: Deere on Dec 10 when symbol= lists only February (calendar cache warm)", () => {
+  beforeEach(() => {
+    pending = [];
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-10T15:00:00Z"));
+    (globalThis as any).caches = { default: new MemCache() };
+    vi.stubGlobal("fetch", vi.fn(async (u: string) => {
+      const url = new URL(u);
+      if (url.hostname === "api.nasdaq.com" && url.pathname === "/api/company/DE/earnings-surprise") return new Response(JSON.stringify(nqDe));
+      if (url.hostname === "api.nasdaq.com") return new Response("{}", { status: 404 });
+      if (url.pathname.endsWith("/calendar/earnings")) {
+        const sym = url.searchParams.get("symbol");
+        if (sym === "DE") return new Response(JSON.stringify({ earningsCalendar: [deNext] }));
+        if (sym) return new Response(JSON.stringify({ earningsCalendar: [] }));
+        const from = url.searchParams.get("from") ?? "", to = url.searchParams.get("to") ?? "";
+        return new Response(JSON.stringify({ earningsCalendar: [deRow].filter((r) => r.date >= from && r.date <= to) }));
+      }
+      if (url.pathname.endsWith("/stock/earnings")) return new Response("[]");
+      return new Response("{}", { status: 404 });
+    }));
+  });
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+  it("the Nov 25 row, the older rows' habit and February's session all read before the open", async () => {
+    await get("/api/calendar?from=2026-11-23&to=2026-11-29");
+    const r = await get("/api/ticker/DE");
+    const s = Object.fromEntries(r.history.filter((h: any) => h.date.length === 10).map((h: any) => [h.date, h.session]));
+    expect(s["2026-11-25"]).toBe("bmo");
+    expect(s["2026-08-20"]).toBe("bmo");
+    expect(r.next).toMatchObject({ date: "2027-02-18", session: "bmo" });
+  });
+});
+
+describe("worker: Intuit's sheet on Nov 30 (company date live)", () => {
+  const intu = { symbol: "INTU", date: "2026-11-19", hour: "", quarter: 1, year: 2027, epsEstimate: 2.7497, epsActual: 2.91, revenueEstimate: 4391554665, revenueActual: 4354000000 };
+  const nqIntu = { data: { earningsSurpriseTable: { rows: [
+    { fiscalQtrEnd: "Oct 2026", dateReported: "11/19/2026", eps: 2.91, consensusForecast: "2.75", percentageSurprise: "5.82" },
+    { fiscalQtrEnd: "Jul 2026", dateReported: "8/25/2026", eps: 2.80, consensusForecast: "2.70", percentageSurprise: "3.70" },
+  ] } } };
+  beforeEach(() => {
+    pending = [];
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-30T15:00:00Z"));
+    (globalThis as any).caches = { default: new MemCache() };
+    vi.stubGlobal("fetch", vi.fn(async (u: string) => {
+      const url = new URL(u);
+      if (url.hostname === "api.nasdaq.com" && url.pathname === "/api/company/INTU/earnings-surprise") return new Response(JSON.stringify(nqIntu));
+      if (url.hostname === "api.nasdaq.com") return new Response("{}", { status: 404 });
+      if (url.pathname.endsWith("/calendar/earnings")) {
+        const sym = url.searchParams.get("symbol");
+        if (sym === "INTU") return new Response(JSON.stringify({ earningsCalendar: [intu] }));
+        if (sym) return new Response(JSON.stringify({ earningsCalendar: [] }));
+        const from = url.searchParams.get("from") ?? "", to = url.searchParams.get("to") ?? "";
+        return new Response(JSON.stringify({ earningsCalendar: [intu].filter((r) => r.date >= from && r.date <= to) }));
+      }
+      if (url.pathname.endsWith("/stock/earnings")) return new Response("[]");
+      return new Response("{}", { status: 404 });
+    }));
+  });
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+  it("/api/ticker/INTU: the Nov 19 history row is after the close", async () => {
+    const r = await get("/api/ticker/INTU");
+    expect(r.history.find((h: any) => h.date === "2026-11-19")?.session).toBe("amc");
+  });
+});

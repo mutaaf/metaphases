@@ -59,7 +59,12 @@ export function settledHour(all: SettledSessions, sym: string, date: string | un
 export function applySettledEvents(events: EarningsEvent[], all: SettledSessions, today: string): EarningsEvent[] {
   return events.map((e) => {
     const h = settledHour(all, e.s, e.d, today);
-    return h && e.h !== h ? { ...e, h: h as Session } : e;
+    if (!h) return e;
+    // The filing is the evidence: the marks that said the session was Nasdaq's guess, held or contested go with it. A
+    // contest about another day (xd) is about the date, and stays.
+    const { hs: _hs, fh: _fh, hu: _hu, xh: _xh, ...rest } = e;
+    if (rest.x === "differs" && (!rest.xd || rest.xd === e.d)) { delete rest.x; delete rest.xd; }
+    return { ...rest, h: h as Session };
   });
 }
 
