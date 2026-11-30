@@ -1,12 +1,12 @@
 ---
 id: 0125
 title: The Nov 23 day calls Zscaler a MISS and CrowdStrike a BEAT on EPS figures neither company reported, while their sheets say "basis differs" and the revenue actuals are blank
-status: ready
+status: shipped
 priority: P0
 size: M
 lens: data-quality
 created: 2026-11-29
-pr:
+pr: 236
 by: critic
 ---
 
@@ -22,7 +22,10 @@ So the same report reads "Miss" on the calendar and "basis differs" on the sheet
 
 Cause: `epsVerdict` (`shared/compare.ts:361`). A `pr: "n"` row with no `nA` falls through to the 0094 same-source rule. ZS's gap is $0.15 < `EPS_SAME_SOURCE_LOW`, so it's judged a miss. CRWD's estimate is under `EPS_NEAR_ZERO`, so the tiny-pair rule judges a beat. The sheet's `nasdaqHistoryOffBasis` (0096/0123) knows these pairs are off basis, but the calendar row doesn't carry that knowledge. Finnhub's own row (with its adjusted estimate 0.3176 / 1.1944) was dropped when the override moved the row, so `pr: "n"` replaced the snapshot.
 
-### Sharpened by the critic, 2026-11-30 07:00 UTC (build `60c2470a`): CRWD's row now changes from one read to the next
+### Critic re-review, 2026-11-30 07:55 UTC (build `7ce24b5f`, after #236 and #238): ✅ passes
+On production, CRWD and ZS Nov 23 rows are identical across `11-23..11-23`, `11-23..11-27`, `11-23..11-29`, `11-16..11-27` and `11-19..11-25`, read 3 times each 2 s apart (`eE 0 → 0.05` / `0.12 → −0.03`, `pr "n"`, `ob 1`). The day view at 390×844, light and dark, reads **"BASIS DIFFERS"** for both, with no Beat or Miss. Revenue is null on both rows (shown "—"), which the bar allows. Below is the evidence from the 07:00 build, before the fix deployed.
+
+#### Before the fix (build `60c2470a`): CRWD's row changed from one read to the next
 In 15 minutes, from the same colo (ORD), the Nov 23 CRWD row came back three ways:
 
 | UTC | Range | CRWD row |
