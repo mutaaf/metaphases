@@ -43,3 +43,22 @@ export function coveredSince(gone: readonly string[]): string | null {
   } while (!weekday(d) || CLOSED.has(d));
   return d;
 }
+
+/** 0126: the day the latest earnings season opened on or before `today`: the 12th of Jan, Apr, Jul or Oct, about when
+ *  the big banks report the quarter that just ended. */
+export function seasonOpened(today: string): string {
+  const y = Number(today.slice(0, 4));
+  const m = Number(today.slice(5, 7));
+  for (const om of [10, 7, 4, 1]) {
+    const d = `${y}-${String(om).padStart(2, "0")}-12`;
+    if (om <= m && d <= today) return d;
+  }
+  return `${y - 1}-10-12`;
+}
+
+/** 0126: the season numbers count reports from `start` on. When that's after the season opened, the early reporters
+ *  (big banks, the mega-caps) aren't in the count, so "N% of the S&P 500 reported" would read as a fact about the
+ *  season ("half done", five weeks after the mega-caps) that the window can't support. Show the count, not a share. */
+export function missesSeasonStart(start: string, today: string): boolean {
+  return start > seasonOpened(today);
+}

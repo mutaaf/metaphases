@@ -6,7 +6,7 @@ import type { Quarter, Reaction, TickerResponse } from "../../shared/types";
 import { nyDate, peersFor, placeMarkers, seasonScore, yearAgoOf } from "../../shared/depth";
 import { useCalendar, prefetchTicker } from "../lib/api";
 import { missingDays } from "../lib/partial";
-import { coveredSince, goneDaysOf } from "../../shared/feedHorizon";
+import { coveredSince, goneDaysOf, missesSeasonStart } from "../../shared/feedHorizon";
 import { co, curOf, reitOf, UNIVERSE } from "../lib/data";
 import { addDays, fmtShort, todayISO } from "../lib/dates";
 import { eps, epsIn, money, moneyIn, pct, rowEps } from "../lib/format";
@@ -196,18 +196,24 @@ export function useSeason() {
     return s && !data.events.some((e) => e.eA != null && e.d >= from && e.d < s) ? s : null;
   }, [data]);
   const gone = useMemo(() => (data ? goneDaysOf(data.warnings ?? []).filter((d) => d >= from && d <= today).length : 0), [data]);
-  return { season, missing, since, gone, loading, error };
+  // 0126: the count starts after the season opened (the banks and mega-caps aren't in it), so its share of the
+  // S&P 500 isn't the season's share: show the count and its start instead of a %.
+  const countFrom = since ?? from;
+  const noShare = missesSeasonStart(countFrom, today);
+  return { season, missing, since, gone, countFrom, noShare, loading, error };
 }
 
 const daysWord = (n: number) => `${n} trading day${n === 1 ? "" : "s"}`;
 
 export function SeasonScoreboard({ slim }: { slim?: boolean }) {
-  const { season, missing, since, gone, loading } = useSeason();
+  const { season, missing, since, gone, countFrom, noShare, loading } = useSeason();
   // With a coverage date, the days before it are already said; only other missing days still need "partial".
   const busyFrom = since ? gone : 0;
   // Days that didn't load for another reason (a busy service), beyond the ones before `since`.
   const sinceNote = since ? `reports since ${fmtShort(since)} (our data feed keeps about a month)` : null;
   const floor = missing > 0 ? "at least " : "";
+  // A count since `countFrom` is a floor only when a day after it didn't load (busy), not for the dropped days before it.
+  const countFloor = missing > busyFrom ? "at least " : "";
   if (loading && !season) return slim ? null : <Skeleton h={90} />;
   if (!season) return null;
   if (slim) {
@@ -215,31 +221,39 @@ export function SeasonScoreboard({ slim }: { slim?: boolean }) {
     return (
       <div className="season-slim">
         <span className="eyebrow">Earnings season</span>
-        <span className="season-bar" aria-hidden><i style={{ width: `${season.reportedPct}%` }} /></span>
-        <span><b>{floor}{season.reportedPct}%</b> of the S&P 500 reported · <b>{season.epsBeatPct}%</b> beat on EPS · median <Term k="surprise">surprise</Term> <b>{pct(season.medianSurprise)}</b>{since && <span className="muted season-partial" title={sinceNote!}> · counting since {fmtShort(since)}</span>}{missing > busyFrom && <span className="muted season-partial"> · partial: {daysWord(missing - busyFrom)} didn't load</span>}</span>
+        {!noShare && <span className="season-bar" aria-hidden><i style={{ width: `${season.reportedPct}%` }} /></span>}
+        <span>{noShare
+          ? <span title={sinceNote ?? undefined}><b>{countFloor}{season.reported}</b> S&P 500 reports since {fmtShort(countFrom)}</span>
+          : <><b>{floor}{season.reportedPct}%</b> of the S&P 500 reported</>} · <b>{season.epsBeatPct}%</b> beat on EPS · median <Term k="surprise">surprise</Term> <b>{pct(season.medianSurprise)}</b>{since && !noShare && <span className="muted season-partial" title={sinceNote!}> · counting since {fmtShort(since)}</span>}{missing > busyFrom && <span className="muted season-partial"> · partial: {daysWord(missing - busyFrom)} didn't load</span>}</span>
       </div>
     );
   }
   return (
     <section className="card season">
-      <h4 className="eyebrow">Earnings season scoreboard · S&P 500 · {fmtShort(season.from)}–{fmtShort(season.to)}</h4>
+      <h4 className="eyebrow">Earnings season scoreboard · S&P 500 · {fmtShort(noShare ? countFrom : season.from)}–{fmtShort(season.to)}</h4>
       {!season.enough ? (
         missing > 0
           ? <p className="muted season-partial">Partial: {daysWord(missing)} of this window didn't load, so we're not showing season numbers yet.</p>
+          : noShare
+          ? <p className="muted">Only {season.reported} index members have reported since {fmtShort(countFrom)}, too few to show season numbers.</p>
           : <p className="muted">Too early in the season: only {season.reported} index members have reported in this window.</p>
       ) : (
         <>
-          {since
+          {noShare
+            ? <p className="season-partial notice notice-warn">These numbers count {since ? sinceNote : `reports since ${fmtShort(countFrom)}`}. The season opens with the big banks about two weeks after a quarter ends, so its earlier reports aren't in these numbers, and a share of the S&P 500 would leave them out.{missing > busyFrom && ` Also, ${daysWord(missing - busyFrom)} didn't load, so at least this many have reported.`}</p>
+            : since
             ? <p className="season-partial notice notice-warn">Partial: these numbers count {sinceNote}, so at least this many have reported and the rates cover only those reports.</p>
             : missing > 0 && <p className="season-partial notice notice-warn">Partial: {daysWord(missing)} didn't load, so at least this many have reported and the rates cover only the reports that loaded.</p>}
-          <div className="season-track"><i style={{ width: `${season.reportedPct}%` }} /><span>{floor}{season.reported} of {season.members} reported</span></div>
+          {!noShare && <div className="season-track"><i style={{ width: `${season.reportedPct}%` }} /><span>{floor}{season.reported} of {season.members} reported</span></div>}
           <div className="season-stats">
-            <div><span className="eyebrow">Reported</span><b>{floor && <small className="season-floor">at least </small>}{season.reportedPct}%</b></div>
+            {noShare
+              ? <div><span className="eyebrow">Reports</span><b>{countFloor && <small className="season-floor">at least </small>}{season.reported}</b><small className="muted">since {fmtShort(countFrom)}</small></div>
+              : <div><span className="eyebrow">Reported</span><b>{floor && <small className="season-floor">at least </small>}{season.reportedPct}%</b></div>}
             <div><span className="eyebrow"><Term k="eps">EPS</Term> beat rate</span><b>{season.epsBeatPct ?? "—"}%</b></div>
             <div><span className="eyebrow"><Term k="revenue">Revenue</Term> beat rate</span><b>{season.revBeatPct != null ? `${season.revBeatPct}%` : "—"}</b>{season.revExcluded > 0 && <small className="muted rev-excluded">{season.revExcluded} <Term k="revbasis">can't compare</Term></small>}</div>
             <div><span className="eyebrow">Median <Term k="surprise">surprise</Term></span><b>{pct(season.medianSurprise)}</b></div>
           </div>
-          <p className="muted small">Counts each index member's latest report in the last six weeks (our free data window), judged against the estimate as it stood before each report wherever we have it. Historically, roughly three in four companies beat EPS estimates in a typical quarter.</p>
+          <p className="muted small">Counts each index member's latest report {noShare ? `since ${fmtShort(countFrom)}` : "in the last six weeks (our free data window)"}, judged against the estimate as it stood before each report wherever we have it. Historically, roughly three in four companies beat EPS estimates in a typical quarter.</p>
         </>
       )}
     </section>

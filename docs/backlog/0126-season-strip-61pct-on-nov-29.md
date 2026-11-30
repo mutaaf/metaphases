@@ -1,12 +1,12 @@
 ---
 id: 0126
 title: On Nov 29 the season strip headlines "at least 61% of the S&P 500 reported", when the season is nearly over
-status: ready
+status: shipped
 priority: P1
 size: S
 lens: clarity
 created: 2026-11-29
-pr:
+pr: 240
 by: critic
 ---
 
