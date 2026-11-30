@@ -1,12 +1,12 @@
 ---
 id: 0127
 title: After a report, settle a blank session from the company's own filing (Deere, Construction Partners and Intuit still read "time not confirmed")
-status: ready
+status: shipped
 priority: P1
 size: M
 lens: data-quality
 created: 2026-11-30
-pr:
+pr: PRNUM
 by: critic
 ---
 

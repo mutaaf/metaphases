@@ -1,0 +1,101 @@
+// 0127: a past report's session settled from the company's own filing. A date override sets no session from a notice
+// that names only a call time during market hours (0108: DE's 9 a.m. CT call), and that rule is right before the report.
+// After it, the company's 8-K (item 2.02) says when the results were out: EDGAR's `acceptanceDateTime` is the moment the
+// filing was accepted. These entries never expire (date overrides do, 14 days on, and then the feed's hour comes back:
+// Finnhub had Deere's Nov 25 report after the close), so the settled session holds on the calendar, the sheet's history
+// row and the unfurl for as long as the report is shown anywhere.
+// Curated by hand from data.sec.gov (not a runtime host): `data/settled-sessions.json`, checked by `validateSettled`.
+import type { EarningsEvent, Session } from "./types";
+import { callSession, CALL } from "./dateOverrides";
+
+export interface SettledSession {
+  date: string; // YYYY-MM-DD, the report day
+  hour: "bmo" | "amc";
+  /** The 8-K's accession number ("0001104659-26-131741"). */
+  filing: string;
+  /** EDGAR's `acceptanceDateTime`, UTC ("2026-11-25T11:00:47Z"). */
+  accepted: string;
+  /** https URL of the filing (its index page or the document). */
+  source: string;
+  /** A same-day call time as the company gives it ("4:30 p.m. ET"): needed to settle `amc` (an evening 8-K alone isn't a session). */
+  call?: string;
+  note?: string;
+}
+export type SettledSessions = Record<string, SettledSession[]>;
+
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+const UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
+const ACCESSION = /^\d{10}-\d{2}-\d{6}$/;
+
+/** A UTC instant as New York's calendar day and minutes past midnight (daylight saving included). */
+export function etClock(utc: string): { day: string; min: number } {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+    .formatToParts(new Date(utc));
+  const p = (t: string) => parts.find((x) => x.type === t)?.value ?? "";
+  return { day: `${p("year")}-${p("month")}-${p("day")}`, min: Number(p("hour")) * 60 + Number(p("minute")) };
+}
+
+/**
+ * The ticket's rule. (1) An 8-K accepted on the report day before 9:30 a.m. ET: the results were out before the open.
+ * (2) One accepted on the report day at or after 4:00 p.m. ET, plus a same-day call at or after 4:00 p.m. ET: after the
+ * close (URBN's rule, LESSONS 2026-11-29). (3) Anything else settles nothing (HP: evening 8-K, next-morning call).
+ */
+export function filingSession(date: string, accepted: string, call?: string): "bmo" | "amc" | undefined {
+  if (!UTC.test(accepted)) return undefined;
+  const { day, min } = etClock(accepted);
+  if (day !== date) return undefined;
+  if (min < 9 * 60 + 30) return "bmo";
+  if (min >= 16 * 60 && callSession(call) === "amc") return "amc";
+  return undefined;
+}
+
+/** The settled session of `sym`'s report on `date`, once that day has come. */
+export function settledHour(all: SettledSessions, sym: string, date: string | undefined, today: string): "bmo" | "amc" | undefined {
+  if (!date || date > today) return undefined;
+  return all[sym]?.find((e) => e.date === date)?.hour;
+}
+
+/** Calendar rows: a row on a settled report day takes the filing's session, whatever the feed or an override said. */
+export function applySettledEvents(events: EarningsEvent[], all: SettledSessions, today: string): EarningsEvent[] {
+  return events.map((e) => {
+    const h = settledHour(all, e.s, e.d, today);
+    return h && e.h !== h ? { ...e, h: h as Session } : e;
+  });
+}
+
+/** Finnhub `calendar/earnings?symbol=` rows (after `applyToRows`): the same, on `hour`. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function applySettledRows(symbol: string, rows: any[], all: SettledSessions, today: string): any[] {
+  if (!all[symbol]) return rows;
+  return rows.map((r) => {
+    const h = settledHour(all, symbol, r.date, today);
+    return h && r.hour !== h ? { ...r, hour: h } : r;
+  });
+}
+
+/** Gate for the committed file: problems as "SYM date: message". Every entry's `hour` must be what its filing settles. */
+export function validateSettled(raw: unknown): string[] {
+  const errs: string[] = [];
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return ["file: must be an object keyed by symbol"];
+  for (const [s, list] of Object.entries(raw as Record<string, any>)) {
+    if (s.startsWith("_")) continue;
+    if (!/^[A-Z][A-Z0-9.\-]{0,9}$/.test(s)) errs.push(`${s}: symbol must be upper case`);
+    if (!Array.isArray(list)) { errs.push(`${s}: must be a list of reports`); continue; }
+    const seen = new Set<string>();
+    for (const v of list) {
+      const bad = (m: string) => errs.push(`${s} ${v?.date ?? "?"}: ${m}`);
+      if (!v || typeof v !== "object") { bad("entry must be an object"); continue; }
+      if (typeof v.date !== "string" || !ISO.test(v.date)) { bad("date must be YYYY-MM-DD"); continue; }
+      if (seen.has(v.date)) bad("listed twice");
+      seen.add(v.date);
+      if (!["bmo", "amc"].includes(v.hour)) bad("hour must be bmo or amc");
+      if (typeof v.filing !== "string" || !ACCESSION.test(v.filing)) bad("filing must be the 8-K's accession number (0001104659-26-131741)");
+      if (typeof v.accepted !== "string" || !UTC.test(v.accepted)) bad("accepted must be EDGAR's acceptanceDateTime in UTC (2026-11-25T11:00:47Z)");
+      if (typeof v.source !== "string" || !/^https:\/\/[^\s]+\.[^\s]+/.test(v.source)) bad("source must be an https URL of the filing");
+      if (v.call !== undefined && (typeof v.call !== "string" || !CALL.test(v.call))) bad('call must read like "4:30 p.m. ET"');
+      if (typeof v.accepted === "string" && UTC.test(v.accepted) && filingSession(v.date, v.accepted, v.call) !== v.hour)
+        bad(`the filing settles ${filingSession(v.date, v.accepted, v.call) ?? "nothing"}, not ${v.hour}`);
+    }
+  }
+  return errs;
+}

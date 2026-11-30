@@ -1,0 +1,12 @@
+{
+  "_readme": "Past report sessions settled from the company's own 8-K (ticket 0127). Use when a company-dated report had no stated session (a call time during market hours, or none) and the report is out. accepted is EDGAR's acceptanceDateTime from data.sec.gov/submissions (UTC). An item 2.02 8-K accepted before 9:30 a.m. ET on the report day settles bmo; one accepted at or after 4:00 p.m. ET plus a same-day call at or after 4:00 p.m. ET (call) settles amc; anything else settles nothing, so leave it out (HP Nov 18: evening 8-K, next-morning call). npm test checks every entry against that rule. Entries never expire: the date override does, and the feed's hour (sometimes wrong) comes back.",
+  "DE": [
+    { "date": "2026-11-25", "hour": "bmo", "filing": "0001104659-26-131741", "accepted": "2026-11-25T11:00:47Z", "source": "https://www.sec.gov/Archives/edgar/data/315189/000110465926131741/", "note": "Deere & Company 8-K, items 2.02/7.01/9.01, accepted 6:00 a.m. ET Nov 25: before the open. Finnhub had Nov 25 after the close (0081, 0127)." }
+  ],
+  "ROAD": [
+    { "date": "2026-11-19", "hour": "bmo", "filing": "0001628280-26-074957", "accepted": "2026-11-19T12:19:39Z", "source": "https://www.sec.gov/Archives/edgar/data/1718227/000162828026074957/", "note": "Construction Partners 8-K, items 2.02/9.01, accepted 7:19 a.m. ET Nov 19: before the open (0127)." }
+  ],
+  "INTU": [
+    { "date": "2026-11-19", "hour": "amc", "filing": "0000896878-26-000043", "accepted": "2026-11-19T21:08:04Z", "call": "4:30 p.m. ET", "source": "https://www.sec.gov/Archives/edgar/data/896878/000089687826000043/", "note": "Intuit 8-K, items 2.02/8.01/9.01, accepted 4:08 p.m. ET Nov 19, with the 4:30 p.m. EST call that day (investor relations events list): after the close (0127)." }
+  ]
+}

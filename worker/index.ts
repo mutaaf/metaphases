@@ -28,6 +28,8 @@ import { contestedSession, isContested, pastSession, projectedSession, reactionM
 import { applyPreReport, snapIsBar, epsVerdict, fillMovedFigures, isReit, judgeReaction, matchQuarters, nasdaqHistoryOffBasis, reitEstimateOffBasis, sameActual, nasdaqDayActuals, nasdaqDayEps, needsEpsBasis, periodKey, pickConsensus, sameEpsUnit, type EstSnapshot } from "../shared/compare";
 import { shareEps, yahooSymbol } from "../shared/shareClass";
 import overridesFile from "../data/date-overrides.json" with { type: "json" };
+import settledFile from "../data/settled-sessions.json" with { type: "json" };
+import { applySettledEvents, applySettledRows, settledHour, type SettledSessions } from "../shared/settledSessions";
 import { admitUntracked, capsGrow, capUsd, foldCaps, mergeCapDocs, nasdaqDayCaps, type CapDoc, type NqCaps } from "../shared/untrackedGate";
 import { mergeShare, NQW_STALE_MS, shareBudgetLeft, shareDocOk, sharedDays, shareGrows, staleDays, type NqShareDay, type NqShareDoc } from "../shared/nqShare";
 import { activeOverrides, applyToEvents, applyToRows, carryEstimates, closedDay, flagClosed, overrideSession, type DateOverrides } from "../shared/dateOverrides";
@@ -65,6 +67,11 @@ const U = universe as Record<string, { n: string; mc: number; px?: number; mcAt?
 const FH = "https://finnhub.io/api/v1";
 /** Company-announced dates that beat Finnhub's projection (0013). */
 const OVERRIDES = overridesFile as unknown as DateOverrides;
+/** 0127: past sessions settled from the company's 8-K; never expire. */
+const SETTLED = settledFile as unknown as SettledSessions;
+/** Company dates (0013), then the sessions the company's filings settled (0127), on Finnhub `symbol=` rows. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const companyRows = (symbol: string, rows: any[], today: string): any[] => applySettledRows(symbol, applyToRows(symbol, rows, OVERRIDES, today), SETTLED, today);
 const UA = { "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15", Accept: "application/json" };
 
 // ── tiny cache helper on the edge Cache API (free, per-colo) ─────────────
@@ -1224,6 +1231,8 @@ async function calendar(url: URL, env: Env, ctx: ExecutionContext): Promise<Resp
     const none = windowDays(today).filter((d) => !done.has(d));
     if (from <= windowEnd(today) && none.length) ctx.waitUntil(fillWindow(none, today, ctx, inRange, env, true).catch(() => ({})));
   }
+  // 0127: last, so no later step (a past-row move, a hold) can blank it: a report day the company's 8-K settled.
+  fixed = applySettledEvents(fixed, SETTLED, today);
   const body: CalendarResponse = { from, to, events: fixed, asOf: new Date().toISOString(), warnings, ...(pending ? { pending } : {}), ...(unchecked ? { unchecked } : {}), ...(uncheckedDays.length ? { uncheckedDays } : {}), ...(fill ? { fill: 1 as const } : {}) };
   // An unchecked answer must not sit in the browser for 10 minutes: the next read is the checked one.
   return json(body, uncheckedDays.length ? 30 : 600);
@@ -1343,7 +1352,9 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   for (const f of listOf(surprises)) { f.estimate = shareEps(symbol, f.estimate); f.actual = shareEps(symbol, f.actual); }
   const epsSeries: unknown = metric?.series?.quarterly?.eps;
   const quarterly = Array.isArray(epsSeries) ? { ...metric.series.quarterly, eps: epsSeries.map((p) => ({ ...p, v: shareEps(symbol, p.v) })) } : metric?.series?.quarterly;
-  const cal: any[] = applyToRows(symbol, upcoming?.earningsCalendar ?? [], OVERRIDES, today);
+  const cal: any[] = companyRows(symbol, upcoming?.earningsCalendar ?? [], today);
+  // 0127: a report day the company's 8-K settled reads that session first, whatever the row or the habit says.
+  const settledOn = (date: string | undefined) => settledHour(SETTLED, symbol, date, today);
   // 0080: figures on a past day the company's report history says it never reported on (PATH, Nov 12) aren't a
   // report: drop them, so the quarter reads as not reported yet instead of "Just reported · missed by 44%".
   const nqHist = nasdaq ? nqReports(nasdaq) : null;
@@ -1575,12 +1586,12 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     : skipContested && skipRow ? { date: skipRow.d, hour: skipRow.h ?? "", quarter: skip!.quarter, year: skip!.year, epsEstimate: skipRow.eE ?? null, revenueEstimate: skipRow.rE ?? null }
     : nextE;
   // 0086: after a same-day report, the following quarter's projection is checked against the report just out.
-  if (reported && upNext && upNext !== nextE) settleProjected(upNext, reported.hour);
+  if (reported && upNext && upNext !== nextE) settleProjected(upNext, settledOn(reported.date) ?? reported.hour);
 
   // 0057: a dated row's own session, else the habit. A company-dated row (override) without a session is unknown:
   // never filled from a feed's guess.
   // 0060: under a contested session, a feed row's own session is that same feed's word, so the inferred habit stands.
-  const ownSession = (row: { hour?: string; source?: unknown }): Session => row.source ? ((row.hour || "") as Session) : contested ? habit : (row.hour as Session) || habit;
+  const ownSession = (row: { date?: string; hour?: string; source?: unknown }): Session => settledOn(row.date) ?? (row.source ? ((row.hour || "") as Session) : contested ? habit : (row.hour as Session) || habit);
   // Past prints: Nasdaq gives report dates; Finnhub gives estimate/actual. Join on order (both newest-first).
   // Finnhub figures only fill gaps when they're in dollars too.
   const history: Reaction[] = [];
@@ -1613,7 +1624,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
       : fhQuarter[i] && sameActual(parseFloat(String(r.eps)), typeof fhQuarter[i]!.actual === "number" ? fhQuarter[i]!.actual as number : null) ? undefined
       : fhQuarter[i];
     // That date's own session when the calendar has it, else the habit; unknown stays unknown (move "—").
-    const session: Session = lastE && lastE.date === date ? ownSession(lastE) : habit;
+    const session: Session = settledOn(date) ?? (lastE && lastE.date === date ? ownSession(lastE) : habit);
     const move = reactionMove(session, date, closeOn);
     const nq = { estimate: r.consensusForecast, actual: r.eps, surprisePct: r.percentageSurprise };
     let pick = pickConsensus(nq, f, isLast(date) ? lastSnap : null);
@@ -1671,7 +1682,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   // dollar table ("—"); the move waits for a settled post-report close.
   if (reported && !history.some((h) => Math.abs(daysApart(h.date, reported.date)) <= 3)) {
     // A company-dated report with no stated session stays unknown, whatever the cached feed row says (LESSONS 2026-11-10).
-    const rs: Session = nextE?.source && !nextE.hour && reported.date === nextE.date ? "" : ownSession(reported);
+    const rs: Session = settledOn(reported.date) ?? (nextE?.source && !nextE.hour && reported.date === nextE.date ? "" : ownSession(reported));
     const settled = tradingDaysSince(reported.date, today) >= (rs === "bmo" || rs === "dmh" ? 1 : 2);
     history.unshift(keep(judgeReaction({
       date: reported.date, session: rs, period: `Q${reported.quarter} ${reported.year}`,
@@ -1778,7 +1789,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   // 0091: the company's call time, from its notice, under a company date (never turned into a session).
   const ovNext = upNext?.source ? activeOverrides(OVERRIDES, today)[symbol] : undefined;
   const call = ovNext && ovNext.date === upNext!.date ? ovNext.call : undefined;
-  if (reported) read.push(reportedLine(name, { date: reported.date, session: reported.hour, quarter: reported.quarter, epsE: reported.eE, epsA: reported.eA, nE: usd ? reported.nE : undefined, nA: usd ? reported.nA : undefined, reit }, today, (v) => epsIn(v, currency)));
+  if (reported) read.push(reportedLine(name, { date: reported.date, session: settledOn(reported.date) ?? reported.hour, quarter: reported.quarter, epsE: reported.eE, epsA: reported.eA, nE: usd ? reported.nE : undefined, nA: usd ? reported.nA : undefined, reit }, today, (v) => epsIn(v, currency)));
   if (checking) {
     read.push(`${name}'s Q${checking.quarter} report: our data feed dated it ${longDay(checking.date)}${checking.hour ? ` ${WHEN_LONG[checking.hour as Session] ?? ""}` : ""}, and no results are in our data yet. We're still comparing that date with Nasdaq's calendar, so it may not have been the report day.`);
   } else if (duePending) {
@@ -1835,7 +1846,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
       : upNext && leadNq ? { date: leadNq.date, session: leadNq.session, quarter: upNext.quarter, year: upNext.year, epsE: upNext.epsEstimate, revE: upNext.revenueEstimate, currency, hs: "n", feedDay: upNext.date }
       : upNext && sessionLead ? { date: upNext.date, session: sessionLead.h, quarter: upNext.quarter, year: upNext.year, epsE: upNext.epsEstimate, revE: upNext.revenueEstimate, currency, hs: "n", feedSession: sessionLead.f }
       : upNext ? { date: upNext.date, session: (upNext.hour || "") as Session, quarter: upNext.quarter, year: upNext.year, epsE: upNext.epsEstimate, revE: upNext.revenueEstimate, currency, ...(upNext.source ? { confirmed: upNext.source } : {}), ...((upNext.hs === "n" || (upNext.hs === "h" && !upNext.source)) && upNext.hour ? { hs: upNext.hs as "n" | "h" } : {}), ...(closed ? { closed } : {}), ...(nqNext ? { nasdaq: nqNext } : {}), ...(projected ? { projected: true as const } : {}), ...(timeUnchecked ? { unchecked: true as const } : {}), ...(usual ? { usual } : {}), ...(call ? { call } : {}) } : null,
-    ...(reported && tradingDaysSince(reported.date, today) <= JUST_DAYS ? { justReported: { date: reported.date, session: reported.hour as Session, quarter: reported.quarter, year: reported.year, epsE: reported.eE, epsA: reported.eA, currency, ...(usd && reported.nE != null ? { nE: reported.nE } : {}), ...(usd && reported.nA !== undefined ? { nA: reported.nA } : {}), ...(reit ? { reit: true as const } : {}) } } : {}),
+    ...(reported && tradingDaysSince(reported.date, today) <= JUST_DAYS ? { justReported: { date: reported.date, session: (settledOn(reported.date) ?? reported.hour) as Session, quarter: reported.quarter, year: reported.year, epsE: reported.eE, epsA: reported.eA, currency, ...(usd && reported.nE != null ? { nE: reported.nE } : {}), ...(usd && reported.nA !== undefined ? { nA: reported.nA } : {}), ...(reit ? { reit: true as const } : {}) } } : {}),
     compass, setup, history, expectedMove, beatRate, street,
     ...(contest && chart ? { moveSession: { feed: contest.feed, nasdaq: contest.nasdaq, session: habit } } : {}),
     spark: chart ? chart.c.slice(-126) : [],
@@ -2236,7 +2247,7 @@ async function kidsWhy(url: URL, env: Env, ctx: ExecutionContext): Promise<Respo
     settle("We couldn't see when it reports.", cached<any>(`fh:why-hour:${s}:${today}`, 86400, ctx, () => getJson(`${FH}/calendar/earnings?symbol=${s}&from=${addDays(today, -40)}&to=${addDays(today, 120)}&token=${env.FINNHUB_API_KEY}`))),
   ]);
   // Company-announced dates and sessions first, as on the sheet (0013/0050).
-  const cal: any[] = applyToRows(s, fhCal?.earningsCalendar ?? [], OVERRIDES, today);
+  const cal: any[] = companyRows(s, fhCal?.earningsCalendar ?? [], today);
   // 0057: the same habit as the sheet (Finnhub's next, Nasdaq's listing for that date, Finnhub's last).
   const up = cal.filter((e) => e.date >= today).sort((x, y) => x.date.localeCompare(y.date))[0];
   const last = cal.filter((e) => e.date < today).sort((x, y) => y.date.localeCompare(x.date))[0];
