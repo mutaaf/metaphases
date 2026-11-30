@@ -32,7 +32,7 @@ import settledFile from "../data/settled-sessions.json" with { type: "json" };
 import { applySettledEvents, applySettledRows, settledHour, type SettledSessions } from "../shared/settledSessions";
 import { admitUntracked, capsGrow, capUsd, foldCaps, mergeCapDocs, nasdaqDayCaps, type CapDoc, type NqCaps } from "../shared/untrackedGate";
 import { mergeShare, NQW_STALE_MS, shareBudgetLeft, shareDocOk, sharedDays, shareGrows, staleDays, type NqShareDay, type NqShareDoc } from "../shared/nqShare";
-import { activeOverrides, applyToEvents, applyToRows, bareOverrideRows, carryEstimates, closedDay, fillFromSheets, flagClosed, overrideSession, type DateOverrides, type QuarterEstimate } from "../shared/dateOverrides";
+import { activeOverrides, applyToEvents, applyToRows, carryEstimates, closedDay, fillFromSheets, flagClosed, hasBareOverrideRow, overrideSession, sheetEstimateOf, SHEET_ESTIMATE_KEEP_DAYS, withSheetEstimate, type DateOverrides, type SheetEstimates } from "../shared/dateOverrides";
 import { dayShareText } from "../shared/dayShare";
 import { unconfirmedRow } from "../shared/closedRows";
 import { alreadyReported, daysApart, isDated, lookbackDays, LOOKBACK_DAYS, tickerShareTitle, tradingDaysSince, nqDate, passedQuarter, skippedQuarter } from "../shared/pending";
@@ -1138,38 +1138,21 @@ async function leadInRange(fixed: EarningsEvent[], from: string, to: string, tod
   return ins.length ? [...fixed, ...ins] : fixed;
 }
 
-/** 0128: at most this many companies' sheet copies read per calendar request (two cache reads each, no upstream call). */
-export const SHEET_FILL_MAX = 3;
-const SHEET_KEY = (symbol: string) => new Request(`https://cache.metaphases.internal/${encodeURIComponent(`tk:v10:${symbol}`)}`);
-const SHEET_STALE_KEY = (symbol: string) => new Request(`https://cache.metaphases.internal/${encodeURIComponent(`tk:stale:v12:${symbol}`)}`);
-
 /**
- * 0128: a company date the feed's range calendar has no row for (PATH Dec 3) is built bare, and the neighbour read
- * (0085) can't fill it when the feed's only row for that quarter is far off or cold. The sheet's `next` has the
- * quarter's estimate (Finnhub's `symbol=` answer, or its own calendar borrow), so the calendar shows that number: read
- * from the sheet's cached copy (fresh, else the 24 h last good copy), cache only, so a rate limit never becomes more
- * calls. Biggest companies first, at most SHEET_FILL_MAX. Exact date and quarter label only, dollars only, never a
- * REIT's off-basis estimate, never figures. A colo where nobody opened the sheet leaves "—", never a guess.
+ * 0128: per colo, symbol → the estimate its latest full sheet showed for its company-dated report (`sheetEstimateOf`).
+ * The sheet writes it (only on change); the calendar reads it once per request, and only when a company-dated row is
+ * still bare, so it costs no upstream call and at most one cache read. A colo where no sheet was built leaves "—".
  */
-async function sheetEstimates(fixed: EarningsEvent[], from: string, to: string, today: string): Promise<EarningsEvent[]> {
-  const bare = bareOverrideRows(fixed, today).filter((e) => e.d >= from && e.d <= to && (!e.ec || e.ec === "USD"));
-  if (!bare.length) return fixed;
-  const syms = [...new Set(bare.map((e) => e.s))].sort((a, b) => (U[b]?.mc ?? 0) - (U[a]?.mc ?? 0)).slice(0, SHEET_FILL_MAX);
-  const bySymbol: Record<string, QuarterEstimate[]> = {};
-  await Promise.all(syms.map(async (s) => {
-    const row = bare.find((e) => e.s === s)!;
-    for (const key of [SHEET_KEY(s), SHEET_STALE_KEY(s)]) {
-      try {
-        const hit = await caches.default.match(key);
-        const n = hit ? ((await hit.json()) as TickerResponse).next : null;
-        if (!n || n.date !== row.d || n.epsBasis || (n.currency ?? "USD") !== "USD" || n.status || n.overdue) continue;
-        if (n.epsE == null && n.revE == null) continue;
-        bySymbol[s] = [{ quarter: n.quarter, year: n.year, epsE: n.epsE, revE: n.revE }];
-        return;
-      } catch { /* an unreadable copy says nothing */ }
-    }
-  }));
-  return fillFromSheets(fixed, bySymbol);
+const SHEET_EST = CAL("sheet:est:v1");
+const SHEET_EST_TTL = (SHEET_ESTIMATE_KEEP_DAYS + 7) * 86400;
+
+function rememberSheetEstimate(symbol: string, next: TickerResponse["next"], today: string, ctx: ExecutionContext): void {
+  const entry = sheetEstimateOf(next);
+  ctx.waitUntil((async () => {
+    const doc = (await readJson<SheetEstimates>(SHEET_EST)) ?? {};
+    const out = withSheetEstimate(doc, symbol, entry, today, next?.date);
+    if (out !== doc) await putJson(SHEET_EST, out, SHEET_EST_TTL);
+  })().catch(() => {}));
 }
 
 async function calendar(url: URL, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -1226,8 +1209,8 @@ async function calendar(url: URL, env: Env, ctx: ExecutionContext): Promise<Resp
   // 0041: one report, one row (after the past check, whose `nd` mark picks the twin that happened).
   const near: { rows?: EarningsEvent[] } = {};
   fixed = await oneRowInRange(fixed, from, to, today, ctx, adsMemo, near).catch(() => oneReportOneRow(fixed.filter((e) => e.d >= from && e.d <= to)));
-  // 0128: a company-dated row still bare after the neighbour read shows the estimate its sheet shows (cache only).
-  fixed = await sheetEstimates(fixed, from, to, today).catch(() => fixed);
+  // 0128: a company-dated row still bare after the neighbour read shows the estimate its sheet showed (one cache read).
+  if (hasBareOverrideRow(fixed)) fixed = fillFromSheets(fixed, await readJson<SheetEstimates>(SHEET_EST));
   // 0103: a report Nasdaq confirmed is never missing because the feed (or the supplement) dropped it this time.
   if (adsMemo) fixed = restoreAdsReports(fixed, adsMemo, from, to, (d) => loaded.has(d));
   // 0015: only ranges that reach the next 14 days (or a month past them, for a projected date Nasdaq lists sooner).
@@ -1318,8 +1301,8 @@ const MIN_BEAT_RECORD = 2;
  * (`tk:stale:v12:SYM`, 24 h) stands in for it, marked as an earlier read. `ttl` is what both cache layers use. Bumped for 0106 (copies from before it carry Finnhub's raw cap label) and 0073 (the cap scaled to the last close, with `capAt`).
  */
 async function tickerEntry(symbol: string, env: Env, ctx: ExecutionContext): Promise<{ data: TickerResponse; ttl: number }> {
-  const key = SHEET_KEY(symbol); // 0128: the calendar reads these copies too (`sheetEstimates`)
-  const staleKey = SHEET_STALE_KEY(symbol);
+  const key = new Request(`https://cache.metaphases.internal/${encodeURIComponent(`tk:v10:${symbol}`)}`);
+  const staleKey = new Request(`https://cache.metaphases.internal/${encodeURIComponent(`tk:stale:v12:${symbol}`)}`);
   const hit = await caches.default.match(key);
   if (hit) { const data = (await hit.json()) as TickerResponse; return { data, ttl: sheetTtl(data) }; }
   const built = await buildTicker(symbol, env, ctx);
@@ -1337,6 +1320,8 @@ async function tickerEntry(symbol: string, env: Env, ctx: ExecutionContext): Pro
     else if (!built.warnings.includes("Upcoming date unavailable.") && built.warnings.includes("Earnings history unavailable.")) { if (staleUsable(old, today, nowMin, "history")) data = borrowHistory(built, old, today); }
   } else {
     const s: StaleSheet = { at: Date.now(), day: today, data: built };
+    // 0128: the calendar shows this sheet's estimate on a company-dated row the feed lacks (a full build only).
+    rememberSheetEstimate(symbol, built.next, today, ctx);
     ctx.waitUntil(caches.default.put(staleKey, new Response(JSON.stringify(s), { headers: { "Cache-Control": `public, max-age=${SHEET_STALE_TTL}`, "Content-Type": "application/json" } })).catch(() => {}));
   }
   const ttl = sheetTtl(data);
