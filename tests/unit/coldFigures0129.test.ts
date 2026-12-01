@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker from "../../worker/index";
 import universe from "../../data/universe.json" with { type: "json" };
 import { figuresWarning, isFiguresWarning, markUnreadFigures, unreadKey } from "../../shared/figuresUnread";
-import { missingDays, needsRetry } from "../../src/lib/partial";
+import { failedDays, missingDays, needsRetry } from "../../src/lib/partial";
 
 // 0129 (critic 2026-11-30 19:00): on the first read of a range at a colo, a week-old company-dated report (DKS, BURL,
 // ANF, KSS, URBN: Finnhub dates them Nov 23, the companies Nov 24, and only Nasdaq carries their figures) came back
@@ -94,9 +94,11 @@ describe("0129: a cold read never drops a company-dated report's figures silentl
         expect(e.fu, `${s} bare with no mark`).toBe(1);
         expect(r.warnings, s).toContain(figuresWarning(DAY));
       }
-      // The client retries (0026), but never calls the whole day missing: its rows did load.
+      // The client retries (0026), but the calendar never calls the whole day missing: its rows did load. Totals
+      // built from the day (season strip, Retrace) do count it as partial (0131).
       expect(needsRetry(r)).toBe(true);
-      expect(missingDays(r.warnings.filter(isFiguresWarning), from, to)).toEqual([]);
+      expect(failedDays(r.warnings.filter(isFiguresWarning), from, to)).toEqual([]);
+      if (r.warnings.includes(figuresWarning(DAY))) expect(missingDays(r.warnings.filter(isFiguresWarning), from, to)).toContain(DAY);
     });
   }
 
@@ -173,8 +175,8 @@ describe("0129 markUnreadFigures", () => {
     expect(out.events[0].fu).toBe(1);
     expect(out.warnings).toEqual([]);
   });
-  it("the warning makes the client retry but never reads as a day that didn't load", () => {
+  it("the warning makes the client retry but never reads as a day that didn't load on the calendar", () => {
     expect(needsRetry({ warnings: [figuresWarning(DAY)] })).toBe(true);
-    expect(missingDays([figuresWarning(DAY)], "2026-11-23", "2026-11-27")).toEqual([]);
+    expect(failedDays([figuresWarning(DAY)], "2026-11-23", "2026-11-27")).toEqual([]);
   });
 });
