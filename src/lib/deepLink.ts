@@ -19,3 +19,21 @@ export function isDeepLink(path: string, search: string): boolean {
   if (path === "/") { const q = new URLSearchParams(search); return !!q.get("t") || isISODay(q.get("day")); }
   return false;
 }
+
+/**
+ * 0130: a shared day link (?day=) moves the calendar to that day before its drawer opens. `rangeOf(anchor)` is the
+ * range the recipient's view reads for an anchor (their month, week or day), and `fallback` the anchor with no ?d=.
+ * When that range doesn't hold the shared day (last month's, next month's, or a ?d= the sender's month arrows
+ * left that a week-view recipient can't see), returns the search with ?d= set to the day. Otherwise null: the day
+ * is already on screen, so the range (and a reload of a padding-day drawer) stays where it was.
+ */
+export function sharedDaySearch(search: string, rangeOf: (anchor: string) => [string, string], fallback: string): string | null {
+  const q = new URLSearchParams(search);
+  const day = q.get("day");
+  if (!isISODay(day)) return null;
+  const d = q.get("d");
+  const [from, to] = rangeOf(isISODay(d) ? d : fallback);
+  if (from <= day && day <= to) return null;
+  q.set("d", day);
+  return `?${q}`;
+}
