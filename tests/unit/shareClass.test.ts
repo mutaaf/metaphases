@@ -125,9 +125,11 @@ describe("/api/ticker/BRK.B (production shape, Nov 10)", () => {
     const r = await get("/api/ticker/BRK.B");
     const periods = r.history.map((h: any) => h.period);
     expect(new Set(periods).size).toBe(periods.length);
-    expect(r.history.filter((h: any) => /Q3 2026|2026-09-30/.test(h.period))).toHaveLength(1);
+    expect(r.history.filter((h: any) => /^Q3$|Sep 2026|2026-09-30/.test(h.period))).toHaveLength(1);
     for (const h of r.history) expect(h.date).not.toMatch(/^\d{4}-(03-31|06-30|09-30|12-31)$/);
-    expect(r.history.slice(1).map((h: any) => h.period)).toEqual(["Q2 2026", "Q1 2026", "Q4 2025"]);
+    // 0053: with Nasdaq unreachable the rows are named by quarter number only, never the feed's fiscal year
+    // (Finnhub's `period` is a calendar quarter-end even for offset fiscal years, so it can't name the months).
+    expect(r.history.slice(1).map((h: any) => h.period)).toEqual(["Q2", "Q1", "Q4"]);
   });
 
   it("asks Yahoo for BRK-B, so the price history and setup are there", async () => {

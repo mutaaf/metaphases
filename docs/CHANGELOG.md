@@ -153,3 +153,4 @@
 2026-12-01 · #0131 · When some reports' figures didn't load, the season strip, scoreboard and Retrace now say "at least" and "partial" instead of stating the totals as fact, and settle to the full count once the quiet retry fills them.
 2026-12-01 · #0128 · UiPath's Dec 3 calendar card shows the Street's estimate wherever in the world you open it, not only on servers where someone had already opened UiPath's page: the estimate a company page shows is now remembered in one place every server reads.
 2026-12-01 · #0130 · A shared link to any day, last month or next, now opens on that day with its companies instead of "This day isn't in the range on screen".
+2026-12-01 · #0053 · A company page names each quarter by the months it covers ("Q3, quarter ending Oct 2026"), so Home Depot, Ross, Lowe's and Target no longer read "Q3 2027" for a quarter they call fiscal 2026.
