@@ -5,7 +5,7 @@ import { epsJudged } from "../../shared/compare";
 import { revenueBeatRate } from "../../shared/compare";
 import { MONTHS, parse, todayISO } from "../lib/dates";
 import { retraceRange, retraceView } from "../lib/retrace";
-import { missingDays } from "../lib/partial";
+import { failedDays, missingDays } from "../lib/partial";
 import { pct } from "../lib/format";
 import { navigate } from "../lib/router";
 import { Icon, Notice, Phase, Skeleton, Term } from "../components/bits";
@@ -28,6 +28,8 @@ export default function RetracePage() {
   const view = useMemo(() => retraceView(loading ? [] : data?.events ?? [], today, offset), [data, loading, today, offset]);
   // 0026: name the days that didn't load, and never say "no reports yet" when some of the month is missing.
   const missing = useMemo(() => (data && !loading ? missingDays(data.warnings ?? [], view.from, view.to) : []), [data, loading, view]);
+  // 0131: a day whose rows loaded but whose company-dated figures didn't (0129) leaves those reports ungraded.
+  const partFigures = useMemo(() => (data && !loading ? missing.length > failedDays(data.warnings ?? [], view.from, view.to).length : false), [data, loading, view, missing]);
   const monthMissing = missing.some((d) => d >= range.from && d <= range.to);
   const trailing = view.mode === "trailing";
   const mName = MONTHS[m.getMonth()];
@@ -73,7 +75,9 @@ export default function RetracePage() {
         <button className="btn btn-box sq" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - 1))} aria-label="Next month"><Icon name="right" /></button>
       </div>
       {error && <Notice tone="error">{error}</Notice>}
-      {missing.length > 0 && !loading && <Notice tone="warn">Partial: {missing.length} trading {missing.length === 1 ? "day" : "days"} didn't load, so these counts cover only the days that did.</Notice>}
+      {missing.length > 0 && !loading && <Notice tone="warn">{partFigures
+        ? <>Partial: {missing.length} trading {missing.length === 1 ? "day" : "days"} didn't fully load (some reports' figures are missing), so these counts cover only the reports that did.</>
+        : <>Partial: {missing.length} trading {missing.length === 1 ? "day" : "days"} didn't load, so these counts cover only the days that did.</>}</Notice>}
       {trailing && !loading && <p className="muted small retrace-trailing-note" data-testid="retrace-trailing-note">{monthMissing ? `Fewer than 25 ${mName} reports have loaded` : view.monthCount === 0 ? `No ${mName} reports are in yet` : `Only ${view.monthCount} ${mName} ${view.monthCount === 1 ? "report is" : "reports are"} in so far`}, so this grades the last 30 days. The {mName} view takes over once 25 are in.</p>}
       {offset > 1 && !loading && !done.length && <Notice>Our free data window only reaches back about a month, so older results will appear as the archive grows.</Notice>}
       {loading ? <Skeleton h={200} /> : done.length === 0 ? (

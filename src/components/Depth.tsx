@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import type { Quarter, Reaction, TickerResponse } from "../../shared/types";
 import { nyDate, peersFor, placeMarkers, seasonScore, yearAgoOf } from "../../shared/depth";
 import { useCalendar, prefetchTicker } from "../lib/api";
-import { missingDays } from "../lib/partial";
+import { failedDays, missingDays } from "../lib/partial";
 import { coveredSince, goneDaysOf, missesSeasonStart } from "../../shared/feedHorizon";
 import { co, curOf, reitOf, UNIVERSE } from "../lib/data";
 import { addDays, fmtShort, todayISO } from "../lib/dates";
@@ -187,6 +187,8 @@ export function useSeason() {
   const season = useMemo(() => (data ? seasonScore(data.events, (s) => !!UNIVERSE[s]?.sp, SP_COUNT, from, today, curOf, reitOf) : null), [data]);
   // Days of the window that didn't load: the reported share is then only a floor, and the rates cover what loaded (0026).
   const missing = useMemo(() => (data ? missingDays(data.warnings ?? [], from, today).length : 0), [data]);
+  // 0131: some of those days loaded their rows but not every report's figures (0129): they "didn't fully load".
+  const partFigures = useMemo(() => (data ? missing > failedDays(data.warnings ?? [], from, today).length : false), [data, missing]);
   // 0118: the window's days the feed no longer has; the numbers then count reports from `since` on, and say so.
   // Only when nothing before that day is counted (a colo's kept copy of an older day would be), or the date would
   // claim a narrower window than the numbers use (0118 review); the "at least" floor holds either way.
@@ -200,13 +202,14 @@ export function useSeason() {
   // S&P 500 isn't the season's share: show the count and its start instead of a %.
   const countFrom = since ?? from;
   const noShare = missesSeasonStart(countFrom, today);
-  return { season, missing, since, gone, countFrom, noShare, loading, error };
+  return { season, missing, partFigures, since, gone, countFrom, noShare, loading, error };
 }
 
 const daysWord = (n: number) => `${n} trading day${n === 1 ? "" : "s"}`;
 
 export function SeasonScoreboard({ slim }: { slim?: boolean }) {
-  const { season, missing, since, gone, countFrom, noShare, loading } = useSeason();
+  const { season, missing, partFigures, since, gone, countFrom, noShare, loading } = useSeason();
+  const notLoaded = partFigures ? "didn't fully load" : "didn't load";
   // With a coverage date, the days before it are already said; only other missing days still need "partial".
   const busyFrom = since ? gone : 0;
   // Days that didn't load for another reason (a busy service), beyond the ones before `since`.
@@ -224,7 +227,7 @@ export function SeasonScoreboard({ slim }: { slim?: boolean }) {
         {!noShare && <span className="season-bar" aria-hidden><i style={{ width: `${season.reportedPct}%` }} /></span>}
         <span>{noShare
           ? <span title={sinceNote ?? undefined}><b>{countFloor}{season.reported}</b> S&P 500 reports since {fmtShort(countFrom)}</span>
-          : <><b>{floor}{season.reportedPct}%</b> of the S&P 500 reported</>} · <b>{season.epsBeatPct}%</b> beat on EPS · median <Term k="surprise">surprise</Term> <b>{pct(season.medianSurprise)}</b>{since && !noShare && <span className="muted season-partial" title={sinceNote!}> · counting since {fmtShort(since)}</span>}{missing > busyFrom && <span className="muted season-partial"> · partial: {daysWord(missing - busyFrom)} didn't load</span>}</span>
+          : <><b>{floor}{season.reportedPct}%</b> of the S&P 500 reported</>} · <b>{season.epsBeatPct}%</b> beat on EPS · median <Term k="surprise">surprise</Term> <b>{pct(season.medianSurprise)}</b>{since && !noShare && <span className="muted season-partial" title={sinceNote!}> · counting since {fmtShort(since)}</span>}{missing > busyFrom && <span className="muted season-partial"> · partial: {daysWord(missing - busyFrom)} {notLoaded}</span>}</span>
       </div>
     );
   }
@@ -233,17 +236,17 @@ export function SeasonScoreboard({ slim }: { slim?: boolean }) {
       <h4 className="eyebrow">Earnings season scoreboard · S&P 500 · {fmtShort(noShare ? countFrom : season.from)}–{fmtShort(season.to)}</h4>
       {!season.enough ? (
         missing > 0
-          ? <p className="muted season-partial">Partial: {daysWord(missing)} of this window didn't load, so we're not showing season numbers yet.</p>
+          ? <p className="muted season-partial">Partial: {daysWord(missing)} of this window {notLoaded}, so we're not showing season numbers yet.</p>
           : noShare
           ? <p className="muted">Only {season.reported} index members have reported since {fmtShort(countFrom)}, too few to show season numbers.</p>
           : <p className="muted">Too early in the season: only {season.reported} index members have reported in this window.</p>
       ) : (
         <>
           {noShare
-            ? <p className="season-partial notice notice-warn">These numbers count {since ? sinceNote : `reports since ${fmtShort(countFrom)}`}. The season opens with the big banks about two weeks after a quarter ends, so its earlier reports aren't in these numbers, and a share of the S&P 500 would leave them out.{missing > busyFrom && ` Also, ${daysWord(missing - busyFrom)} didn't load, so at least this many have reported.`}</p>
+            ? <p className="season-partial notice notice-warn">These numbers count {since ? sinceNote : `reports since ${fmtShort(countFrom)}`}. The season opens with the big banks about two weeks after a quarter ends, so its earlier reports aren't in these numbers, and a share of the S&P 500 would leave them out.{missing > busyFrom && ` Also, ${daysWord(missing - busyFrom)} ${notLoaded}, so at least this many have reported.`}</p>
             : since
             ? <p className="season-partial notice notice-warn">Partial: these numbers count {sinceNote}, so at least this many have reported and the rates cover only those reports.</p>
-            : missing > 0 && <p className="season-partial notice notice-warn">Partial: {daysWord(missing)} didn't load, so at least this many have reported and the rates cover only the reports that loaded.</p>}
+            : missing > 0 && <p className="season-partial notice notice-warn">Partial: {daysWord(missing)} {notLoaded}, so at least this many have reported and the rates cover only the reports that loaded.</p>}
           {!noShare && <div className="season-track"><i style={{ width: `${season.reportedPct}%` }} /><span>{floor}{season.reported} of {season.members} reported</span></div>}
           <div className="season-stats">
             {noShare

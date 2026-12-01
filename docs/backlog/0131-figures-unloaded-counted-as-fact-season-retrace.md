@@ -1,12 +1,12 @@
 ---
 id: 0131
 title: When a cold read's figures don't load, the season strip and Retrace still state their numbers as fact ("262 S&P 500 reports", 84% beat), with no "at least" and no partial note
-status: ready
+status: shipped
 priority: P0
 size: S
 lens: data-quality
 created: 2026-12-01
-pr:
+pr: 245
 by: critic
 ---
 

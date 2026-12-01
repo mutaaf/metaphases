@@ -3,7 +3,7 @@ import { track } from "../lib/insights";
 import type { EarningsEvent, MacroEvent } from "../../shared/types";
 import { EARLY_CLOSE, HOLIDAYS } from "../../shared/market";
 import { useCalendar, useMacro, prefetchTicker } from "../lib/api";
-import { checkingOf, missingDays } from "../lib/partial";
+import { checkingOf, failedDays as failedDaysOf } from "../lib/partial";
 import { GONE_DAY_COPY, goneDaysOf, isGoneWarning } from "../../shared/feedHorizon";
 import { co, epsBasisDiffers, epsOf, heldVia, nameOf, popularity, resultOf, rowCur, SECTORS, surprise, UNIVERSE } from "../lib/data";
 import { revenueSkipped, revenueVerdict } from "../../shared/compare";
@@ -434,7 +434,7 @@ export function CalendarPage({ onSearch }: { onSearch: () => void }) {
   // useApi keeps the previous range while the next one loads: a day outside it is unknown, not empty.
   const covered = (d: string) => !!data && data.from <= d && d <= data.to;
   const unknownDay = (d: string) => (covered(d) ? undefined : error ? "failed" as const : "loading" as const);
-  const failedDays = useMemo(() => new Set(data ? missingDays(data.warnings ?? [], data.from, data.to) : []), [data]);
+  const failedDays = useMemo(() => new Set(data ? failedDaysOf(data.warnings ?? [], data.from, data.to) : []), [data]);
   // 0118: past days the feed no longer has (also in failedDays). Not a busy service: no retry, their own words.
   const goneDays = useMemo(() => new Set(data ? goneDaysOf(data.warnings ?? []).filter((d) => d >= data.from && d <= data.to) : []), [data]);
   const liveWarnings = useMemo(() => (data?.warnings ?? []).filter((w) => !isGoneWarning(w)), [data]);

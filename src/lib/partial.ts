@@ -3,15 +3,18 @@
 // Chunks overlap and repeat each other's warnings, so days are deduped; weekends and NYSE holidays never count.
 import { HOLIDAYS } from "../../shared/market";
 import { isGoneWarning } from "../../shared/feedHorizon";
+import { isFiguresWarning } from "../../shared/figuresUnread";
 const CLOSED = new Set(HOLIDAYS.map((h) => h.date));
 const DAY = /(\d{4}-\d{2}-\d{2})(?:\s*[–-]\s*(\d{4}-\d{2}-\d{2}))?/;
 const next = (d: string) => { const x = new Date(d + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + 1); return x.toISOString().slice(0, 10); };
 const weekday = (d: string) => { const w = new Date(d + "T12:00:00Z").getUTCDay(); return w !== 0 && w !== 6; };
 
-export function missingDays(warnings: readonly string[], from: string, to: string): string[] {
+const isLoadWarning = (w: string) => /^Couldn't load/.test(w);
+
+function daysOf(warnings: readonly string[], from: string, to: string, keep: (w: string) => boolean): string[] {
   const out = new Set<string>();
   for (const w of warnings) {
-    if (!/^Couldn't load/.test(w)) continue;
+    if (!keep(w)) continue;
     const m = DAY.exec(w);
     if (!m) continue;
     const end = m[2] ?? m[1];
@@ -19,6 +22,17 @@ export function missingDays(warnings: readonly string[], from: string, to: strin
   }
   return [...out].sort();
 }
+
+/**
+ * Days whose numbers are incomplete: the day didn't load at all ("Couldn't load …"), or its rows loaded but some
+ * company-dated figures didn't ("Figures for <day> didn't load", 0129). Anything that totals reports (the season
+ * strip and scoreboard, Retrace) is then only a floor and says "at least" and "partial" (0131).
+ */
+export const missingDays = (warnings: readonly string[], from: string, to: string): string[] =>
+  daysOf(warnings, from, to, (w) => isLoadWarning(w) || isFiguresWarning(w));
+
+/** 0129/0131: days whose rows themselves didn't load. The calendar marks only these; a figures-only day lists its rows. */
+export const failedDays = (warnings: readonly string[], from: string, to: string): string[] => daysOf(warnings, from, to, isLoadWarning);
 
 /** 0047: only a real failure is worth a quiet retry. A pending count (overseas names still being checked) isn't one. */
 /** 0118: a day the data feed has dropped can't come back by asking again, so it alone never triggers a retry. */
