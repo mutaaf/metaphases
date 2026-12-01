@@ -1,12 +1,12 @@
 ---
 id: 0053
 title: "Q3 2027" for Ross and Home Depot's fiscal 2026 quarter: name the quarter the way the company does, or by the months it covers
-status: ready
+status: shipped
 priority: P1
 size: M
 lens: clarity
 created: 2026-11-09
-pr:
+pr: 248
 by: critic
 ---
 
@@ -20,14 +20,21 @@ Pick one, and say which in the PR:
 In both cases, never print a bare "Q3 2027" for a quarter that ends in calendar 2026.
 
 ## Acceptance criteria
-- [ ] `/t/ROST`, `/t/HD`, `/t/LOW`, `/t/TGT` headers: no "2027" for the quarter reporting in Nov 2026; `/t/TJX` and `/t/WMT` aren't contradicted by their own releases either
-- [ ] The same label shows in the sheet header, The Read, `justReported`, the og title and the share card (one helper in `shared/`)
-- [ ] Calendar-year companies (NVDA's "Q3 FY2027" is NVIDIA's own name) are unchanged or still read correctly
-- [ ] Vitest: label for HD (FY end ~Feb 1), ROST, TJX, WMT, NVDA, AAPL
-- [ ] Works at 390×844 and 1440×900
+- [x] `/t/ROST`, `/t/HD`, `/t/LOW`, `/t/TGT` headers: no "2027" for the quarter reporting in Nov 2026; `/t/TJX` and `/t/WMT` aren't contradicted by their own releases either
+- [x] The same label shows in the sheet header, The Read, `justReported`, the og title and the share card (one helper in `shared/`)
+- [x] Calendar-year companies (NVDA's "Q3 FY2027" is NVIDIA's own name) are unchanged or still read correctly
+- [x] Vitest: label for HD (FY end ~Feb 1), ROST, TJX, WMT, NVDA, AAPL
+- [x] Works at 390×844 and 1440×900
 
 ## Test plan
 Unit tests on the label helper; the e2e sheet snapshot asserts the header text for one retailer fixture.
 
 ## Out of scope
 Changing Finnhub's quarter/year keys used for matching (overrides, caches). This is display only.
+
+## Build note (2026-12-01)
+Option (a): a quarter is named by its number and the month it ends ("Q3, quarter ending Oct 2026"), from Nasdaq's
+`fiscalQtrEnd` on the newest report, counted by the feed's own quarter numbers (or the gap between report days).
+The feed's `year` is never printed: the sheet header, `justReported`, history rows, the AI prompt and the .ics now
+read without it. The Read, og title and share card already said a bare "Q3" (no year), so they don't contradict it.
+Nasdaq names 52/53-week quarters by fiscal month ("Oct 2026" for HD's quarter to Nov 1), which we follow.

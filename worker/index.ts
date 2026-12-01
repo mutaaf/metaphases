@@ -35,6 +35,7 @@ import { mergeShare, NQW_STALE_MS, shareBudgetLeft, shareDocOk, sharedDays, shar
 import { activeOverrides, applyToEvents, applyToRows, carryEstimates, closedDay, fillFromSheets, flagClosed, hasBareOverrideRow, newestEstimates, overrideSession, sheetEstimateOf, SHEET_ESTIMATE_KEEP_DAYS, withSheetEstimate, type DateOverrides, type SheetEstimates } from "../shared/dateOverrides";
 import { dayShareText } from "../shared/dayShare";
 import { unconfirmedRow } from "../shared/closedRows";
+import { periodEndOf, periodWords } from "../shared/quarterLabel";
 import { alreadyReported, daysApart, isDated, lookbackDays, LOOKBACK_DAYS, tickerShareTitle, tradingDaysSince, nqDate, passedQuarter, skippedQuarter } from "../shared/pending";
 import { JUST_DAYS, pendingLine, reportedCard, reportedLine, reportOutcome, surprisePct, tickerShareDesc, type DayRow, type Outcome } from "../shared/reported";
 import { holdUnchecked, shownSession } from "../shared/contestedTime";
@@ -1723,6 +1724,19 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   // Review: only Nasdaq's newest row may match off-date (a late filer's two reports days apart never share one
   // quarter's figures).
   const newestNq = recent.length ? reportedOn(recent[0]) : "";
+  // 0053: the months a quarter covers, counted from Nasdaq's newest report (never the feed's fiscal year).
+  // Review: the feed's own quarter number for Nasdaq's newest report (its matched quarter, or the calendar row of the
+  // same report) makes the count exact; without one the gap between report days is rounded.
+  const nqSeq = (() => {
+    if (!recent.length) return {};
+    const f = fhQuarter[0];
+    if (f && Number.isInteger(f.quarter) && Number.isInteger(f.year)) return { quarter: f.quarter, year: f.year };
+    const row = [reported, lastE, nextE].find((r) => r && Math.abs(daysApart(r.date, newestNq)) <= 3);
+    return row ? { quarter: row.quarter, year: row.year } : {};
+  })();
+  const qAnchor = recent.length ? { key: periodKey(recent[0].fiscalQtrEnd), reported: newestNq, ...nqSeq } : null;
+  const endOf = (date: string, q?: { quarter?: unknown; year?: unknown }) => periodEndOf(qAnchor, date, q);
+  const periodOf = (quarter: number, year: number, date: string) => periodWords(endOf(date, { quarter, year })) || `Q${quarter}`;
   const isLast = (date: string) => !!lastE && (lastE.date === date
     || (date === newestNq && (lastE.epsActual != null || lastE.epsEstimate != null) && Math.abs(daysApart(lastE.date, date)) <= 3));
   recent.forEach((r, i) => {
@@ -1778,7 +1792,9 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     // The quarter the calendar dated comes in just below, with its date; the rest are labelled by quarter only.
     for (const f of surprises.slice(0, 4)) {
       if (lastE && lastE.epsActual != null && lastE.quarter === f.quarter && lastE.year === f.year) continue;
-      const label = f.quarter && f.year ? `Q${f.quarter} ${f.year}` : `Quarter to ${String(f.period).slice(0, 7)}`; // never a bare YYYY-MM-DD
+      // 0053: never the feed's fiscal year ("Q3 2027" for a quarter HD calls fiscal 2026), and Finnhub's `period` is a
+      // calendar quarter-end for offset fiscal years, so with Nasdaq unreachable a row is named by its number alone.
+      const label = f.quarter ? `Q${f.quarter}` : `Quarter to ${String(f.period).slice(0, 7)}`; // never a bare YYYY-MM-DD
       history.push(keep(judgeReaction({ date: label, session: "", period: label, epsE: f.estimate, epsA: f.actual, surprisePct: f.surprisePercent, move: null } as Reaction, null, reit), f.actual));
     }
   }
@@ -1787,7 +1803,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   if (usd && lastE && lastE.epsActual != null && !history.some((h) => h.date === lastE.date || isLast(h.date)) && !(reported && Math.abs(daysApart(reported.date, lastE.date)) <= 3)) {
     const session: Session = ownSession(lastE);
     const est = lastSnap ?? lastE.epsEstimate;
-    history.unshift(keep(judgeReaction({ date: lastE.date, session, period: `Q${lastE.quarter} ${lastE.year}`, epsE: est, epsA: lastE.epsActual, surprisePct: est ? ((lastE.epsActual - est) / Math.abs(est)) * 100 : null, move: reactionMove(session, lastE.date, closeOn) } as Reaction, null, reit), lastE.epsActual));
+    history.unshift(keep(judgeReaction({ date: lastE.date, session, period: periodOf(lastE.quarter, lastE.year, lastE.date), epsE: est, epsA: lastE.epsActual, surprisePct: est ? ((lastE.epsActual - est) / Math.abs(est)) * 100 : null, move: reactionMove(session, lastE.date, closeOn) } as Reaction, null, reit), lastE.epsActual));
   }
 
   // 0039: the report that's out heads the history until Nasdaq lists it. Non-dollar figures stay off the
@@ -1797,7 +1813,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     const rs: Session = settledOn(reported.date) ?? (nextE?.source && !nextE.hour && reported.date === nextE.date ? "" : ownSession(reported));
     const settled = tradingDaysSince(reported.date, today) >= (rs === "bmo" || rs === "dmh" ? 1 : 2);
     history.unshift(keep(judgeReaction({
-      date: reported.date, session: rs, period: `Q${reported.quarter} ${reported.year}`,
+      date: reported.date, session: rs, period: periodOf(reported.quarter, reported.year, reported.date),
       epsE: usd ? reported.eE : null, epsA: usd ? reported.eA : null, surprisePct: usd ? surprisePct(reported.eE, reported.eA) : null,
       move: settled ? reactionMove(rs, reported.date, closeOn) : null,
     } as Reaction, usd ? reported.nE : null, reit, usd ? reported.nA : undefined), usd ? reported.eA : null));
@@ -1967,6 +1983,9 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     read, warnings,
   };
   if (ffo && body.next) body.next.epsBasis = "ffo";
+  // 0053: the months each quarter covers, so the sheet never names it by the feed's fiscal year.
+  if (body.next) { const pe = endOf(body.next.feedDay ?? body.next.date, body.next); if (pe) body.next.periodEnd = pe; }
+  if (body.justReported) { const pe = endOf(body.justReported.date, body.justReported); if (pe) body.justReported.periodEnd = pe; }
   if (calReadAt != null) READ_AT.set(body, calReadAt);
   return body;
 }

@@ -101,7 +101,7 @@ test("an unreported quarter reads as not confirmed, never as the quarter after i
   // The worker keeps the unreported quarter as `next` (unit-tested); here the sheet gets its output shape.
   await page.route("**/api/ticker/AXON", async (r) => {
     const body = JSON.parse(readFileSync(new URL("../fixtures/ticker-NVDA.json", import.meta.url), "utf8").replaceAll('"NVDA"', '"AXON"'));
-    body.next = { ...body.next, date: "2026-10-27", session: "", quarter: 3, year: 2026, epsE: 1.87, overdue: true };
+    body.next = { ...body.next, date: "2026-10-27", session: "", quarter: 3, year: 2026, periodEnd: "2026-09", epsE: 1.87, overdue: true };
     delete body.next.confirmed;
     body.read = ["Axon's Q3 report date is not confirmed yet: the data feed expected it on Tuesday, Oct 27 and has no results yet.", ...body.read.slice(1)];
     await r.fulfill({ contentType: "application/json", body: JSON.stringify(body) });
@@ -109,7 +109,7 @@ test("an unreported quarter reads as not confirmed, never as the quarter after i
   await page.goto("./t/AXON");
   const card = page.locator(".next-card");
   await expect(card.locator("h3")).toHaveText("Date not confirmed");
-  await expect(card.locator(".eyebrow").first()).toContainText("Q3 2026");
+  await expect(card.locator(".eyebrow").first()).toContainText("Q3, quarter ending Sep 2026");
   await expect(card.locator(".nc-closed")).toContainText("expected it on Tuesday, October 27");
   await expect(card).not.toContainText(/in \d+ days|today|tomorrow/);
   await expect(page.locator(".pc-proj")).toHaveCount(0); // no "typical move into <date>" band
@@ -134,18 +134,18 @@ const nvdaAs = (sym: string) => JSON.parse(readFileSync(new URL("../fixtures/tic
 test("a report that's out today shows the actual and beat, with no preview button (0039)", async ({ page }) => {
   await page.route("**/api/ticker/PFE", async (r) => {
     const body = nvdaAs("PFE");
-    body.justReported = { date: "2026-10-31", session: "bmo", quarter: 3, year: 2026, epsE: 0.73, epsA: 0.87, currency: "USD" };
+    body.justReported = { date: "2026-10-31", session: "bmo", quarter: 3, year: 2026, periodEnd: "2026-09", epsE: 0.73, epsA: 0.87, currency: "USD" };
     body.history = [{ date: "2026-10-31", session: "bmo", period: "Q3 2026", epsE: 0.73, epsA: 0.87, surprisePct: 19.18, move: null }, ...body.history];
-    body.next = { ...body.next, date: "2027-02-02", session: "bmo", quarter: 4, year: 2026 };
+    body.next = { ...body.next, date: "2027-02-02", session: "bmo", quarter: 4, year: 2026, periodEnd: "2026-12" };
     body.read = ["PFE reported Q3 today (Saturday, Oct 31) before the opening bell: $0.87 a share against $0.73 expected, a beat of 19%."];
     await r.fulfill({ contentType: "application/json", body: JSON.stringify(body) });
   });
   await page.goto("./t/PFE");
   const just = page.locator(".just-reported");
-  await expect(just).toContainText("Just reported · Q3 2026");
+  await expect(just).toContainText("Just reported · Q3, quarter ending Sep 2026");
   await expect(just).toContainText("$0.87");
   await expect(just).toContainText("Beat by 19%");
-  await expect(page.locator(".next-card .eyebrow").first()).toContainText("Next report · Q4 2026");
+  await expect(page.locator(".next-card .eyebrow").first()).toContainText("Next report · Q4, quarter ending Dec 2026");
   await expect(page.getByRole("button", { name: /Write the preview/ })).toHaveCount(0);
   const w = await page.evaluate(() => Math.max(...[...document.querySelectorAll("[role=dialog]")].map((d) => d.scrollWidth - d.clientWidth), document.documentElement.scrollWidth - document.documentElement.clientWidth));
   expect(w).toBeLessThanOrEqual(0);
@@ -175,13 +175,13 @@ test("a just-reported result waiting on its same-source pair says why it isn't g
 test("a report whose session passed without figures says results are due, never 'expects' (0039)", async ({ page }) => {
   await page.route("**/api/ticker/CVS", async (r) => {
     const body = nvdaAs("CVS");
-    body.next = { ...body.next, date: "2026-10-31", session: "bmo", quarter: 3, year: 2026, epsE: 1.67, status: "results-pending" };
+    body.next = { ...body.next, date: "2026-10-31", session: "bmo", quarter: 3, year: 2026, periodEnd: "2026-09", epsE: 1.67, status: "results-pending" };
     body.read = ["CVS's Q3 results were expected before the opening bell today (Saturday, Oct 31); none are in our data yet.", "The estimate going in was $1.67 a share."];
     await r.fulfill({ contentType: "application/json", body: JSON.stringify(body) });
   });
   await page.goto("./t/CVS");
   const card = page.locator(".next-card");
-  await expect(card.locator(".eyebrow").first()).toContainText("This report · Q3 2026");
+  await expect(card.locator(".eyebrow").first()).toContainText("This report · Q3, quarter ending Sep 2026");
   await expect(card).toContainText("Results were expected before open today. None are in our data yet.");
   await expect(card).not.toContainText("expects");
   await expect(card).not.toContainText("· today");
@@ -195,13 +195,13 @@ test("a passed feed day the cross-check couldn't compare yet reads 'date being c
   await page.route("**/api/ticker/PDD", async (r) => {
     const body = nvdaAs("PDD");
     body.profile = { ...body.profile, name: "PDD Holdings Inc" };
-    body.next = { date: "2026-10-30", session: "bmo", quarter: 3, year: 2026, epsE: 19.21, revE: 117133197205, currency: "CNY", status: "checking" };
+    body.next = { date: "2026-10-30", session: "bmo", quarter: 3, year: 2026, periodEnd: "2026-09", epsE: 19.21, revE: 117133197205, currency: "CNY", status: "checking" };
     body.read = ["PDD Holdings Inc's Q3 report: our data feed dated it Friday, Oct 30 before the opening bell, and no results are in our data yet. We're still comparing that date with Nasdaq's calendar, so it may not have been the report day."];
     await r.fulfill({ contentType: "application/json", body: JSON.stringify(body) });
   });
   await page.goto("./t/PDD");
   const card = page.locator(".next-card");
-  await expect(card.locator(".eyebrow").first()).toContainText("This report · Q3 2026");
+  await expect(card.locator(".eyebrow").first()).toContainText("This report · Q3, quarter ending Sep 2026");
   await expect(card.locator("h3")).toHaveText("Date being checked");
   await expect(card.getByTestId("nc-checking")).toContainText("Our data feed put it on Friday, October 30, before open, and no results are in our data yet.");
   await expect(card.getByTestId("nc-checking")).toContainText("still comparing that date with Nasdaq's calendar");
@@ -214,6 +214,32 @@ test("a passed feed day the cross-check couldn't compare yet reads 'date being c
   await page.screenshot({ path: `test-results/0083-checking-${test.info().project.name}.png` });
 });
 
+// 0053: Ross calls its quarter to Oct 31, 2026 "third quarter 2026"; the feed says Q3 2027. The sheet names the months
+// instead, and with no months known (an old cached sheet) the quarter number alone, never the feed's year.
+test("a retailer's fiscal quarter is named by the months it covers, never the feed's fiscal year (0053)", async ({ page }) => {
+  let months = true;
+  await page.route("**/api/ticker/ROST", async (r) => {
+    const body = nvdaAs("ROST");
+    body.profile = { ...body.profile, name: "Ross Stores Inc" };
+    body.justReported = { date: "2026-10-29", session: "amc", quarter: 3, year: 2027, ...(months ? { periodEnd: "2026-10" } : {}), epsE: 1.4, epsA: 1.52, currency: "USD" };
+    body.next = { ...body.next, date: "2027-03-02", session: "amc", quarter: 4, year: 2027, ...(months ? { periodEnd: "2027-01" } : {}) };
+    body.read = ["Ross Stores Inc reported Q3 on Thursday, Oct 29 after the closing bell."];
+    await r.fulfill({ contentType: "application/json", body: JSON.stringify(body) });
+  });
+  await page.goto("./t/ROST");
+  const just = page.locator(".just-reported");
+  await expect(just.locator(".eyebrow")).toHaveText("Just reported · Q3, quarter ending Oct 2026");
+  await expect(page.locator(".next-card .eyebrow").first()).toHaveText(/Next report · Q4, quarter ending Jan 2027/);
+  await expect(page.locator("[role=dialog]").first()).not.toContainText(/Q[1-4] 20\d\d/);
+  const w = await page.evaluate(() => Math.max(...[...document.querySelectorAll("[role=dialog]")].map((d) => d.scrollWidth - d.clientWidth), document.documentElement.scrollWidth - document.documentElement.clientWidth));
+  expect(w).toBeLessThanOrEqual(0);
+  await page.screenshot({ path: `test-results/0053-rost-${test.info().project.name}.png` });
+  months = false;
+  await page.reload();
+  await expect(page.locator(".just-reported .eyebrow")).toHaveText("Just reported · Q3");
+  await expect(page.locator(".next-card .eyebrow").first()).not.toContainText("2027");
+});
+
 // 0046: the worker scales Berkshire's Class A figures to the B share and labels Finnhub-only quarters by quarter
 // (unit-tested in shareClass.test.ts); here the sheet gets its output shape.
 test("BRK.B: B-share EPS, and quarters with no known report day read as quarters, not dates (0046)", async ({ page }) => {
@@ -223,9 +249,9 @@ test("BRK.B: B-share EPS, and quarters with no known report day read as quarters
     body.next = { date: "2027-02-26", session: "", quarter: 4, year: 2026, epsE: 5.4686, revE: 99243363400, currency: "USD" };
     body.history = [
       { date: "2026-11-07", session: "bmo", period: "Q3 2026", epsE: 6.1692, epsA: 5.9397, surprisePct: -3.72, move: null },
-      { date: "Q2 2026", session: "", period: "Q2 2026", epsE: 5.063, epsA: 6.0255, surprisePct: 19.01, move: null },
-      { date: "Q1 2026", session: "", period: "Q1 2026", epsE: 5.3857, epsA: 5.2596, surprisePct: -2.34, move: null },
-      { date: "Q4 2025", session: "", period: "Q4 2025", epsE: 5.6212, epsA: 4.7288, surprisePct: -15.88, move: null },
+      { date: "Q2", session: "", period: "Q2", epsE: 5.063, epsA: 6.0255, surprisePct: 19.01, move: null },
+      { date: "Q1", session: "", period: "Q1", epsE: 5.3857, epsA: 5.2596, surprisePct: -2.34, move: null },
+      { date: "Q4", session: "", period: "Q4", epsE: 5.6212, epsA: 4.7288, surprisePct: -15.88, move: null },
     ];
     body.read = ["Berkshire Hathaway Inc reports Q4 on Friday, Feb 26 (time not yet confirmed).", "Wall Street expects $5.47 a share, versus $5.94 last quarter."];
     await r.fulfill({ contentType: "application/json", body: JSON.stringify(body) });
@@ -235,7 +261,8 @@ test("BRK.B: B-share EPS, and quarters with no known report day read as quarters
   const rows = page.locator(".rx-table tbody tr");
   await expect(rows).toHaveCount(4);
   await expect(rows.nth(0).locator("td").first()).toContainText("Nov 7 ’26");
-  await expect(rows.nth(1).locator("td").first()).toHaveText(/Q2 2026/);
+  await expect(rows.nth(1).locator("td").first()).toHaveText(/Q2/);
+  await expect(page.locator(".rx-table")).not.toContainText(/Q[1-4] 20\d\d/); // 0053: never the feed's fiscal year
   const table = await page.locator(".rx-table").innerText();
   expect(table).not.toMatch(/Jun 30|Mar 31|Dec 31/);
   expect(table).not.toMatch(/\$\d,?\d{3}\./);

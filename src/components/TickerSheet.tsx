@@ -20,6 +20,7 @@ import { nextTimeContested, shownSession } from "../../shared/contestedTime";
 import { Bar, GradeBadge, Icon, Notice, Phase, PHASE_LABEL, share, Skeleton, Spark, Term, Tile } from "./bits";
 import { sessionText } from "../lib/sessionText";
 import { basisFootnote, surpriseWords, wordsBeat } from "../../shared/basisWords";
+import { periodText, quarterLabel } from "../../shared/quarterLabel";
 const SESSION_WORDS: Record<string, string> = { bmo: "before the open", amc: "after the close", dmh: "during market hours", "": "at another time" };
 
 /** 0039: a report that's out, said plainly before the next one. */
@@ -29,8 +30,8 @@ function JustReported({ j, today }: { j: NonNullable<TickerResponse["justReporte
   // 0087: never a bare "—": an ungraded result says why.
   const res = justResult(j);
   return (
-    <section className="just-reported" aria-label={`Reported Q${j.quarter} ${j.year}`}>
-      <span className="eyebrow">Just reported · Q{j.quarter} {j.year}</span>
+    <section className="just-reported" aria-label={`Reported ${quarterLabel(j.quarter, j.periodEnd)}`}>
+      <span className="eyebrow">Just reported · {quarterLabel(j.quarter, j.periodEnd)}</span>
       <h3>{j.date === today ? "Today" : fmtLong(j.date)}{j.session && <>, <Term k={j.session}>{PHASE_LABEL[j.session].toLowerCase()}</Term></>}</h3>
       <dl className="nc-stats">
         <div><dt>EPS</dt><dd>{epsIn(j.epsA, j.currency)}</dd></div>
@@ -80,11 +81,11 @@ function Reactions({ history, expected, usd, reit = false }: { history: Reaction
           const beat = r.epsA != null && r.epsE != null && !r.basis ? r.epsA >= r.epsE : null;
           const h = r.move == null ? 0 : (Math.abs(r.move) / max) * 50;
           return (
-            <div key={r.date} className="rx-col" title={`${r.period}: ${r.move == null ? (r.session ? "no price data" : "report time unknown, so no move") : pct(r.move)} · EPS ${rowEps(r, r.epsA)} vs ${rowEps(r, r.epsE)}`}>
+            <div key={r.date} className="rx-col" title={`${periodText(r.period)}: ${r.move == null ? (r.session ? "no price data" : "report time unknown, so no move") : pct(r.move)} · EPS ${rowEps(r, r.epsA)} vs ${rowEps(r, r.epsE)}`}>
               <span className={`rx-bar ${r.move != null && r.move >= 0 ? "up" : "down"}`} style={{ height: `${h}%`, [r.move != null && r.move >= 0 ? "bottom" : "top"]: "50%" }} />
               <span className="rx-val">{r.move == null ? "—" : pct(r.move, 1)}</span>
               <span className={`rx-dot ${beat == null ? "" : beat ? "res-beat" : "res-miss"}`} />
-              <span className="rx-q">{r.period.replace(/(\w{3}) (\d{2})(\d{2})/, "$1 ’$3")}</span>
+              <span className="rx-q">{periodText(r.period).replace(/(\w{3}) (\d{2})(\d{2})/, "$1 ’$3")}</span>
             </div>
           );
         })}
@@ -94,7 +95,7 @@ function Reactions({ history, expected, usd, reit = false }: { history: Reaction
         <tbody>
           {history.map((r) => (
             <tr key={r.date}>
-              <td><Phase h={r.session} size={10} /> {r.date.length === 10 ? `${new Date(r.date + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" })} ’${r.date.slice(2, 4)}` : r.period}</td>
+              <td><Phase h={r.session} size={10} /> {r.date.length === 10 ? `${new Date(r.date + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" })} ’${r.date.slice(2, 4)}` : periodText(r.period)}</td>
               <td>{rowEps(r, r.epsE)} → <b>{rowEps(r, r.epsA)}</b></td>
               <td className={r.surprisePct != null ? (r.surprisePct >= 0 ? "pos" : "neg") : surpriseWords(r) ? (wordsBeat(r) ? "pos" : "neg") : ""}>{r.basis ? <span className="muted" title="The actual isn't on the same basis as the estimate">basis differs</span> : surpriseWords(r) ?? pct(r.surprisePct)}</td>
               <td className={r.move == null ? "" : r.move >= 0 ? "pos" : "neg"}>{pct(r.move)}</td>
@@ -220,7 +221,7 @@ export function TickerSheet({ symbol, onClose }: { symbol: string; onClose: () =
               <section className="next-card">
                 <div className="nc-phase"><Phase h={shownSession(data.next)} size={44} projected={proj || !!data.next.feedDay} /></div>
                 <div>
-                  <span className="eyebrow">{due || checking ? "This report" : "Next report"} · Q{data.next.quarter} {data.next.year}</span>
+                  <span className="eyebrow">{due || checking ? "This report" : "Next report"} · {quarterLabel(data.next.quarter, data.next.periodEnd)}</span>
                   <h3>{checking ? "Date being checked" : data.next.closed || data.next.overdue || dayContested ? "Date not confirmed" : proj ? `Around ${fmtLong(data.next.date)}` : fmtLong(data.next.date)}</h3>
                   {data.next.closed && <span className="muted nc-closed">The data feed projects {fmtLong(data.next.date)}, but markets are closed that day ({data.next.closed}).</span>}
                   {data.next.overdue && <span className="muted nc-closed">{data.next.date ? `The data feed expected it on ${fmtLong(data.next.date)}, and there are no results yet.` : "The data feed has no date for this quarter yet, and there are no results yet."} The new date isn't confirmed.</span>}
