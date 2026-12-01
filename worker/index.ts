@@ -1164,19 +1164,61 @@ async function leadInRange(fixed: EarningsEvent[], from: string, to: string, tod
 }
 
 /**
- * 0128: per colo, symbol → the estimate its latest full sheet showed for its company-dated report (`sheetEstimateOf`).
- * The sheet writes it (only on change); the calendar reads it once per request, and only when a company-dated row is
- * still bare, so it costs no upstream call and at most one cache read. A colo where no sheet was built leaves "—".
+ * 0128: symbol → the estimate its latest full sheet showed for its company-dated report (`sheetEstimateOf`). The sheet
+ * writes it (only on change); the calendar reads it once per request, and only when a company-dated row is still bare,
+ * so it costs no upstream call. Bounce 1: the per-colo copy alone filled the row only where that colo had built the
+ * sheet (HEL yes, ARN/SEA no), so the document lives in KV (the 0083/0111 pattern) and every colo reads the same one.
+ * The per-colo copy stays as the fallback when KV is unreachable.
  */
 const SHEET_EST = CAL("sheet:est:v1");
 const SHEET_EST_TTL = (SHEET_ESTIMATE_KEEP_DAYS + 7) * 86400;
+const SEST_KV = "sest:v1";
+/** Per-colo copy of the KV document (60 s) in front of KV, so a busy colo reads KV about once a minute. */
+const SEST_LOCAL = CAL("sest:local:v1");
+/** At most this many KV writes per colo per day (the namespace is shared with the support inbox and the 0083/0111 memos;
+ *  KV's free tier is 1,000 writes a day). A write happens only when a sheet's answer changes. */
+const SEST_WRITES_PER_DAY = 30;
+const sestDoc = (v: unknown): SheetEstimates | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as SheetEstimates) : null);
 
-function rememberSheetEstimate(symbol: string, next: TickerResponse["next"], today: string, ctx: ExecutionContext): void {
+/** The shared document: `{}` when KV holds none yet, null when KV is unbound or unreadable (use the colo's copy). */
+async function readSharedEstimates(env: Env): Promise<SheetEstimates | null> {
+  if (!env.SUPPORT) return null;
+  const local = await readJson<{ m: SheetEstimates }>(SEST_LOCAL);
+  if (local) return sestDoc(local.m) ?? {};
+  try {
+    const v = await env.SUPPORT.get(SEST_KV, { cacheTtl: 60 });
+    const m = (v ? sestDoc(JSON.parse(v)) : null) ?? {};
+    await putJson(SEST_LOCAL, { m }, 60);
+    return m;
+  } catch { return null; }
+}
+
+function rememberSheetEstimate(env: Env, symbol: string, next: TickerResponse["next"], today: string, ctx: ExecutionContext): void {
   const entry = sheetEstimateOf(next);
   ctx.waitUntil((async () => {
     const doc = (await readJson<SheetEstimates>(SHEET_EST)) ?? {};
     const out = withSheetEstimate(doc, symbol, entry, today, next?.date);
     if (out !== doc) await putJson(SHEET_EST, out, SHEET_EST_TTL);
+  })().catch(() => {}));
+  const kv = env.SUPPORT;
+  if (!kv) return;
+  ctx.waitUntil((async () => {
+    const seen = await readSharedEstimates(env);
+    if (seen && withSheetEstimate(seen, symbol, entry, today, next?.date) === seen) return; // KV already says this
+    const countKey = CAL(`sest:n:v1:${today}`);
+    const n = (await readJson<number>(countKey)) ?? 0;
+    if (n >= SEST_WRITES_PER_DAY) return;
+    // Last writer wins (KV has no compare-and-set): apply this answer to the newest copy, so other symbols survive.
+    const raw = await kv.get(SEST_KV).catch(() => undefined);
+    if (raw === undefined) return; // a failed read never overwrites other colos' entries
+    let latest: SheetEstimates = {};
+    try { latest = (raw ? sestDoc(JSON.parse(raw)) : null) ?? {}; } catch { latest = {}; } // corrupt: rewrite it
+    const merged = withSheetEstimate(latest, symbol, entry, today, next?.date);
+    if (merged !== latest) {
+      try { await kv.put(SEST_KV, JSON.stringify(merged), { expirationTtl: SHEET_EST_TTL }); } catch { return; }
+      await putJson(countKey, n + 1, 86400);
+    }
+    await putJson(SEST_LOCAL, { m: merged }, 60);
   })().catch(() => {}));
 }
 
@@ -1242,8 +1284,9 @@ async function calendar(url: URL, env: Env, ctx: ExecutionContext): Promise<Resp
   // 0041: one report, one row (after the past check, whose `nd` mark picks the twin that happened).
   const near: { rows?: EarningsEvent[] } = {};
   fixed = await oneRowInRange(fixed, from, to, today, ctx, adsMemo, near).catch(() => oneReportOneRow(fixed.filter((e) => e.d >= from && e.d <= to)));
-  // 0128: a company-dated row still bare after the neighbour read shows the estimate its sheet showed (one cache read).
-  if (hasBareOverrideRow(fixed)) fixed = fillFromSheets(fixed, await readJson<SheetEstimates>(SHEET_EST));
+  // 0128: a company-dated row still bare after the neighbour read shows the estimate its sheet showed (no upstream call).
+  // Bounce 1: from the document every colo shares (KV), or this colo's own copy when KV can't be read.
+  if (hasBareOverrideRow(fixed)) fixed = fillFromSheets(fixed, (await readSharedEstimates(env)) ?? (await readJson<SheetEstimates>(SHEET_EST)));
   // 0103: a report Nasdaq confirmed is never missing because the feed (or the supplement) dropped it this time.
   if (adsMemo) fixed = restoreAdsReports(fixed, adsMemo, from, to, (d) => loaded.has(d));
   // 0015: only ranges that reach the next 14 days (or a month past them, for a projected date Nasdaq lists sooner).
@@ -1359,7 +1402,7 @@ async function tickerEntry(symbol: string, env: Env, ctx: ExecutionContext): Pro
   } else {
     const s: StaleSheet = { at: Date.now(), day: today, data: built };
     // 0128: the calendar shows this sheet's estimate on a company-dated row the feed lacks (a full build only).
-    rememberSheetEstimate(symbol, built.next, today, ctx);
+    rememberSheetEstimate(env, symbol, built.next, today, ctx);
     ctx.waitUntil(caches.default.put(staleKey, new Response(JSON.stringify(s), { headers: { "Cache-Control": `public, max-age=${SHEET_STALE_TTL}`, "Content-Type": "application/json" } })).catch(() => {}));
   }
   const ttl = sheetTtl(data);
