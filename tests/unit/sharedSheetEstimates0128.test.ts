@@ -21,7 +21,9 @@ class MemCache {
 class MemKv {
   store = new Map<string, string>();
   puts: string[] = [];
-  async get(k: string) { return this.store.get(k) ?? null; }
+  gets = 0;
+  down = false;
+  async get(k: string) { this.gets++; if (this.down) throw new Error("kv down"); return this.store.get(k) ?? null; }
   async put(k: string, v: string) { this.puts.push(k); this.store.set(k, v); }
 }
 let kv: MemKv;
@@ -112,5 +114,45 @@ describe("0128 bounce 1: one remembered estimate every colo reads", () => {
     on("ARN");
     for (const [from, to] of RANGES) expect(await pathRow(from, to), `${from}..${to}`).toMatchObject({ eE: null, rE: null });
     expect(symbolCalls).not.toContain("PATH");
+  });
+
+  it("an older reading built last at another colo never replaces a newer one (self-review)", async () => {
+    on("ARN");
+    await get("/api/ticker/PATH"); // ARN reads Finnhub at 15:00 (0.1954) and keeps that copy an hour
+    vi.setSystemTime(new Date("2026-11-30T15:10:00Z"));
+    pathRows = [{ ...q3, epsEstimate: 0.21 }, q4];
+    on("HEL");
+    expect((await get("/api/ticker/PATH")).next.epsE).toBe(0.21); // HEL reads at 15:10
+    vi.setSystemTime(new Date("2026-11-30T15:20:00Z")); // ARN's sheet expires; it rebuilds from its 15:00 copy
+    on("ARN");
+    expect((await get("/api/ticker/PATH")).next.epsE).toBe(0.1954);
+    vi.setSystemTime(new Date("2026-11-30T15:22:00Z"));
+    for (const colo of ["HEL", "SEA"]) { on(colo); expect((await pathRow("2026-11-30", "2026-12-04")).eE, colo).toBe(0.21); }
+    // A newer "no estimate" reading clears it, and the older copy can't bring the number back.
+    vi.setSystemTime(new Date("2026-11-30T16:05:00Z"));
+    pathRows = [{ ...q3, epsEstimate: null, revenueEstimate: null }, q4];
+    on("GRU");
+    await get("/api/ticker/PATH");
+    vi.setSystemTime(new Date("2026-11-30T16:07:00Z"));
+    on("SEA");
+    expect(await pathRow("2026-11-30", "2026-12-04")).toMatchObject({ eE: null, rE: null });
+  });
+
+  it("KV empty (just deployed, or expired) or unreadable: the colo's own copy still fills the row", async () => {
+    on("HEL");
+    await get("/api/ticker/PATH");
+    kv.store.clear();
+    vi.setSystemTime(new Date("2026-11-30T15:02:00Z")); // past HEL's one-minute copy of KV
+    expect((await pathRow("2026-12-03", "2026-12-03")).eE).toBe(0.1954);
+    kv.down = true;
+    vi.setSystemTime(new Date("2026-11-30T15:04:00Z"));
+    expect((await pathRow("2026-11-30", "2026-12-11")).eE).toBe(0.1954);
+  });
+
+  it("a sheet for a company with no company date costs no KV read or write", async () => {
+    on("HEL");
+    await get("/api/ticker/ZZZZ");
+    expect(kv.gets).toBe(0);
+    expect(kv.puts).toEqual([]);
   });
 });

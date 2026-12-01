@@ -32,7 +32,7 @@ import settledFile from "../data/settled-sessions.json" with { type: "json" };
 import { applySettledEvents, applySettledRows, settledHour, type SettledSessions } from "../shared/settledSessions";
 import { admitUntracked, capsGrow, capUsd, foldCaps, mergeCapDocs, nasdaqDayCaps, type CapDoc, type NqCaps } from "../shared/untrackedGate";
 import { mergeShare, NQW_STALE_MS, shareBudgetLeft, shareDocOk, sharedDays, shareGrows, staleDays, type NqShareDay, type NqShareDoc } from "../shared/nqShare";
-import { activeOverrides, applyToEvents, applyToRows, carryEstimates, closedDay, fillFromSheets, flagClosed, hasBareOverrideRow, overrideSession, sheetEstimateOf, SHEET_ESTIMATE_KEEP_DAYS, withSheetEstimate, type DateOverrides, type SheetEstimates } from "../shared/dateOverrides";
+import { activeOverrides, applyToEvents, applyToRows, carryEstimates, closedDay, fillFromSheets, flagClosed, hasBareOverrideRow, newestEstimates, overrideSession, sheetEstimateOf, SHEET_ESTIMATE_KEEP_DAYS, withSheetEstimate, type DateOverrides, type SheetEstimates } from "../shared/dateOverrides";
 import { dayShareText } from "../shared/dayShare";
 import { unconfirmedRow } from "../shared/closedRows";
 import { alreadyReported, daysApart, isDated, lookbackDays, LOOKBACK_DAYS, tickerShareTitle, tradingDaysSince, nqDate, passedQuarter, skippedQuarter } from "../shared/pending";
@@ -1177,43 +1177,51 @@ const SEST_KV = "sest:v1";
 const SEST_LOCAL = CAL("sest:local:v1");
 /** At most this many KV writes per colo per day (the namespace is shared with the support inbox and the 0083/0111 memos;
  *  KV's free tier is 1,000 writes a day). A write happens only when a sheet's answer changes. */
-const SEST_WRITES_PER_DAY = 30;
+const SEST_WRITES_PER_DAY = 10;
 const sestDoc = (v: unknown): SheetEstimates | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as SheetEstimates) : null);
 
-/** The shared document: `{}` when KV holds none yet, null when KV is unbound or unreadable (use the colo's copy). */
-async function readSharedEstimates(env: Env): Promise<SheetEstimates | null> {
+/** The shared document, or null when KV is unbound, unreadable or holds none yet (the colo's copy then stands alone). */
+async function readSharedEstimates(env: Env, ctx: ExecutionContext): Promise<SheetEstimates | null> {
   if (!env.SUPPORT) return null;
-  const local = await readJson<{ m: SheetEstimates }>(SEST_LOCAL);
-  if (local) return sestDoc(local.m) ?? {};
+  const local = await readJson<{ m: SheetEstimates | null }>(SEST_LOCAL);
+  if (local) return sestDoc(local.m);
   try {
     const v = await env.SUPPORT.get(SEST_KV, { cacheTtl: 60 });
-    const m = (v ? sestDoc(JSON.parse(v)) : null) ?? {};
-    await putJson(SEST_LOCAL, { m }, 60);
+    const m = v ? sestDoc(JSON.parse(v)) : null;
+    ctx.waitUntil(putJson(SEST_LOCAL, { m }, 60));
     return m;
   } catch { return null; }
 }
+/** What the calendar fills from: per symbol, the newer reading of KV's document and this colo's own. */
+async function sheetEstimates(env: Env, ctx: ExecutionContext): Promise<SheetEstimates | null> {
+  const [shared, local] = await Promise.all([readSharedEstimates(env, ctx), readJson<SheetEstimates>(SHEET_EST)]);
+  return newestEstimates(shared, local);
+}
 
-function rememberSheetEstimate(env: Env, symbol: string, next: TickerResponse["next"], today: string, ctx: ExecutionContext): void {
+function rememberSheetEstimate(env: Env, symbol: string, next: TickerResponse["next"], today: string, ctx: ExecutionContext, readAt?: number): void {
   const entry = sheetEstimateOf(next);
+  // Only company-dated symbols can ever be in the document: every other sheet build costs nothing here.
+  if (!entry && !(symbol in OVERRIDES)) return;
+  const apply = (doc: SheetEstimates) => withSheetEstimate(doc, symbol, entry, today, next?.date, readAt);
   ctx.waitUntil((async () => {
     const doc = (await readJson<SheetEstimates>(SHEET_EST)) ?? {};
-    const out = withSheetEstimate(doc, symbol, entry, today, next?.date);
+    const out = apply(doc);
     if (out !== doc) await putJson(SHEET_EST, out, SHEET_EST_TTL);
   })().catch(() => {}));
   const kv = env.SUPPORT;
   if (!kv) return;
   ctx.waitUntil((async () => {
-    const seen = await readSharedEstimates(env);
-    if (seen && withSheetEstimate(seen, symbol, entry, today, next?.date) === seen) return; // KV already says this
+    const seen = await readSharedEstimates(env, ctx);
+    if (seen && apply(seen) === seen) return; // KV already says this (or holds a newer reading)
     const countKey = CAL(`sest:n:v1:${today}`);
     const n = (await readJson<number>(countKey)) ?? 0;
     if (n >= SEST_WRITES_PER_DAY) return;
-    // Last writer wins (KV has no compare-and-set): apply this answer to the newest copy, so other symbols survive.
+    // Last writer wins (KV has no compare-and-set): apply this reading to the newest copy, so other symbols survive.
     const raw = await kv.get(SEST_KV).catch(() => undefined);
     if (raw === undefined) return; // a failed read never overwrites other colos' entries
     let latest: SheetEstimates = {};
     try { latest = (raw ? sestDoc(JSON.parse(raw)) : null) ?? {}; } catch { latest = {}; } // corrupt: rewrite it
-    const merged = withSheetEstimate(latest, symbol, entry, today, next?.date);
+    const merged = apply(latest);
     if (merged !== latest) {
       try { await kv.put(SEST_KV, JSON.stringify(merged), { expirationTtl: SHEET_EST_TTL }); } catch { return; }
       await putJson(countKey, n + 1, 86400);
@@ -1285,8 +1293,8 @@ async function calendar(url: URL, env: Env, ctx: ExecutionContext): Promise<Resp
   const near: { rows?: EarningsEvent[] } = {};
   fixed = await oneRowInRange(fixed, from, to, today, ctx, adsMemo, near).catch(() => oneReportOneRow(fixed.filter((e) => e.d >= from && e.d <= to)));
   // 0128: a company-dated row still bare after the neighbour read shows the estimate its sheet showed (no upstream call).
-  // Bounce 1: from the document every colo shares (KV), or this colo's own copy when KV can't be read.
-  if (hasBareOverrideRow(fixed)) fixed = fillFromSheets(fixed, (await readSharedEstimates(env)) ?? (await readJson<SheetEstimates>(SHEET_EST)));
+  // Bounce 1: per symbol, the newer reading of the document every colo shares (KV) and this colo's own copy.
+  if (hasBareOverrideRow(fixed)) fixed = fillFromSheets(fixed, await sheetEstimates(env, ctx));
   // 0103: a report Nasdaq confirmed is never missing because the feed (or the supplement) dropped it this time.
   if (adsMemo) fixed = restoreAdsReports(fixed, adsMemo, from, to, (d) => loaded.has(d));
   // 0015: only ranges that reach the next 14 days (or a month past them, for a projected date Nasdaq lists sooner).
@@ -1402,7 +1410,7 @@ async function tickerEntry(symbol: string, env: Env, ctx: ExecutionContext): Pro
   } else {
     const s: StaleSheet = { at: Date.now(), day: today, data: built };
     // 0128: the calendar shows this sheet's estimate on a company-dated row the feed lacks (a full build only).
-    rememberSheetEstimate(env, symbol, built.next, today, ctx);
+    rememberSheetEstimate(env, symbol, built.next, today, ctx, READ_AT.get(built));
     ctx.waitUntil(caches.default.put(staleKey, new Response(JSON.stringify(s), { headers: { "Cache-Control": `public, max-age=${SHEET_STALE_TTL}`, "Content-Type": "application/json" } })).catch(() => {}));
   }
   const ttl = sheetTtl(data);
@@ -1422,6 +1430,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   const k = env.FINNHUB_API_KEY;
   const warnings: string[] = [];
   const today = iso(todayNY());
+  let calReadAt: number | undefined;
   const settle = async <T>(label: string, p: Promise<T>): Promise<T | null> => {
     try { return await p; } catch { warnings.push(label); return null; }
   };
@@ -1433,7 +1442,8 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     settle("Fundamentals unavailable — quality grade skipped.", cached<any>(`fh:metric:slim:v1:${symbol}`, 21600, ctx, async () => slimMetric(await getJson<any>(`${FH}/stock/metric?symbol=${symbol}&metric=all&token=${k}`)))),
     settle("Analyst ratings unavailable.", fh<any[]>(`stock/recommendation?symbol=${symbol}`, 43200)),
     settle("Earnings history unavailable.", fh<any[]>(`stock/earnings?symbol=${symbol}`, 21600)),
-    settle("Upcoming date unavailable.", fh<any>(`calendar/earnings?symbol=${symbol}&from=${addDays(today, -40)}&to=${addDays(today, 120)}`, 3600)),
+    // 0128 bounce 1: the reading carries when it was fetched, so an older copy at another colo never wins the shared estimate.
+    settle("Upcoming date unavailable.", cached<{ at: number; v: any }>(`fh:at:v1:calendar/earnings?symbol=${symbol}&from=${addDays(today, -40)}&to=${addDays(today, 120)}`, 3600, ctx, async () => ({ at: Date.now(), v: await getJson<any>(`${FH}/calendar/earnings?symbol=${symbol}&from=${addDays(today, -40)}&to=${addDays(today, 120)}&token=${k}`) })).then((r) => { calReadAt = r.at; return r.v; })),
     settle("Past report dates unavailable — reaction history skipped.", cached<any>(`nq:surprise:${symbol}`, 43200, ctx, () => getJson(`https://api.nasdaq.com/api/company/${symbol}/earnings-surprise`, UA))),
     settle("Price history unavailable — setup grade skipped.", candles(symbol, "2y", ctx)),
   ]);
@@ -1957,8 +1967,11 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     read, warnings,
   };
   if (ffo && body.next) body.next.epsBasis = "ffo";
+  if (calReadAt != null) READ_AT.set(body, calReadAt);
   return body;
 }
+/** 0128 bounce 1: when a built sheet's `symbol=` reading was fetched (not part of the response). */
+const READ_AT = new WeakMap<TickerResponse, number>();
 
 /** 0100: the calendar's cached row for `symbol`'s report on `day`, or a day either side (the feed's day can be one off
  *  Nasdaq's). Cache only, read in order and stopping at the first row with figures: only non-dollar sheets ask. The

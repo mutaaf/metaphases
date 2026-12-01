@@ -219,7 +219,10 @@ export function flagClosed(events: EarningsEvent[]): EarningsEvent[] {
 }
 
 /** 0128: one company-dated quarter's estimates as its sheet's `next` shows them. */
-export interface QuarterEstimate { date: string; quarter: number; year: number; epsE: number | null; revE: number | null }
+/** `at`: when the upstream reading behind it was fetched (ms), so an older reading never replaces a newer one (bounce 1).
+ *  An entry with both estimates null and an `at` is a "no estimate" reading: it fills nothing and keeps an older reading
+ *  from bringing the number back until it ages out. */
+export interface QuarterEstimate { date: string; quarter: number; year: number; epsE: number | null; revE: number | null; at?: number }
 /** 0128: symbol → the estimate its latest full sheet showed for its company-dated report. */
 export type SheetEstimates = Record<string, QuarterEstimate>;
 /** How long after its date an entry is kept (an override keeps correcting the feed this long, EXPIRE_DAYS). */
@@ -246,16 +249,32 @@ export function sheetEstimateOf(next: SheetNext | null | undefined): QuarterEsti
  * A sheet with no estimate for the same report day (`nextDate`) removes the entry (the sheet shows "—", so must the
  * calendar). A sheet that has moved on to the next report keeps it: that day's bar going in, until it ages out.
  */
-export function withSheetEstimate(doc: SheetEstimates, symbol: string, entry: QuarterEstimate | null, today: string, nextDate?: string): SheetEstimates {
+export function withSheetEstimate(doc: SheetEstimates, symbol: string, entry: QuarterEstimate | null, today: string, nextDate?: string, readAt?: number): SheetEstimates {
   const cut = dayNum(today) - SHEET_ESTIMATE_KEEP_DAYS;
   const old = doc?.[symbol];
-  if (!entry && old && old.date !== nextDate) entry = old;
+  // Bounce 1: a colo rebuilding from an older upstream copy never overwrites (or brings back) a newer reading.
+  if (readAt != null && old?.at != null && readAt < old.at) entry = old;
+  else if (!entry && old && old.date !== nextDate) entry = old;
+  // A dated "no estimate" reading stays as a marker, so an older reading can't restore the number.
+  else if (!entry && old && readAt != null) entry = { date: old.date, quarter: old.quarter, year: old.year, epsE: null, revE: null, at: readAt };
+  else if (entry && readAt != null) entry = { ...entry, at: readAt };
   const kept = Object.entries(doc ?? {}).filter(([s, e]) => s !== symbol && e && dayNum(e.date) >= cut);
   if (entry && dayNum(entry.date) < cut) entry = null;
-  const prev = doc?.[symbol];
-  const same = JSON.stringify(prev ?? null) === JSON.stringify(entry);
-  if (same && kept.length === Object.keys(doc ?? {}).length - (prev ? 1 : 0)) return doc;
+  // The same answer read again is no change (its newer time alone isn't worth a write).
+  const strip = (e: QuarterEstimate | null | undefined) => (e ? JSON.stringify({ ...e, at: undefined }) : "null");
+  const same = strip(old) === strip(entry);
+  if (same && kept.length === Object.keys(doc ?? {}).length - (old ? 1 : 0)) return doc;
+  if (same && old && entry) entry = old;
   return Object.fromEntries(entry ? [...kept, [symbol, entry]] : kept);
+}
+
+/** Bounce 1: the shared (KV) document and this colo's own copy, entry by entry the newer reading (KV on a tie). */
+export function newestEstimates(shared: SheetEstimates | null | undefined, local: SheetEstimates | null | undefined): SheetEstimates | null {
+  if (!shared) return local ?? null;
+  if (!local) return shared;
+  const out: SheetEstimates = { ...shared };
+  for (const [s, e] of Object.entries(local)) if (e && (!out[s] || (e.at ?? 0) > (out[s].at ?? 0))) out[s] = e;
+  return out;
 }
 
 /**
