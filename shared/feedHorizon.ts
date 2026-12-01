@@ -6,6 +6,11 @@ import { HOLIDAYS } from "./market";
 
 const CLOSED = new Set(HOLIDAYS.map((h) => h.date));
 const weekday = (d: string) => { const w = new Date(d + "T12:00:00Z").getUTCDay(); return w !== 0 && w !== 6; };
+/** A weekday the NYSE was open. */
+export const isTradingDay = (d: string) => weekday(d) && !CLOSED.has(d);
+/** 0133: a finished trading day. In a season it always has reporters, so an empty answer for it is suspect until a
+ *  second read (the day's own call) agrees. */
+export const mustHaveRows = (d: string, today: string) => d < today && isTradingDay(d);
 
 /** The words every surface keys on. The warning still starts "Couldn't load <day>", so `missingDays` counts it. */
 export const GONE_NOTE = "our data feed no longer has reports from that far back";

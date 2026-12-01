@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nqPeriodEnd, nqReports, settlePastRow } from "../../shared/pastRows";
 import type { EarningsEvent } from "../../shared/types";
 import worker from "../../worker/index";
+import { feedFill } from "./feedFill";
 
 // 0076: a lone past row on the wrong day moves to the day the company's report history gives, when that's
 // unambiguous. ROKU's feed row sat on Tue Nov 3 after close while its history said Mon Nov 2.
@@ -105,7 +106,7 @@ describe("0076 through /api/calendar", () => {
       if (url.hostname === "finnhub.io" && url.pathname.endsWith("/calendar/earnings")) {
         const from = url.searchParams.get("from") ?? "", to = url.searchParams.get("to") ?? "";
         const all = [fhRow("ZZROK", "2026-11-03"), fhRow("ZZFAR", "2026-10-30", "bmo")].filter((r) => r.date >= from && r.date <= to);
-        return new Response(JSON.stringify({ earningsCalendar: all }));
+        return new Response(JSON.stringify({ earningsCalendar: feedFill(all, from, to) }));
       }
       const m = /\/api\/company\/([A-Z]+)\/earnings-surprise/.exec(url.pathname);
       if (m?.[1] === "ZZROK") return new Response(JSON.stringify(surprise([["11/2/2026", 1.35, 0.55, "Sep 2026"], ["7/31/2026", 1.2, 0.61, "Jun 2026"]])));

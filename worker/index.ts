@@ -50,7 +50,7 @@ import { FIGURES_CHECK_MAX, needsFiguresCheck, needsPastCheck, nqReports, phanto
 import { oneReportOneRow, SAME_REPORT_DAYS } from "../shared/oneRow";
 import { INSIGHTS_TAG, isKidsPath } from "../shared/insights";
 import { borrowHistory, CALENDAR_NEXT, isDegraded, sheetTtl, staleUsable, standIn, SHEET_DEGRADED_TTL, SHEET_STALE_TTL, SHEET_TTL, type StaleSheet } from "../shared/sheetCache";
-import { feedGoneDays, goneWarning, isGoneWarning } from "../shared/feedHorizon";
+import { feedGoneDays, goneWarning, isGoneWarning, mustHaveRows } from "../shared/feedHorizon";
 import { rsiLine, trendLine } from "../shared/trend";
 
 interface Env {
@@ -268,11 +268,30 @@ const CAL_DAY = (day: string) => CAL(`cal:v3:${day}`);
 
 async function putDay(day: string, events: EarningsEvent[], today: string, ctx: ExecutionContext, ttl = calTtl(day, today)) {
   const body = JSON.stringify(events);
+  const quiet = !events.length && mustHaveRows(day, today);
   ctx.waitUntil(Promise.all([
-    caches.default.put(CAL_DAY(day), new Response(body, { headers: { "Cache-Control": `public, max-age=${ttl}`, "Content-Type": "application/json" } })),
-    caches.default.put(CAL(`cal:stale:v3:${day}`), new Response(body, { headers: { "Cache-Control": `public, max-age=${staleTtl(day, today)}` } })),
+    caches.default.put(CAL_DAY(day), new Response(body, { headers: { "Cache-Control": `public, max-age=${ttl}`, "Content-Type": "application/json", ...(quiet ? { [QUIET_HEADER]: "1" } : {}) } })),
+    // 0133: an empty finished day is never a last good copy: it would replace the rows a failure falls back to.
+    quiet ? null : caches.default.put(CAL(`cal:stale:v3:${day}`), new Response(body, { headers: { "Cache-Control": `public, max-age=${staleTtl(day, today)}` } })),
   ]));
 }
+/** 0133: an empty finished trading day written only after a second read agreed (see `calendarWeek`). An empty entry
+ *  without it (an older build's) is not trusted. */
+const QUIET_HEADER = "X-Quiet-Confirmed";
+/** 0133: at most this many confirming day calls per week read; past it the day says "Couldn't load" and the client retries. */
+const QUIET_CONFIRM_MAX = 2;
+/** 0133: a day served from its last good copy because the feed's answer came back empty is re-checked this soon. */
+const CAL_TTL_RECHECK = 1800;
+/** The day's last good copy (null when there is none or it can't be read). */
+async function staleCopy(day: string): Promise<EarningsEvent[] | null> {
+  try {
+    const hit = await caches.default.match(CAL(`cal:stale:v3:${day}`));
+    const rows = hit ? ((await hit.json()) as EarningsEvent[]) : null;
+    return Array.isArray(rows) ? rows : null;
+  } catch { return null; }
+}
+/** The day's last good copy if it has rows; an empty copy counts as none. */
+const staleRows = async (day: string) => (await staleCopy(day)) ?? [];
 /** 0118: a finished day's rows don't change, and Finnhub drops them after about a month, so a past day's last good copy
  *  is kept for a season (re-written each time it is served after the feed dropped it); a live day's for a week. */
 const STALE_PAST_TTL = 90 * 86400;
@@ -281,6 +300,8 @@ const staleTtl = (day: string, today: string) => (day < addDays(today, -3) ? STA
  *  so neighbour reads see no rows, plus a header), so a re-read costs no upstream call and no extra cache read. */
 const GONE_HEADER = "X-Feed-Gone";
 class FeedGone extends Error {}
+/** 0133: an empty finished day this read couldn't confirm (the week's confirming calls are spent). Not an upstream failure. */
+class Unconfirmed extends Error {}
 function putGone(day: string, today: string, ctx: ExecutionContext) {
   ctx.waitUntil(caches.default.put(CAL_DAY(day), new Response("[]", { headers: { "Cache-Control": `public, max-age=${calTtl(day, today)}`, "Content-Type": "application/json", [GONE_HEADER]: "1" } })).catch(() => {}));
 }
@@ -758,10 +779,15 @@ function rememberLead(env: Env, ctx: ExecutionContext, memos: SessionLeads | nul
 }
 
 async function fetchCalendarDay(day: string, env: Env, caps: NqCaps = {}, today = iso(todayNY())): Promise<EarningsEvent[]> {
+  return (await fetchCalendarDayListed(day, env, caps, today)).rows;
+}
+/** The day call, plus whether the feed listed any row for the day at all (0133: tracked or not). */
+async function fetchCalendarDayListed(day: string, env: Env, caps: NqCaps = {}, today = iso(todayNY())): Promise<{ rows: EarningsEvent[]; listed: boolean }> {
   const data = await getJson<{ earningsCalendar: any[] }>(`${FH}/calendar/earnings?from=${day}&to=${day}&token=${env.FINNHUB_API_KEY}`);
+  const raw = data.earningsCalendar ?? [];
   // 0118 review: a truncated week's day calls see the same horizon as the range call.
-  if (feedGoneDays([day], (data.earningsCalendar ?? []).map((r: any) => String(r.date)), today).length) throw new FeedGone(day);
-  return toEvents(data.earningsCalendar, caps);
+  if (feedGoneDays([day], raw.map((r: any) => String(r.date)), today).length) throw new FeedGone(day);
+  return { rows: toEvents(raw, caps), listed: raw.some((r: any) => String(r.date) === day) };
 }
 
 /** 0110: a day written before the Nasdaq window had loaded is kept this long, so a $10B+ company isn't missed for 30 min. */
@@ -871,8 +897,18 @@ async function calendarWeek(days: string[], env: Env, ctx: ExecutionContext, hea
   const missing: number[] = [];
   await Promise.all(days.map(async (d, i) => {
     const hit = await caches.default.match(CAL_DAY(d));
-    if (hit?.headers.get(GONE_HEADER)) out[i] = { status: "rejected", reason: new FeedGone(d) };
-    else if (hit) out[i] = { status: "fulfilled", value: (await hit.json()) as EarningsEvent[] }; else missing.push(i);
+    if (hit?.headers.get(GONE_HEADER)) { out[i] = { status: "rejected", reason: new FeedGone(d) }; return; }
+    if (!hit) { missing.push(i); return; }
+    const value = (await hit.json()) as EarningsEvent[];
+    // 0133: an empty finished day nobody confirmed (an older build cached a short answer) is not a quiet day: its last
+    // good copy, else a fresh read.
+    if (!value.length && mustHaveRows(d, today) && !hit.headers.get(QUIET_HEADER)) {
+      const kept = await staleRows(d);
+      if (kept.length) { putDay(d, kept, today, ctx, Math.min(calTtl(d, today), CAL_TTL_RECHECK)); out[i] = { status: "fulfilled", value: kept }; }
+      else missing.push(i);
+      return;
+    }
+    out[i] = { status: "fulfilled", value };
   }));
   if (!missing.length) return out;
   const from = days[Math.min(...missing)], to = days[Math.max(...missing)];
@@ -880,6 +916,8 @@ async function calendarWeek(days: string[], env: Env, ctx: ExecutionContext, hea
   const ttl = (d: string) => (sized.complete || !windowDays(today).includes(d) ? calTtl(d, today) : Math.min(CAL_TTL_UNSIZED, calTtl(d, today)));
   let byDay: Map<string, EarningsEvent[]> | null = null;
   let gone = new Set<string>();
+  /** 0133: the days the range answer had any row for (tracked or not). */
+  let listed = new Set<string>();
   let rangeError: unknown = null;
   try {
     const data = await getJson<{ earningsCalendar: any[] }>(`${FH}/calendar/earnings?from=${from}&to=${to}&token=${env.FINNHUB_API_KEY}`);
@@ -889,6 +927,7 @@ async function calendarWeek(days: string[], env: Env, ctx: ExecutionContext, hea
       for (const e of toEvents(rows, sized.caps, today)) (byDay.get(e.d) ?? byDay.set(e.d, []).get(e.d)!).push(e);
       // 0118: a past trading day with no feed row at all has been dropped by the feed (about a month of history).
       gone = new Set(feedGoneDays(missing.map((i) => days[i]), rows.map((r: any) => String(r.date)), today));
+      listed = new Set(rows.map((r: any) => String(r.date)));
     }
   } catch (e) {
     // A failed range call (429 after retries, upstream down) must not fan out into per-day retries:
@@ -896,17 +935,40 @@ async function calendarWeek(days: string[], env: Env, ctx: ExecutionContext, hea
     rangeError = e;
     health.failed = true;
   }
-  const settle = async (i: number, load: () => Promise<EarningsEvent[]>) => {
+  let confirms = 0;
+  /** `load` says whether the feed listed any row for the day (0133, small companies included): a listed day's answer
+   *  stands; an unlisted, empty finished day is read again with the day's own call. */
+  const reread = (d: string) => fetchCalendarDay(d, env, sized.caps, today);
+  const settle = async (i: number, load: () => Promise<{ rows: EarningsEvent[]; listed: boolean }>) => {
     const d = days[i];
     try {
-      const ev = await preReportDay(d, await load(), today, ctx);
+      const got = await load();
+      let raw = got.rows;
+      // 0133: a finished trading day with no rows (the range answer skipped Nov 4–5 at VIE) is a failure until shown
+      // otherwise: its last good copy if that has rows, else (when the feed listed nothing that day) one day call.
+      // Empty after that is a quiet day.
+      if (!raw.length && mustHaveRows(d, today)) {
+        const kept = await staleRows(d);
+        if (kept.length) {
+          putDay(d, kept, today, ctx, Math.min(ttl(d), CAL_TTL_RECHECK));
+          out[i] = { status: "fulfilled", value: kept };
+          return;
+        }
+        if (!got.listed) {
+          if (health.failed || confirms >= QUIET_CONFIRM_MAX) throw new Unconfirmed(d);
+          confirms++;
+          raw = await reread(d);
+        }
+      }
+      const ev = await preReportDay(d, raw, today, ctx);
       putDay(d, ev, today, ctx, ttl(d));
       out[i] = { status: "fulfilled", value: ev };
     } catch (reason) {
       if (reason instanceof FeedGone) return settleGone(i); // not an upstream failure (0118)
-      health.failed = true;
-      const stale = await caches.default.match(CAL(`cal:stale:v3:${d}`));
-      out[i] = stale ? { status: "fulfilled", value: (await stale.json()) as EarningsEvent[] } : { status: "rejected", reason };
+      if (!(reason instanceof Unconfirmed)) health.failed = true;
+      // 0133: an empty copy is no fallback for a finished trading day.
+      const kept = await staleCopy(d);
+      out[i] = kept && (kept.length || !mustHaveRows(d, today)) ? { status: "fulfilled", value: kept } : { status: "rejected", reason };
     }
   };
   // 0118: a dropped day is served from its last good copy if this colo has one, never as an empty (quiet) day.
@@ -922,11 +984,11 @@ async function calendarWeek(days: string[], env: Env, ctx: ExecutionContext, hea
     await Promise.all(missing.map((i) => settle(i, () => Promise.reject(rangeError))));
   } else if (byDay) {
     const m = byDay;
-    await Promise.all(missing.map((i) => (gone.has(days[i]) ? settleGone(i) : settle(i, async () => m.get(days[i]) ?? []))));
+    await Promise.all(missing.map((i) => (gone.has(days[i]) ? settleGone(i) : settle(i, async () => ({ rows: m.get(days[i]) ?? [], listed: listed.has(days[i]) })))));
   } else {
     // Truncated busy week: day by day, at most 2 in flight (3 weeks in parallel stays ≤ 6 calls at once).
     // 0118 review: a day call that finds the day dropped goes the same way as the range call's dropped days.
-    await pool(missing, 2, (i) => settle(i, () => fetchCalendarDay(days[i], env, sized.caps, today)));
+    await pool(missing, 2, (i) => settle(i, () => fetchCalendarDayListed(days[i], env, sized.caps, today)));
   }
   return out;
 }

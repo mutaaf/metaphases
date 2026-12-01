@@ -4,6 +4,7 @@ import { splitClosed } from "../../shared/closedRows";
 import { tickerShareTitle } from "../../shared/pending";
 import type { EarningsEvent } from "../../shared/types";
 import worker from "../../worker/index";
+import { feedFill } from "./feedFill";
 
 // 0080 (critic 2026-11-17 07:00): the feed had a UiPath row on Thu Nov 12 WITH figures (EPS $0.11 vs $0.20, revenue
 // $354.7M), and every surface stated it as a report ("Just reported · Missed by 44%"). UiPath didn't report then:
@@ -116,7 +117,7 @@ beforeEach(() => {
     if (url.hostname === "finnhub.io" && url.pathname.endsWith("/calendar/earnings")) {
       if (url.searchParams.get("symbol")) return new Response(JSON.stringify({ earningsCalendar: url.searchParams.get("symbol") === "QQPH" ? upcoming : [] }));
       const from = url.searchParams.get("from") ?? "", to = url.searchParams.get("to") ?? "";
-      return new Response(JSON.stringify({ earningsCalendar: FEED.filter((r) => r.date >= from && r.date <= to) }));
+      return new Response(JSON.stringify({ earningsCalendar: feedFill(FEED.filter((r) => r.date >= from && r.date <= to), from, to) }));
     }
     if (url.pathname.endsWith("/stock/earnings")) return new Response("[]");
     return new Response("{}", { status: 200 });

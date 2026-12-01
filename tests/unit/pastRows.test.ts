@@ -6,6 +6,7 @@ import { buildBrief } from "../../src/lib/brief";
 import { weekContext } from "../../src/lib/aiContext";
 import type { EarningsEvent } from "../../shared/types";
 import worker from "../../worker/index";
+import { feedFill } from "./feedFill";
 
 // 0072: a past day never states a report as fact one way or the other. AMCR and ATO reported on Nov 4 (Nasdaq's
 // history has the pairs), so they're filled and judged; NIO's projected Nov 11 passed with nothing anywhere and its
@@ -125,7 +126,7 @@ describe("0072 through /api/calendar", () => {
       if (url.hostname === "finnhub.io" && url.pathname.endsWith("/calendar/earnings")) {
         const from = url.searchParams.get("from") ?? "", to = url.searchParams.get("to") ?? "";
         const rows = [fhRow("AMCR", "2026-11-04"), fhRow("ZZNOR", "2026-11-09", ""), { ...fhRow("ATO", "2026-11-04"), epsActual: 1.17 }].filter((r) => r.date >= from && r.date <= to);
-        return new Response(JSON.stringify({ earningsCalendar: rows }));
+        return new Response(JSON.stringify({ earningsCalendar: feedFill(rows, from, to) }));
       }
       const m = /\/api\/company\/([A-Z]+)\/earnings-surprise/.exec(url.pathname);
       if (m) {
@@ -163,7 +164,7 @@ describe("0072 through /api/calendar", () => {
       const url = new URL(u);
       if (url.hostname === "finnhub.io") {
         const from = url.searchParams.get("from") ?? "", to = url.searchParams.get("to") ?? "";
-        return new Response(JSON.stringify({ earningsCalendar: [fhRow("AMCR", "2026-11-04"), fhRow("ZZNOR", "2026-11-09", "")].filter((r) => r.date >= from && r.date <= to) }));
+        return new Response(JSON.stringify({ earningsCalendar: feedFill([fhRow("AMCR", "2026-11-04"), fhRow("ZZNOR", "2026-11-09", "")].filter((r) => r.date >= from && r.date <= to), from, to) }));
       }
       return new Response("busy", { status: 503 });
     }));

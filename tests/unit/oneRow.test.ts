@@ -3,6 +3,7 @@ import { oneReportOneRow, SAME_REPORT_DAYS } from "../../shared/oneRow";
 import { seasonScore } from "../../shared/depth";
 import type { EarningsEvent } from "../../shared/types";
 import worker from "../../worker/index";
+import { feedFill } from "./feedFill";
 
 // 0041: one report, one row. The rows below are recorded from production /api/calendar on 2026-11-14
 // (after 0072 filled the twins from Nasdaq's history, which made all three FDXF rows look reported).
@@ -113,7 +114,7 @@ describe("0041 through /api/calendar", () => {
       if (url.hostname === "finnhub.io" && url.searchParams.get("symbol")) return new Response(JSON.stringify({ earningsCalendar: [] }));
       if (url.hostname === "finnhub.io" && url.pathname.endsWith("/calendar/earnings")) {
         const from = url.searchParams.get("from") ?? "", to = url.searchParams.get("to") ?? "";
-        return new Response(JSON.stringify({ earningsCalendar: fhRows.filter((r) => r.date >= from && r.date <= to) }));
+        return new Response(JSON.stringify({ earningsCalendar: feedFill(fhRows.filter((r) => r.date >= from && r.date <= to), from, to) }));
       }
       if (/\/api\/company\/ZZFRT\/earnings-surprise/.test(url.pathname)) { nqCalls++; return new Response(JSON.stringify(surpriseBody())); }
       return new Response("{}", { status: 404 });

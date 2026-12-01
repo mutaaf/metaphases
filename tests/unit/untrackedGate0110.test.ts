@@ -3,6 +3,7 @@ import { admitUntracked, capUsd, foldCaps, nasdaqDayCaps, UNTRACKED_MIN_CAP } fr
 import { windowDays } from "../../shared/crossCheck";
 import type { EarningsEvent } from "../../shared/types";
 import worker from "../../worker/index";
+import { feedFill } from "./feedFill";
 
 // 0110: the calendar admitted untracked companies by quarterly revenue in the feed's currency (1B), so a $490M ADR
 // with CN¥1.9B revenue showed while Rubrik (RBRK, $22B), Credo (CRDO, $19B), Nutanix (NTNX, $15B) and Guidewire
@@ -45,14 +46,15 @@ describe("0110 the untracked gate is dollar size", () => {
 // ── through the worker ───────────────────────────────────────────────────
 /** A cache that honours max-age against the (faked) clock, so a short-lived day really expires. */
 class MemCache {
-  store = new Map<string, { body: string; exp: number }>();
+  // Keeps response headers, as the Cache API does (0133's quiet-day mark lives in one).
+  store = new Map<string, { body: string; exp: number; headers?: [string, string][] }>();
   async match(req: Request) {
     const v = this.store.get(req.url);
-    return v === undefined || v.exp <= Date.now() ? undefined : new Response(v.body);
+    return v === undefined || v.exp <= Date.now() ? undefined : new Response(v.body, { headers: v.headers });
   }
   async put(req: Request, res: Response) {
     const age = Number(/max-age=(\d+)/.exec(res.headers.get("Cache-Control") ?? "")?.[1] ?? 86400);
-    this.store.set(req.url, { body: await res.text(), exp: Date.now() + age * 1000 });
+    this.store.set(req.url, { body: await res.text(), exp: Date.now() + age * 1000, headers: [...res.headers.entries()] });
   }
 }
 const env = { FINNHUB_API_KEY: "k", FRED_API_KEY: "k", ASSETS: { fetch: async () => new Response("") } } as any;
@@ -102,7 +104,7 @@ describe("0110 on the worker", () => {
         if (sym) return new Response(JSON.stringify({ earningsCalendar: FH_ROWS.filter((r) => r.symbol === sym) }));
         finnhubRange++;
         const from = url.searchParams.get("from")!, to = url.searchParams.get("to")!;
-        return new Response(JSON.stringify({ earningsCalendar: FH_ROWS.filter((r) => r.date >= from && r.date <= to) }));
+        return new Response(JSON.stringify({ earningsCalendar: feedFill(FH_ROWS.filter((r) => r.date >= from && r.date <= to), from, to) }));
       }
       if (url.pathname.endsWith("/stock/earnings")) return new Response("[]");
       return new Response(JSON.stringify({}), { status: 200 });

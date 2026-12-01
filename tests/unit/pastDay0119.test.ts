@@ -4,6 +4,7 @@ import { applyToEvents, validateOverrides, type DateOverrides } from "../../shar
 import { nqReports, reportDayRow, settlePastRow } from "../../shared/pastRows";
 import type { EarningsEvent } from "../../shared/types";
 import worker from "../../worker/index";
+import { feedFill } from "./feedFill";
 
 // 0119: past rows a day off the company's own date, with no session. Kohl's (stock +19.5%) sat on Mon Nov 23 while
 // its 8-K and Nasdaq both say Tue Nov 24 (9 a.m. call that morning); Urban Outfitters on Nov 23 against Nasdaq's
@@ -131,7 +132,7 @@ describe("0119 through /api/calendar", () => {
       if (url.hostname === "finnhub.io" && url.pathname.endsWith("/calendar/earnings")) {
         if (url.searchParams.get("symbol")) return new Response(JSON.stringify({ earningsCalendar: [] }));
         const from = url.searchParams.get("from") ?? "", to = url.searchParams.get("to") ?? "";
-        return new Response(JSON.stringify({ earningsCalendar: FEED.filter((r) => r.date >= from && r.date <= to) }));
+        return new Response(JSON.stringify({ earningsCalendar: feedFill(FEED.filter((r) => r.date >= from && r.date <= to), from, to) }));
       }
       if (url.pathname.endsWith("/stock/earnings")) return new Response("[]");
       return new Response("{}", { status: 200 });
@@ -184,7 +185,7 @@ describe("0119 bounce 1: URBN is on Nov 24 after the close whatever the range", 
       if (url.hostname === "finnhub.io" && url.pathname.endsWith("/calendar/earnings")) {
         if (url.searchParams.get("symbol")) return new Response(JSON.stringify({ earningsCalendar: [] }));
         const from = url.searchParams.get("from") ?? "", to = url.searchParams.get("to") ?? "";
-        return new Response(JSON.stringify({ earningsCalendar: RFEED.filter((r) => r.date >= from && r.date <= to) }));
+        return new Response(JSON.stringify({ earningsCalendar: feedFill(RFEED.filter((r) => r.date >= from && r.date <= to), from, to) }));
       }
       if (url.pathname.endsWith("/stock/earnings")) return new Response("[]");
       return new Response("{}", { status: 200 });
