@@ -97,6 +97,17 @@ describe("worker: one estimate for a just-reported row (0087)", () => {
     expectOneEstimate(t, titleOf(t));
   });
 
+  it("0053: the quarters are named by the months they cover (Nasdaq's fiscal month), never the feed's 2027", async () => {
+    vi.setSystemTime(new Date("2026-11-18T16:00:00Z"));
+    const t = await json("/api/ticker/TJX");
+    // The feed says Q3 2027 / Q4 2027; Nasdaq's newest report (Aug 19) covered the quarter to Jul 2026.
+    expect(t.justReported).toMatchObject({ quarter: 3, periodEnd: "2026-10" });
+    expect(t.next).toMatchObject({ quarter: 4, date: "2027-02-24", periodEnd: "2027-01" });
+    expect(t.history.find((x: any) => x.date === "2026-11-18").period).toBe("Oct 2026");
+    expect(JSON.stringify(t.history)).not.toMatch(/Q\d 20\d\d/);
+    expect(t.read.join(" ")).not.toMatch(/Q\d 20\d\d/);
+  });
+
   it("the day after, from a day cached while Nasdaq was down: the sheet re-judges the row instead of grading the revised estimate", async () => {
     vi.setSystemTime(new Date("2026-11-18T16:00:00Z"));
     nasdaqDown = true;
