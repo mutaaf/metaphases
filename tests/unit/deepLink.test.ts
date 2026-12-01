@@ -35,15 +35,24 @@ describe("isDeepLink (0025)", () => {
 });
 
 describe("sharedDaySearch (0130)", () => {
+  // A stand-in view: the calendar month of the anchor.
+  const month = (a: string): [string, string] => [`${a.slice(0, 7)}-01`, `${a.slice(0, 7)}-31`];
+  const week = (a: string): [string, string] => (a <= "2026-12-06" && a >= "2026-11-30" ? ["2026-11-30", "2026-12-04"] : [a, a]);
   it("moves the calendar to a shared day in any month", () => {
-    expect(sharedDaySearch("?day=2026-11-24")).toBe("?day=2026-11-24&d=2026-11-24");
-    expect(sharedDaySearch("?day=2027-01-13&utm_source=x")).toBe("?day=2027-01-13&utm_source=x&d=2027-01-13");
+    expect(sharedDaySearch("?day=2026-11-24", month, "2026-12-01")).toBe("?day=2026-11-24&d=2026-11-24");
+    expect(sharedDaySearch("?day=2027-01-13&utm_source=x", month, "2026-12-01")).toBe("?day=2027-01-13&utm_source=x&d=2027-01-13");
   });
-  it("leaves an explicit range, a bad day or no day alone", () => {
-    expect(sharedDaySearch("?d=2026-10-15&day=2026-10-15")).toBeNull();
-    expect(sharedDaySearch("?day=2026-13-45")).toBeNull();
-    expect(sharedDaySearch("?day=")).toBeNull();
-    expect(sharedDaySearch("?t=AAPL")).toBeNull();
-    expect(sharedDaySearch("")).toBeNull();
+  it("moves it when the link's own ?d= range doesn't hold the day in this view", () => {
+    expect(sharedDaySearch("?d=2026-12-01&day=2026-12-17", week, "2026-12-01")).toBe("?d=2026-12-17&day=2026-12-17");
+    expect(sharedDaySearch("?d=junk&day=2026-12-17", month, "2026-11-02")).toBe("?d=2026-12-17&day=2026-12-17");
+  });
+  it("leaves a day already on screen, a bad day or no day alone", () => {
+    expect(sharedDaySearch("?day=2026-12-03", week, "2026-12-01")).toBeNull();
+    expect(sharedDaySearch("?d=2026-12-01&day=2026-12-17", month, "2026-11-02")).toBeNull();
+    expect(sharedDaySearch("?d=2026-10-15&day=2026-10-15", month, "2026-11-02")).toBeNull();
+    expect(sharedDaySearch("?day=2026-13-45", month, "2026-11-02")).toBeNull();
+    expect(sharedDaySearch("?day=", month, "2026-11-02")).toBeNull();
+    expect(sharedDaySearch("?t=AAPL", month, "2026-11-02")).toBeNull();
+    expect(sharedDaySearch("", month, "2026-11-02")).toBeNull();
   });
 });

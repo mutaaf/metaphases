@@ -28,7 +28,9 @@ for (const size of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) 
   });
 }
 
-test("a shared link to next month's day loads that month (Dec 8)", async ({ page }) => {
+for (const size of [{ width: 390, height: 844 }, { width: 1440, height: 900 }])
+test(`a shared link to next month's day loads that month (Dec 8, ${size.width}px)`, async ({ page }) => {
+  await page.setViewportSize(size);
   const asked: string[] = [];
   await page.route("**/api/calendar**", (r) => {
     const u = new URL(r.request().url());
@@ -58,4 +60,22 @@ test("an invalid ?day= opens nothing and moves nothing", async ({ page }) => {
   await page.goto("./?day=2026-13-45");
   await expect(page.locator(".page-head h1")).toContainText("November");
   await expect(page.locator(".drawer[role=dialog]")).toHaveCount(0);
+});
+
+// Review of 0130: a sender who used the month arrows shares ?d=<1st of month>&day=<a later day>. A recipient who
+// reads the calendar by week would get the 1st's week and "Not on screen"; the day's own week loads instead.
+test("a week-view recipient of a link whose ?d= is another week sees the shared day", async ({ page }) => {
+  await page.addInitScript(() => { try { const k = "metaphases:v1"; const cur = JSON.parse(localStorage.getItem(k) || "{}"); localStorage.setItem(k, JSON.stringify({ ...cur, prefs: { ...(cur.prefs || {}), view: "week" } })); } catch {} });
+  await page.goto("./?d=2026-11-01&day=2026-11-18");
+  const drawer = page.locator(".drawer[role=dialog]");
+  await expect(drawer.locator("h2")).toContainText("November 18");
+  await expect(drawer.locator(".erow").first()).toBeVisible();
+  await expect(drawer).not.toContainText(/Not on screen|isn't in the range/i);
+  await expect(page).toHaveURL(/[?&]d=2026-11-18/);
+});
+
+test("a day already on screen doesn't move the calendar (a padding day from next month stays on this month)", async ({ page }) => {
+  await page.goto("./?day=2026-12-03");
+  await expect(page.locator(".page-head h1")).toContainText("November");
+  await expect(page).not.toHaveURL(/[?&]d=/);
 });
