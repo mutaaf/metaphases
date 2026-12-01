@@ -30,12 +30,13 @@ for (const size of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) 
     await page.setViewportSize(size);
     await page.goto("./");
     const s = page.locator(".season-slim");
-    await expect(s).toContainText("partial: 1 trading day didn't load");
+    await expect(s).toContainText("partial: 1 trading day didn't fully load");
     await expect(s.locator("b").first()).toHaveText(/^at least /);
+    // The quiet retry (0026) comes at 4 s and 12 s; hand it fresh figures now so a slow runner still sees it settle.
+    cold = false;
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     await page.screenshot({ path: test.info().outputPath(`figurespartial-strip-${size.width}.png`) });
-    // The quiet retry (0026, after 4 s) reads the range again; its figures are back, so the count is whole.
-    cold = false;
+    // The retry reads the range again; its figures are back, so the count is whole.
     await expect(s).not.toContainText("partial", { timeout: 15_000 });
     await expect(s.locator("b").first()).not.toHaveText(/at least/);
   });
@@ -46,7 +47,7 @@ test("Retrace says its counts are partial while a day's figures are missing, and
   await page.goto("./retrace");
   await expect(page.getByText(/Partial: 1 trading day didn't fully load \(some reports' figures are missing\)/)).toBeVisible();
   const sb = page.locator("section.season");
-  await expect(sb.locator(".season-partial").first()).toContainText(/didn't load/);
+  await expect(sb.locator(".season-partial").first()).toContainText(/Partial: 1 trading day didn't fully load/);
   await expect(sb.locator(".season-stats b").first()).toContainText(/at least/i);
   await page.screenshot({ path: test.info().outputPath("figurespartial-retrace-390.png"), fullPage: true });
 });
