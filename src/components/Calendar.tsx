@@ -25,7 +25,7 @@ import { briefWeek } from "../lib/brief";
 import { useDialog } from "../lib/dialog";
 import { HomeHero } from "./Hero";
 import { LensNote } from "./Everyday";
-import { isISODay } from "../lib/deepLink";
+import { isISODay, sharedDaySearch } from "../lib/deepLink";
 
 const HOLIDAY = Object.fromEntries(HOLIDAYS.map((h) => [h.date, h.name]));
 // 0040: the session is over and the feed has no figures yet. Never styled as upcoming, never tinted.
@@ -393,6 +393,9 @@ export function CalendarPage({ onSearch }: { onSearch: () => void }) {
   useLocation();
   const { prefs } = useStore();
   const today = todayISO();
+  // 0130: a shared ?day= link moves the calendar to that day first (once, before the range is read), so a
+  // day in another month opens with its rows instead of "Not on screen".
+  useState(() => { const s = sharedDaySearch(location.search); if (s) history.replaceState(history.state, "", location.pathname + s + location.hash); });
   const anchor = param("d") ?? nextTradingDay(today);
   const a = parse(anchor);
   const view = prefs.view;

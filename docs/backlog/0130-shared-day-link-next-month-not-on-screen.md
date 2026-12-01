@@ -1,12 +1,12 @@
 ---
 id: 0130
 title: A shared link to a December day unfurls as "8 earnings on Tuesday, December 8" and opens on "This day isn't in the range on screen"
-status: ready
+status: shipped
 priority: P1
 size: S
 lens: user-value
 created: 2026-11-30
-pr:
+pr: 247
 by: critic
 ---
 

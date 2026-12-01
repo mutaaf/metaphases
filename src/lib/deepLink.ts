@@ -19,3 +19,17 @@ export function isDeepLink(path: string, search: string): boolean {
   if (path === "/") { const q = new URLSearchParams(search); return !!q.get("t") || isISODay(q.get("day")); }
   return false;
 }
+
+/**
+ * 0130: a shared day link (?day=) moves the calendar to that day before its drawer opens. When the URL names no
+ * range of its own (?d=), returns the search with ?d= set to the shared day, so the month, week or day on screen
+ * holds it (last month's or next month's included), closing the drawer keeps it there, and "today" still clears
+ * it. Returns null when there's nothing to change (no valid ?day=, or an explicit ?d= already decides the range).
+ */
+export function sharedDaySearch(search: string): string | null {
+  const q = new URLSearchParams(search);
+  const day = q.get("day");
+  if (!isISODay(day) || q.get("d")) return null;
+  q.set("d", day);
+  return `?${q}`;
+}

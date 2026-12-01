@@ -1,6 +1,6 @@
 // 0025: a shared link renders what was shared; the "How do you invest?" picker never covers it.
 import { describe, expect, it } from "vitest";
-import { isDeepLink } from "../../src/lib/deepLink";
+import { isDeepLink, sharedDaySearch } from "../../src/lib/deepLink";
 
 describe("isDeepLink (0025)", () => {
   it("treats shared surfaces as deep links", () => {
@@ -31,5 +31,19 @@ describe("isDeepLink (0025)", () => {
     // Only what App.tsx actually opens as a sheet counts.
     expect(isDeepLink("/t/123", "")).toBe(false);
     expect(isDeepLink("/t/ABCDEFGHIJK", "")).toBe(false);
+  });
+});
+
+describe("sharedDaySearch (0130)", () => {
+  it("moves the calendar to a shared day in any month", () => {
+    expect(sharedDaySearch("?day=2026-11-24")).toBe("?day=2026-11-24&d=2026-11-24");
+    expect(sharedDaySearch("?day=2027-01-13&utm_source=x")).toBe("?day=2027-01-13&utm_source=x&d=2027-01-13");
+  });
+  it("leaves an explicit range, a bad day or no day alone", () => {
+    expect(sharedDaySearch("?d=2026-10-15&day=2026-10-15")).toBeNull();
+    expect(sharedDaySearch("?day=2026-13-45")).toBeNull();
+    expect(sharedDaySearch("?day=")).toBeNull();
+    expect(sharedDaySearch("?t=AAPL")).toBeNull();
+    expect(sharedDaySearch("")).toBeNull();
   });
 });
