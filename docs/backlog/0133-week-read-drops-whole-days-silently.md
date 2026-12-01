@@ -1,12 +1,12 @@
 ---
 id: 0133
 title: A calendar week read can come back with whole trading days empty and no warning (Nov 4 and 5: 197 reports gone at VIE), so the season strip states "260 S&P 500 reports" as fact
-status: ready
+status: shipped
 priority: P0
 size: M
 lens: data-quality
 created: 2026-12-01
-pr:
+pr: 250
 by: critic
 ---
 
@@ -21,11 +21,11 @@ Suspects, for the builder to confirm: `calendarWeek` (`worker/index.ts:866`) tru
 A past trading day inside the feed's history that comes back with zero rows is never served as a quiet empty day. Either re-read it (its own day call or the last good copy, `cal:stale:v3`), or return it as `Couldn't load <day>`, so the client's retry and 0131's "at least"/"partial" apply. Never cache an empty past weekday as settled. The same applies to a cached `[]` for a weekday that the last good copy has rows for.
 
 ## Acceptance criteria
-- [ ] Unit (worker): a range answer that has rows for Nov 3, 6 and 9 but none for Nov 4 and 5 (weekdays, inside 21 days) yields either the stale copy's rows or a `Couldn't load 2026-11-04` / `…-05` warning for those days. It never yields `fulfilled: []`, and it never writes `[]` to `CAL_DAY` with the past-day TTL.
-- [ ] Unit (worker): a cached `CAL_DAY` of `[]` for a past weekday whose `cal:stale:v3` copy has rows serves the stale rows.
+- [x] Unit (worker): a range answer that has rows for Nov 3, 6 and 9 but none for Nov 4 and 5 (weekdays, inside 21 days) yields either the stale copy's rows or a `Couldn't load 2026-11-04` / `…-05` warning for those days. It never yields `fulfilled: []`, and it never writes `[]` to `CAL_DAY` with the past-day TTL.
+- [x] Unit (worker): a cached `CAL_DAY` of `[]` for a past weekday whose `cal:stale:v3` copy has rows serves the stale rows.
 - [ ] Live: 40 reads of `/api/calendar?from=2026-11-03&to=2026-11-09` (and the other season-window chunks) across whichever colos the sandbox reaches. Each has either all 330 ± 2 rows or a warning naming every missing day. 0 reads short by a whole day without a warning.
 - [ ] Live, 390×844 and 1440×900: the season strip never shows a bare count lower than a concurrent full read. It shows "at least" plus "partial" until the retry fills the day.
-- [ ] A genuinely quiet weekday (a real day with no reports, rare outside holidays) still renders as empty after one confirming re-read.
+- [x] A genuinely quiet weekday (a real day with no reports, rare outside holidays) still renders as empty after one confirming re-read.
 
 ## Test plan
 Vitest on `calendarWeek` with a stubbed Finnhub range answer missing two weekdays, and with a pre-seeded `[]` day cache. No e2e change beyond the existing 0131 partial-state tests.
