@@ -1,12 +1,12 @@
 ---
 id: 0053
 title: "Q3 2027" for Ross and Home Depot's fiscal 2026 quarter: name the quarter the way the company does, or by the months it covers
-status: in-progress
+status: shipped
 priority: P1
 size: M
 lens: clarity
 created: 2026-11-09
-pr:
+pr: 248
 by: critic
 ---
 
