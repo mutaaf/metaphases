@@ -41,6 +41,8 @@ describe("0135 fillFromSheets: a company-dated row's feed estimate gives way to 
     expect(fillFromSheets([row], { TD: { ...entry, quarter: 1, year: 2027 } }, cad)[0].eE).toBe(2.5979);
     expect(fillFromSheets([row], { TD: { ...entry, date: "2026-12-04" } }, cad)[0].eE).toBe(2.5979);
     expect(fillFromSheets([row], { TD: { ...entry, epsE: null, revE: null, at: 1 } }, cad)[0].eE).toBe(2.5979);
+    // A reading with revenue but no EPS never blanks the row's EPS.
+    expect(fillFromSheets([row], { TD: { ...entry, epsE: null } }, cad)[0]).toMatchObject({ eE: 2.5979, rE: 15.3e9 });
     // A REIT's off-basis pair stays as built.
     expect(fillFromSheets([{ ...row, nE: 2.4 }], { TD: entry }, cad)[0].eE).toBe(2.5979);
   });

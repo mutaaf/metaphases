@@ -301,6 +301,8 @@ export function fillFromSheets(rows: EarningsEvent[], doc: SheetEstimates | null
     const m = doc[e.s];
     if (!m || m.date !== e.d || m.quarter !== e.q || m.year !== e.y || (m.epsE == null && m.revE == null)) return e;
     if ((m.cur ?? "USD") !== (e.ec ?? curOf(e.s))) return e;
+    // A sheet reading with no EPS never blanks a real EPS the row has (a gap in one answer isn't "no estimate").
+    if (m.epsE == null && e.eE != null) return e;
     if (e.eE === m.epsE && e.rE === m.revE) return e;
     return { ...e, eE: m.epsE ?? null, rE: m.revE ?? null };
   });

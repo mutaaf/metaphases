@@ -1291,9 +1291,9 @@ function rememberSheetEstimate(env: Env, symbol: string, next: TickerResponse["n
 
 /** 0135: the currency a calendar row's estimates are in when the row doesn't say (`ec`): the company's own. */
 const estCur = (s: string): string => U[s]?.ec ?? "USD";
-/** 0135: whether a company-announced date falls in the range (with a week's slack either side for re-dated rows). */
+/** 0135: whether a company-announced date falls in the range (`applyToEvents` builds override rows only there). */
 const hasOverrideIn = (from: string, to: string, today: string): boolean =>
-  Object.values(activeOverrides(OVERRIDES, today)).some((o) => o.date >= addDays(from, -7) && o.date <= addDays(to, 7));
+  Object.values(activeOverrides(OVERRIDES, today)).some((o) => o.date >= from && o.date <= to);
 
 async function calendar(url: URL, env: Env, ctx: ExecutionContext): Promise<Response> {
   const from = url.searchParams.get("from") ?? iso(new Date());
@@ -1321,10 +1321,11 @@ async function calendar(url: URL, env: Env, ctx: ExecutionContext): Promise<Resp
   // the response instead (below).
   // 0135: the sheets' estimates are read up front too (most reads in a report season have a company-dated row in range),
   // so the week reads can't spend the budget first; a range with no company date in it reads nothing.
-  const sest = hasOverrideIn(from, to, today) ? sheetEstimates(env, ctx).catch(() => null) : null;
-  const [w, memos, leads] = xRange
-    ? await Promise.all([nasdaqWindow(today, ctx, false, inRange, env).catch(() => null), readMemos(env).catch(() => null), readLeads(env).catch(() => null)])
-    : [null, null, null];
+  // Awaited before the week reads (self-review: a KV get issued after them could be refused and drop the fill silently).
+  const sestP = hasOverrideIn(from, to, today) ? sheetEstimates(env, ctx).catch(() => null) : Promise.resolve(null);
+  const [w, memos, leads, sest] = xRange
+    ? await Promise.all([nasdaqWindow(today, ctx, false, inRange, env).catch(() => null), readMemos(env).catch(() => null), readLeads(env).catch(() => null), sestP])
+    : [null, null, null, await sestP];
   const perWeek = await pool(weeks, 3, (w) => calendarWeek(w, env, ctx, health));
   const results = perWeek.flatMap((r, wi) => (r.status === "fulfilled" ? r.value : weeks[wi].map(() => ({ status: "rejected", reason: r.reason }) as PromiseSettledResult<EarningsEvent[]>)));
   const warnings: string[] = [];
@@ -1365,7 +1366,7 @@ async function calendar(url: URL, env: Env, ctx: ExecutionContext): Promise<Resp
   // 0128: a company-dated row still bare after the neighbour read shows the estimate its sheet showed (no upstream call).
   // Bounce 1: per symbol, the newer reading of the document every colo shares (KV) and this colo's own copy.
   // 0135: any company-dated row still waiting for figures shows the sheet's estimate, in its own currency (TD, BNS).
-  if (hasOpenOverrideRow(fixed)) fixed = fillFromSheets(fixed, await (sest ?? sheetEstimates(env, ctx)).catch(() => null), estCur);
+  if (hasOpenOverrideRow(fixed)) fixed = fillFromSheets(fixed, sest ?? (await sheetEstimates(env, ctx).catch(() => null)), estCur);
   // 0103: a report Nasdaq confirmed is never missing because the feed (or the supplement) dropped it this time.
   if (adsMemo) fixed = restoreAdsReports(fixed, adsMemo, from, to, (d) => loaded.has(d));
   // 0015: only ranges that reach the next 14 days (or a month past them, for a projected date Nasdaq lists sooner).
