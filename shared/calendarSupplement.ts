@@ -135,12 +135,15 @@ export function suppRows(sym: string, raw: any[], home?: string): EarningsEvent[
  * (a failed day stays unknown, never half-filled). When the feed has the symbol anywhere in the range,
  * the feed's row wins and nothing is added.
  */
-export function mergeSupplement(events: EarningsEvent[], doc: SuppDoc, from: string, to: string, loaded: (day: string) => boolean): EarningsEvent[] {
+export function mergeSupplement(events: EarningsEvent[], doc: SuppDoc, from: string, to: string, loaded: (day: string) => boolean, today?: string): EarningsEvent[] {
   const have = new Set(events.map((e) => e.s));
   const extra: EarningsEvent[] = [];
+  // 0134 review: rows past the keep can return through mergeShared (KV, other colos); the line is suppReach's, so a
+  // narrow read and a wide one agree at the edge too.
+  const keep = today ? shift(today, -SUPP_KEEP_PAST_DAYS) : "";
   for (const [sym, entry] of Object.entries(doc)) {
     if (have.has(sym)) continue;
-    for (const r of entry.rows) if (r.d >= from && r.d <= to && loaded(r.d)) extra.push(r);
+    for (const r of entry.rows) if (r.d >= from && r.d <= to && r.d >= keep && loaded(r.d)) extra.push(r);
   }
   return extra.length ? [...events, ...extra] : events;
 }

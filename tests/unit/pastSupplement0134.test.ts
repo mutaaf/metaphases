@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { refreshEntry, suppReach, suppRows, SUPP_KEEP_PAST_DAYS, type SuppDoc } from "../../shared/calendarSupplement";
+import { mergeSupplement, refreshEntry, suppReach, suppRows, SUPP_KEEP_PAST_DAYS, type SuppDoc } from "../../shared/calendarSupplement";
 import { settlePastRow } from "../../shared/pastRows";
 import worker from "../../worker/index";
 
@@ -119,6 +119,21 @@ describe("0134: which ranges read the supplement", () => {
     expect(suppReach("2026-09-01", cut, TODAY)).toBeNull();
     // Beyond SUPP_AHEAD.
     expect(suppReach("2027-06-01", "2027-06-05", TODAY)).toBeNull();
+  });
+
+  it("boundaries: today − 7 refreshes, today − 8 and today − 40 read, a range straddling today − 40 reads", () => {
+    expect(suppReach("2026-11-20", "2026-11-24", TODAY)).toBe("refresh");
+    expect(suppReach("2026-11-19", "2026-11-23", TODAY)).toBe("read");
+    expect(suppReach("2026-10-20", "2026-10-22", TODAY)).toBe("read");
+    expect(suppReach("2026-10-20", "2026-10-21", TODAY)).toBeNull();
+    expect(suppReach("2026-10-15", "2026-10-23", TODAY)).toBe("read");
+  });
+
+  it("a kept row older than the keep (brought back by another colo's copy) is merged by no range", () => {
+    const old = { s: "JD", d: "2026-10-19", h: "amc" as const, q: 2, y: 2026, eE: 1, eA: null, rE: null, rA: null } as any;
+    const doc: SuppDoc = { JD: { at: 0, f: 0, u: 1, rows: [old] } };
+    expect(mergeSupplement([], doc, "2026-10-12", "2026-10-23", () => true, TODAY)).toEqual([]);
+    expect(mergeSupplement([], doc, "2026-10-19", "2026-10-19", () => true, TODAY)).toEqual([]);
   });
 
   it("the history check never drops a row it couldn't read for (null or empty history)", () => {

@@ -1332,7 +1332,7 @@ async function calendar(url: URL, env: Env, ctx: ExecutionContext): Promise<Resp
     // 0134: an older range ("read") merges the past rows the document keeps, with no `symbol=` call.
     const doc = await supplement(env, ctx, today, reach === "refresh" && !health.failed && warnings.every(isGoneWarning));
     suppDoc = doc;
-    events = mergeSupplement(events, doc, from, to, (d) => loaded.has(d));
+    events = mergeSupplement(events, doc, from, to, (d) => loaded.has(d), today);
     // Not fetched yet here (a cold cache): count them so an absent row never reads as "doesn't report".
     // A progress count, not a warning (0047): nothing failed, so the client mustn't say "busy" or retry.
     pending = unfetched(doc, SUPP_SYMBOLS);
@@ -2319,7 +2319,7 @@ async function shareMeta(url: URL, env: Env, ctx: ExecutionContext): Promise<{ t
   if (day && /^\d{4}-\d{2}-\d{2}$/.test(day)) {
     const label = new Date(day + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
     try {
-      const withSupp = mergeSupplement(await calendarDay(day, env, ctx), await readSuppShared(env, ctx, iso(todayNY())), day, day, () => true); // no Finnhub calls (0024); may read KV (0111)
+      const withSupp = mergeSupplement(await calendarDay(day, env, ctx), await readSuppShared(env, ctx, iso(todayNY())), day, day, () => true, iso(todayNY())); // no Finnhub calls (0024); may read KV (0111)
       const today = iso(todayNY());
       // 0072 (and 0064): a projection that never happened, or one on a holiday, isn't counted. Cache only here.
       const moved = flagClosed(applyToEvents(withSupp, OVERRIDES, day, day, today, (s) => s in U));
