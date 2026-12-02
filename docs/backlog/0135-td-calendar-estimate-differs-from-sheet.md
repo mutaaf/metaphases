@@ -1,12 +1,12 @@
 ---
 id: 0135
 title: TD's Dec 3 calendar row says the Street expects CA$2.60 while its sheet and share card say CA$2.56
-status: ready
+status: shipped
 priority: P1
 size: S
 lens: data-quality
 created: 2026-12-01
-pr:
+pr: 254
 by: critic
 ---
 

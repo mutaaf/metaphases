@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import overridesFile from "../../data/date-overrides.json" with { type: "json" };
 import { applyToEvents, applyToRows, fillFromSheets, hasBareOverrideRow, sheetEstimateOf, withSheetEstimate, type DateOverrides } from "../../shared/dateOverrides";
+import universe from "../../data/universe.json" with { type: "json" };
 import worker from "../../worker/index";
+
+const curOf = (s: string): string => (universe as Record<string, { ec?: string }>)[s]?.ec ?? "USD";
 
 // 0128: UiPath reports Thu Dec 3 after the close (company notice). Finnhub's range calendar has no Dec 3 row for it
 // (its Q3 FY27 row is the Nov 12 phantom, outside every range's reach once it's cached out), so the override built a
@@ -35,12 +38,12 @@ describe("0128 fillFromSheets: the calendar shows the sheet's estimate", () => {
     expect(fillFromSheets([bare], null)[0]).toMatchObject({ eE: null, rE: null });
   });
 
-  it("never fills figures, never overwrites an estimate the row has, never touches a feed-only row", () => {
+  it("never fills figures, never touches a feed-only row; an estimate the row has gives way to the sheet's (0135)", () => {
     const bare = applyToEvents([], FILE, "2026-12-03", "2026-12-03", today).find((e) => e.s === "PATH")!;
     const figured = { ...bare, eA: -0.07 };
     expect(fillFromSheets([figured], { PATH: est(q3) })[0].eE).toBeNull();
     const has = { ...bare, eE: 0.11, rE: null };
-    expect(fillFromSheets([has], { PATH: est(q3) })[0].eE).toBe(0.11);
+    expect(fillFromSheets([has], { PATH: est(q3) })[0].eE).toBe(0.1954);
     const feedOnly = { s: "PATH", d: "2026-12-03", h: "amc", q: 3, y: 2027, eE: null, eA: null, rE: null, rA: null, t: 1 } as any;
     expect(fillFromSheets([feedOnly], { PATH: est(q3) })[0].eE).toBeNull();
     expect(hasBareOverrideRow([feedOnly, figured, has])).toBe(false);
@@ -48,12 +51,13 @@ describe("0128 fillFromSheets: the calendar shows the sheet's estimate", () => {
 });
 
 describe("0128 sheetEstimateOf / withSheetEstimate: what the sheet remembers", () => {
-  it("only a company-dated or due report in dollars, never a REIT basis, a Nasdaq lead, checking or overdue", () => {
+  it("only a company-dated or due report (0135: any currency, named), never a REIT basis, a Nasdaq lead, checking or overdue", () => {
     expect(sheetEstimateOf(sheetNext)).toEqual(est(q3));
     expect(sheetEstimateOf({ ...sheetNext, confirmed: undefined, status: "results-pending" })).toEqual(est(q3));
-    for (const bad of [{ confirmed: undefined }, { epsBasis: "ffo" }, { feedDay: "2026-12-04" }, { status: "checking" }, { overdue: true as const }, { currency: "CAD" }, { currency: "" }, { epsE: null, revE: null }]) {
+    for (const bad of [{ confirmed: undefined }, { epsBasis: "ffo" }, { feedDay: "2026-12-04" }, { status: "checking" }, { overdue: true as const }, { currency: "" }, { epsE: null, revE: null }]) {
       expect(sheetEstimateOf({ ...sheetNext, ...bad } as any), JSON.stringify(bad)).toBeNull();
     }
+    expect(sheetEstimateOf({ ...sheetNext, currency: "CAD" })).toEqual({ ...est(q3), cur: "CAD" });
     expect(sheetEstimateOf(null)).toBeNull();
   });
 
@@ -114,7 +118,8 @@ describe("0128 /api/calendar: PATH's Dec 3 row shows its sheet's estimate on eve
     // Every company-dated report of the fortnight bare (a cold feed), each with a remembered sheet: all fill, PATH too.
     cold = true;
     const doc: Record<string, unknown> = {};
-    for (const [s, o] of Object.entries(FILE)) if (o.date >= "2026-11-30" && o.date <= "2026-12-11") doc[s] = { date: o.date, quarter: o.quarter, year: o.year, epsE: 1, revE: 1e9 };
+    // In each company's own currency, as its sheet remembers it (0135: TD's and BNS's in CAD).
+    for (const [s, o] of Object.entries(FILE)) if (o.date >= "2026-11-30" && o.date <= "2026-12-11") doc[s] = { date: o.date, quarter: o.quarter, year: o.year, epsE: 1, revE: 1e9, ...(curOf(s) !== "USD" ? { cur: curOf(s) } : {}) };
     doc.PATH = sheetEstimateOf(sheetNext);
     cache.store.set(docKey, JSON.stringify(doc));
     for (const [from, to] of [["2026-12-03", "2026-12-03"], ["2026-11-30", "2026-12-04"], ["2026-11-30", "2026-12-11"]]) {
