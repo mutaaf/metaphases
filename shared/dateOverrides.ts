@@ -171,8 +171,8 @@ export function applyToRows(symbol: string, rows: any[], all: DateOverrides, tod
   const fixed = base
     // 0119 bounce 1: `feedDate` keeps the feed's day, where the calendar took the pre-report snapshot (`preReportDay` runs
     // per feed day, before the override moves the row), so the sheet reads the same bar.
-    ? { ...base, date: o.date, hour: overrideSession(o), source: o.source, ...(base.date !== o.date ? { feedDate: base.date } : {}), ...(figuresFit(base.date, o, today) ? {} : { epsActual: null, revenueActual: null }) }
-    : { symbol, date: o.date, hour: overrideSession(o), quarter: o.quarter, year: o.year, epsEstimate: null, epsActual: null, revenueEstimate: null, revenueActual: null, source: o.source };
+    ? { ...base, date: o.date, hour: overrideSession(o), source: o.source, ...(base.date !== o.date ? { feedDate: base.date } : {}), ...(figuresFit(base.date, o, today) ? {} : { epsActual: null, revenueActual: null }), ...(o.basis === "differs" ? { offBasis: true } : {}) }
+    : { symbol, date: o.date, hour: overrideSession(o), quarter: o.quarter, year: o.year, epsEstimate: null, epsActual: null, revenueEstimate: null, revenueActual: null, source: o.source, ...(o.basis === "differs" ? { offBasis: true } : {}) };
   return [...rest, fixed];
 }
 

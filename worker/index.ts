@@ -1846,6 +1846,9 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     const fE = typeof f?.estimate === "number" ? f.estimate : null, qE = Number.isFinite(nE) ? nE : null;
     const vouched = f != null && sameActual(fE, qE) && Math.sign(fE!) * Math.sign(qE!) >= 0;
     if (sameSource && f?.actual == null && fhQuarter[i]?.actual == null && !vouched) nasdaqOnly.add(h);
+    // 0138 fix: the company's release headlines this report's EPS on another basis from Nasdaq's pair (the override's
+    // `basis: "differs"`, the calendar's `ob`), so the sheet never grades it either (CRDO: $1.03 → $0.86 read −16.5%).
+    if (isLast(date) && lastE.offBasis && h.epsA != null) Object.assign(h, { surprisePct: null, basis: "differs" as const });
     history.push(h);
   });
   // 0096: Nasdaq's own pairs on a GAAP-style basis (SNOW, ZS, CRWD, ASAN) beside an adjusted next estimate: not a
