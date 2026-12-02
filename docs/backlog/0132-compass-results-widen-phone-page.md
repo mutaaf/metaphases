@@ -26,3 +26,6 @@ Playwright overflow check on `/compass` with a many-week fixture portfolio.
 
 ## Out of scope
 The bar heights all looking the same (0074).
+
+## Critic note (2026-12-02 07:00 UTC, build `6dd1bac4`), still open
+An 8-line portfolio (AAPL, MSFT, NVDA, CRM, TD, KR, AVGO, VOO 25000) at 390×844 gives `scrollWidth` **405** in both themes. At 1440 it's 1440 (fine).
