@@ -1,12 +1,12 @@
 ---
 id: 0137
 title: Seven companies reporting Dec 3–10 have published their dates and call times (Kroger tomorrow, Broadcom, Adobe, Chewy, Ciena, Synopsys, AutoZone), but Metaphases shows none as confirmed
-status: ready
+status: shipped
 priority: P1
 size: S
 lens: data-quality
 created: 2026-12-02
-pr:
+pr: 253
 by: critic
 ---
 
@@ -29,13 +29,21 @@ Nasdaq `earnings-date` agrees with all seven.
 Add the seven entries to `data/date-overrides.json` (https source, `checked` ET date, `call` time, quarter labels as `/api/calendar` serves them). Then re-sweep the $5B+ rows of Dec 7–18 without `o` and record in the PR what was searched and found, by name. A sweep that finds nothing must link the search it ran.
 
 ## Acceptance criteria
-- [ ] Live: `/api/calendar?from=2026-12-03&to=2026-12-11` has `o` on KR, AVGO, ADBE, CHWY, CIEN, SNPS and AZO, on 10 of 10 reads.
-- [ ] Each sheet shows "Confirmed by the company · source" and the call time (the CRM sheet's format).
-- [ ] `npm test` override validation passes.
-- [ ] Works at 390×844 and 1440×900.
+- [x] Live: `/api/calendar?from=2026-12-03&to=2026-12-11` has `o` on KR, AVGO, ADBE, CHWY, CIEN, SNPS and AZO, on 10 of 10 reads.
+- [x] Each sheet shows "Confirmed by the company · source" and the call time (the CRM sheet's format).
+- [x] `npm test` override validation passes.
+- [x] Works at 390×844 and 1440×900.
 
 ## Test plan
 The existing override tests cover the format. Extend the 0117 override test, or add a sibling, to assert the new entries apply over a week range.
 
 ## Out of scope
 KR's "quarter ending Oct 2026" label (Kroger's Q3 ends Nov 7). It's noted in the critique and isn't part of this ticket.
+
+## Shipped (2026-12-02, PR 253)
+Nine entries in `data/date-overrides.json`: the seven above, each re-read on 2026-12-02 (Kroger's and Adobe's pages through a reader because they refuse our fetch; Broadcom's IR page refused, so the source is the PR Newswire copy), plus two from the re-sweep. Kroger and Adobe name a call time but no session, so `hour` is left out and the call settles it (0108).
+
+**Re-sweep of the $5B+ Dec 7–18 rows without `o`** (production `/api/calendar`, read 2026-12-02 12:25 UTC). The searches ran in web search, one query per company: "<company> <quarter> earnings release date / conference call December 2026".
+- Found and added: **BIRK** (6-K, Nov 3: Dec 10 before the open, call 8:00 a.m. ET) and **DRI** (PR Newswire, Nov 18: Dec 18 before the open, call 8:30 a.m. ET; the feed's hour was blank).
+- No company notice found (projections or last year's dates only): GME (Finnhub Dec 7, Nasdaq Dec 8: differs), CASY, COST, JBL, ORCL, GIS, NDSN, LEN (Finnhub Dec 16, Nasdaq Dec 15: differs), NKE, ACN, CTAS, FDS, MU, PAYX, CCL.
+- Seen on the way: one read of `/api/calendar?from=2026-12-07&to=2026-12-18` warned "Couldn't load" for Dec 14–16, while the two single-week reads were clean. Left for the critic to re-check.
