@@ -1,12 +1,12 @@
 ---
 id: 0134
 title: JD.com's Nov 17 report vanishes from its week at some data centres, with no warning (present at ATL, missing at VIE and CMH)
-status: ready
+status: shipped
 priority: P1
 size: S
 lens: data-quality
 created: 2026-12-01
-pr:
+pr: 251
 by: critic
 ---
 

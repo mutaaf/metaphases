@@ -25,6 +25,22 @@ export const SUPP_PER_REQUEST = 4;
 export const SUPP_LOCK_S = 60;
 /** Past rows kept from earlier answers: `symbol=` returns future dates only, so a report would vanish the day after. */
 export const SUPP_KEEP_PAST_DAYS = 40;
+/** `symbol=` is asked from this many days back to SUPP_AHEAD days ahead (it answers upcoming dates only). */
+export const SUPP_BACK = 7, SUPP_AHEAD = 120;
+
+const shift = (d: string, n: number) => new Date(Date.parse(d + "T12:00:00Z") + n * 86400000).toISOString().slice(0, 10);
+
+/**
+ * 0134: how a calendar range uses the supplement. "refresh": it reaches the dates `symbol=` answers (today − SUPP_BACK
+ * on), so due names may be fetched. "read": it reaches only the past rows the document keeps (SUPP_KEEP_PAST_DAYS),
+ * merged with no upstream call; before 0134 these ranges skipped the supplement, so a feed-dropped foreign filer's
+ * report (JD, Nov 17) was missing from an older week on any colo whose ADS memo didn't hold it. null: neither.
+ */
+export function suppReach(from: string, to: string, today: string): "refresh" | "read" | null {
+  if (from > shift(today, SUPP_AHEAD)) return null;
+  if (to >= shift(today, -SUPP_BACK)) return "refresh";
+  return to >= shift(today, -SUPP_KEEP_PAST_DAYS) ? "read" : null;
+}
 
 /** A Finnhub home-listing symbol: has an exchange suffix (7203.T, SAP.DE) or a share-class space (NOVO B.CO). */
 const HOME_LISTING = /^[A-Z0-9][A-Z0-9 \-]*\.[A-Z]{1,3}$/;
@@ -119,12 +135,15 @@ export function suppRows(sym: string, raw: any[], home?: string): EarningsEvent[
  * (a failed day stays unknown, never half-filled). When the feed has the symbol anywhere in the range,
  * the feed's row wins and nothing is added.
  */
-export function mergeSupplement(events: EarningsEvent[], doc: SuppDoc, from: string, to: string, loaded: (day: string) => boolean): EarningsEvent[] {
+export function mergeSupplement(events: EarningsEvent[], doc: SuppDoc, from: string, to: string, loaded: (day: string) => boolean, today?: string): EarningsEvent[] {
   const have = new Set(events.map((e) => e.s));
   const extra: EarningsEvent[] = [];
+  // 0134 review: rows past the keep can return through mergeShared (KV, other colos); the line is suppReach's, so a
+  // narrow read and a wide one agree at the edge too.
+  const keep = today ? shift(today, -SUPP_KEEP_PAST_DAYS) : "";
   for (const [sym, entry] of Object.entries(doc)) {
     if (have.has(sym)) continue;
-    for (const r of entry.rows) if (r.d >= from && r.d <= to && loaded(r.d)) extra.push(r);
+    for (const r of entry.rows) if (r.d >= from && r.d <= to && r.d >= keep && loaded(r.d)) extra.push(r);
   }
   return extra.length ? [...events, ...extra] : events;
 }
