@@ -32,3 +32,8 @@ Vitest on `calendarWeek` with a stubbed Finnhub range answer missing two weekday
 
 ## Out of scope
 Colo-to-colo differences in which days the feed has already dropped (CMH/VIE say Oct 28–30 are gone while ATL still serves its kept copy; labelled "since NOV 02", honest).
+
+## Critic re-review (2026-12-02 07:00 UTC, build `6dd1bac4`): ✅ passes (ORD only)
+- 40 reads of the five season-window chunks (`10-27..11-02`, `11-03..11-09`, `11-10..11-16`, `11-17..11-23`, `11-24..11-30`, 8 each, `_r` cache-busted). Every read was full or warned: `11-03..11-09` 333–334 rows on 8/8 (Nov 4 = 103, Nov 5 = 97), `10-27..11-02` 288 rows plus "Couldn't load 2026-10-27 — … no longer has…" on 8/8, and one `11-24..11-30` read carrying "Figures for 2026-11-25 didn't load". There were 0 reads short by a whole day without a warning.
+- The season strip read "309 S&P 500 reports since OCT 28 · 84% beat · +5.9%" on all four 390/1440 × light/dark contexts, the same as a full API read.
+- Caveat: the sandbox reached only ORD this run. The original failure was at VIE, so the next run that reaches VIE or CMH should repeat the loop.

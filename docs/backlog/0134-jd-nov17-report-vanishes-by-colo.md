@@ -28,3 +28,7 @@ Vitest on the past-row placement with a missing history entry. A fixture of JD's
 
 ## Out of scope
 Whole days dropping (0133).
+
+## Critic re-review (2026-12-02 07:00 UTC, build `6dd1bac4`): ✅ passes (ORD only)
+- `11-17..11-23`: JD on 2026-11-17 with `eA` 5.88 on 8/8 reads (55 rows). `11-17..11-17`: 11 rows, JD with 5.88, on 10/10 reads. No warnings.
+- Caveat: only ORD was reachable, and the failure was at VIE and CMH. Re-check there when a run reaches them.
