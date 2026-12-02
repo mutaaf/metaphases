@@ -43,7 +43,7 @@ import { applyLeads, leadFor, LEAD_MEMO_DAYS, nasdaqSessionLeads, noteLead, type
 import { applyMemos, contestsIn, dayStanding, memoCross, noteContests, windowCovered, XMEMO_DAYS, type XMemos } from "../shared/contestMemo";
 import { leadIns, leadRows, leadsNasdaq } from "../shared/leadDay";
 import { buildIndex, companyDayFill, crossCheck, crossOne, keepNasdaq, nasdaqDaySessions, withDay, windowDays, windowEnd, XCHECK_REACH, type Cross, type NqDay, type NqWindow } from "../shared/crossCheck";
-import { aliasMap, commitSupp, dropUnscaled, fetchedAt, homeListing, mergeShared, mergeSupplement, refreshEntry, staleSymbols, supplementSymbols, suppRows, unfetched, SUPP_LOCK_S, type SuppDoc, type Universe } from "../shared/calendarSupplement";
+import { aliasMap, commitSupp, dropUnscaled, fetchedAt, homeListing, mergeShared, mergeSupplement, refreshEntry, staleSymbols, supplementSymbols, suppReach, suppRows, unfetched, SUPP_AHEAD, SUPP_BACK, SUPP_LOCK_S, type SuppDoc, type Universe } from "../shared/calendarSupplement";
 import { secureHtml } from "../shared/csp";
 import { markUnreadFigures, unreadKey } from "../shared/figuresUnread";
 import { FIGURES_CHECK_MAX, needsFiguresCheck, needsPastCheck, nqReports, phantomReport, reportDayRow, settleFiguresRow, settlePastRow, PAST_LOOKBACK_DAYS, type NqReport } from "../shared/pastRows";
@@ -152,8 +152,6 @@ function toEvents(rows: any[], caps: NqCaps = {}, today = iso(todayNY())): Earni
 // ── 0024: the per-symbol supplement ─────────────────────────────────────
 const SUPP_KEY = CAL("cal:supp:v2"); // v2: v1 cached empty rows for ADRs answered under their home label
 const SUPP_LOCK = CAL("cal:supp:lock:v1");
-/** `symbol=` only returns upcoming dates, so the supplement covers ranges that touch the next ~4 months. */
-const SUPP_BACK = 7, SUPP_AHEAD = 120;
 
 async function readSupp(): Promise<SuppDoc> {
   try { const hit = await caches.default.match(SUPP_KEY); return hit ? dropUnscaled((await hit.json()) as SuppDoc) : {}; } catch { return {}; }
@@ -260,8 +258,6 @@ async function supplement(env: Env, ctx: ExecutionContext, today: string, refres
   shareSupp(env, ctx, next, today); // 0111
   return next;
 }
-
-const touchesSupp = (from: string, to: string, today: string) => to >= addDays(today, -SUPP_BACK) && from <= addDays(today, SUPP_AHEAD);
 
 /** One day's processed events. v3 (0058): judged rows carry Nasdaq's actual (`nA`), so settled days re-read it. The last-good copy moves too, or a fallback would serve the old mixed pairs. */
 const CAL_DAY = (day: string) => CAL(`cal:v3:${day}`);
@@ -1328,11 +1324,13 @@ async function calendar(url: URL, env: Env, ctx: ExecutionContext): Promise<Resp
   results.forEach((r, i) => (r.status === "fulfilled" ? (events.push(...r.value), loaded.add(days[i])) : warnings.push(r.reason instanceof FeedGone ? goneWarning(days[i]) : `Couldn't load ${days[i]} — showing the rest.`)));
   let pending = 0;
   let suppDoc: SuppDoc | null = null;
-  if (touchesSupp(from, to, today)) {
+  const reach = suppReach(from, to, today);
+  if (reach) {
     // After the range calls, never alongside them; and no new calls at all if any upstream call failed,
     // even one a stale copy covered (0024: a rate limit must not become more calls).
     // 0118: a day the feed has dropped isn't a failure (no rate limit behind it), so it doesn't stop the supplement.
-    const doc = await supplement(env, ctx, today, !health.failed && warnings.every(isGoneWarning));
+    // 0134: an older range ("read") merges the past rows the document keeps, with no `symbol=` call.
+    const doc = await supplement(env, ctx, today, reach === "refresh" && !health.failed && warnings.every(isGoneWarning));
     suppDoc = doc;
     events = mergeSupplement(events, doc, from, to, (d) => loaded.has(d));
     // Not fetched yet here (a cold cache): count them so an absent row never reads as "doesn't report".
