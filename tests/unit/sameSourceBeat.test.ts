@@ -198,7 +198,31 @@ describe("worker (0058)", () => {
     const r = await get("/api/ticker/AMD");
     const read = r.read.join(" ");
     expect(read).not.toContain("versus $1.84");
-    expect(read).toContain("Wall Street expects $2.95 a share, versus $2.09 last quarter.");
+    expect(read).toContain("Wall Street expects $2.95 a share, versus $2.09 last quarter on the same basis as that estimate.");
+    // 0136: the history row's own actual for that quarter is named beside it, never left unexplained.
+    expect(read).toContain("Nasdaq's figure for that quarter, in the report history, is $1.84");
     expect(r.history[0]).toMatchObject({ epsE: 1.68, epsA: 1.84 }); // the history table stays one source
+  });
+
+  it("/api/ticker: 0136 CRM: the Read names both actuals for last quarter and the one-off-sized gap isn't like for like", async () => {
+    calRows = [{ symbol: "CRM", date: "2026-12-03", hour: "amc", quarter: 3, year: 2027, epsEstimate: 3.47, epsActual: null, revenueEstimate: 10.2e9, revenueActual: null }];
+    surprises = [{ period: "2026-07-31", quarter: 2, year: 2027, actual: 5.9, estimate: 2.78, surprisePercent: 112 }];
+    nqSurprise = [{ fiscalQtrEnd: "Jul 2026", dateReported: "8/26/2026", eps: 4.95, consensusForecast: "2.35", percentageSurprise: "110.6" }];
+    const r = await get("/api/ticker/CRM");
+    const read = r.read.join(" ");
+    expect(read).toContain("versus $5.90 last quarter on the same basis as that estimate");
+    expect(read).toContain("Nasdaq's figure for that quarter, in the report history, is $4.95");
+    expect(read).toMatch(/aren't like for like/);
+    expect(r.history[0]).toMatchObject({ epsA: 4.95 });
+    expect(r.next).toMatchObject({ epsE: 3.47, lastA: 5.9 }); // the AI preview gets both actuals
+  });
+
+  it("/api/ticker: 0136 a matching actual sets no lastA", async () => {
+    calRows = [{ symbol: "ADBE", date: "2026-12-10", hour: "amc", quarter: 4, year: 2026, epsEstimate: 5.87, epsActual: null, revenueEstimate: 6e9, revenueActual: null }];
+    surprises = [{ period: "2026-08-31", quarter: 3, year: 2026, actual: 6.13, estimate: 5.9, surprisePercent: 3.9 }];
+    nqSurprise = [{ fiscalQtrEnd: "Aug 2026", dateReported: "9/10/2026", eps: 6.13, consensusForecast: "5.90", percentageSurprise: "3.9" }];
+    const r = await get("/api/ticker/ADBE");
+    expect(r.next.lastA).toBeUndefined();
+    expect(r.read.join(" ")).toContain("Wall Street expects $5.87 a share, versus $6.13 last quarter.");
   });
 });

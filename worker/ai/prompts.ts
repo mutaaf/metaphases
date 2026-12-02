@@ -2,7 +2,7 @@
 // rendered as compact readable lines, trimmed to a budget. The system prompt carries the
 // non-negotiables from AGENTS.md: plain English, cite the numbers, never advice, never invent.
 import type { ChatMessage } from "./providers";
-import { epsIn, isUsd, moneyIn } from "../../shared/currency";
+import { epsIn, isUsd, moneyIn, notLikeForLike } from "../../shared/currency";
 import { epsVerdict } from "../../shared/compare";
 import { surpriseWords } from "../../shared/basisWords";
 import type { Reaction } from "../../shared/types";
@@ -86,6 +86,13 @@ function tickerFacts(t: Obj): string[] {
   else if (t.next?.status === "results-pending") L.push(`${quarterLabel(t.next.quarter, t.next.periodEnd)} results were expected on ${clip(t.next.date, 10)} and are not in the data yet; do not describe this report as upcoming and do not guess the results.`);
   else if (t.next) L.push(`Next report: ${quarterLabel(t.next.quarter, t.next.periodEnd)} ${t.next.closed || t.next.overdue ? "(date not confirmed yet)" : `on ${clip(t.next.date, 10)} ${typeof t.next.feedDay === "string" ? `${clip(t.next.session || "time TBD", 4)}, date unconfirmed (Nasdaq's calendar lists this day and time; our feed projects ${clip(t.next.feedDay, 10)} with no time, and no company announcement has been found; don't state either date as fact, don't say results were expected on either day, and don't guess the results)` : t.next.nasdaq && t.next.nasdaq.date !== t.next.date ? `date unconfirmed (our feed says ${clip(t.next.date, 10)}, Nasdaq's calendar lists ${clip(t.next.nasdaq.date, 10)}, and no company announcement has been found; don't state either date as fact, don't say results were expected on either day, and don't guess the results)` : nextTimeContested(t.next) ? "time unconfirmed (our feed and Nasdaq list different sessions that day; don't state either as fact)" : `${clip(t.next.session || "time TBD", 4)}${t.next.hs === "n" && t.next.session ? " (expected: the time is from Nasdaq's calendar, no company announcement found yet; don't state it as fact)" : ""}`}`}; consensus EPS ${t.next.epsBasis ? "not quoted (this REIT's recent results were on a different measure from the feed's estimate, usually FFO vs net income; don't state an EPS estimate)" : epsIn(t.next.epsE, cur3(t.next.currency))}, revenue estimate ${moneyIn(t.next.revE, cur3(t.next.currency))}${isUsd(cur3(t.next.currency)) ? "" : ` (estimates in ${cur3(t.next.currency) || "local currency"}, not USD; never compare them with USD figures)`}.`);
   else L.push("Next report date: not available.");
+  // 0136: one quarter, two named actuals, and a wide gap is never a trend.
+  const h0 = (t.history ?? [])[0] as Obj | undefined, nE = t.next?.epsE, lastA = t.next?.lastA;
+  if (t.next && !t.next.epsBasis && typeof nE === "number" && isUsd(cur3(t.next.currency)) && h0 && !h0.cur && typeof h0.epsA === "number") {
+    const own = typeof lastA === "number" ? lastA : null;
+    if (own != null) L.push(`Last quarter's EPS on the same basis as the next estimate was ${epsIn(own, "USD")}; Nasdaq's figure for that quarter (the newest past report below) is ${epsIn(h0.epsA, "USD")}. The two sources report different figures: name the source if you quote either.`);
+    if (notLikeForLike(nE, own ?? h0.epsA) || notLikeForLike(nE, h0.epsA)) L.push("The next estimate and last quarter's EPS are far apart, so the quarters aren't like for like (one-off items or a seasonal swing can move a single quarter): don't present the change as a trend, a collapse or a surge.");
+  }
   // 0060: the two calendars disagree on the session; say how the moves were measured (enum-checked, never free text).
   const ms = t.moveSession as Obj | undefined, S: Record<string, string> = { bmo: "before the open", amc: "after the close" };
   if (ms && S[ms.feed] && S[ms.nasdaq]) L.push(ms.session && S[ms.session]

@@ -1,12 +1,12 @@
 ---
 id: 0136
 title: A sheet gives two different "last quarter" EPS for the same quarter (Salesforce $5.90 in the Read, $4.95 in its history; Broadcom, Chewy, Ciena too)
-status: ready
+status: shipped
 priority: P1
 size: S
 lens: data-quality
 created: 2026-12-02
-pr:
+pr: 255
 by: critic
 ---
 

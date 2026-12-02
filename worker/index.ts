@@ -18,7 +18,7 @@ import { storyKidsRecapSvg, storyKidsSvg, storyMacroSvg, storyMoodSvg, storyTick
 import { moodPlain, whatTheyDo, whenPlain } from "../shared/plain";
 import { handleAi } from "./ai";
 import { handleSupport, type KvLike } from "./support";
-import { epsIn, estimateCurrency, isUsd, readEstimate } from "../shared/currency";
+import { actualsSplit, epsIn, estimateCurrency, isUsd, readEstimate } from "../shared/currency";
 import { currencyBreak, dropsPb, sanitizeMetric, withoutOff } from "../shared/currencyBreak";
 import { companyCurrencyPairs, periodEnd, rateOn } from "../shared/adrPairs";
 import { ADS_SHARES, adsMemoEntry, adsMemoKey, fromAdsMemo, mergeAdsMemo, onAdsBasis, restoreAdsReports, type AdsMemo } from "../shared/adsBasis";
@@ -2021,7 +2021,8 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   const estLine = duePending || checking ? null
     : ffo ? ((pending ? pending.eE : upNext?.epsEstimate) != null ? `${name} is a REIT whose recent results came in on a different measure from the feed's estimate (usually funds from operations against net income a share), so we don't quote the estimate as the bar.` : null)
     // 0058: last quarter's actual on the upcoming estimate's basis (Finnhub's), never Nasdaq's ($2.95 vs $1.84 for AMD).
-    : readEstimate(name, pending ? pending.eE : upNext?.epsEstimate, currency, history[0] ? fhActual.get(history[0]) ?? null : null);
+    // 0136: and the history row's own actual for that quarter, so a split between the two is named, never left unexplained.
+    : readEstimate(name, pending ? pending.eE : upNext?.epsEstimate, currency, history[0] ? fhActual.get(history[0]) ?? null : null, history[0] && !history[0].cur ? history[0].epsA : null);
   if (estLine) read.push(estLine);
   if (beatRate) read.push(`It has beaten the estimate in ${beats} of its last ${judged.length} reports.`);
   // 0060: say how past moves were measured when the two calendars disagree on the time.
@@ -2054,6 +2055,8 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     read, warnings,
   };
   if (ffo && body.next) body.next.epsBasis = "ffo";
+  // 0136: last quarter's actual on the estimate's basis, when the history row names another, so the AI preview sees both.
+  if (body.next && !ffo && isUsd(currency) && history[0] && !history[0].cur) { const fa = fhActual.get(history[0]) ?? null; if (actualsSplit(fa, history[0].epsA)) body.next.lastA = fa!; }
   // 0053: the months each quarter covers, so the sheet never names it by the feed's fiscal year.
   if (body.next) { const pe = endOf(body.next.feedDay ?? body.next.date, body.next); if (pe) body.next.periodEnd = pe; }
   if (body.justReported) { const pe = endOf(body.justReported.date, body.justReported); if (pe) body.justReported.periodEnd = pe; }
