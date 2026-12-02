@@ -1,12 +1,12 @@
 ---
 id: 0138
 title: A report one day before the feed's date becomes a phantom "reports tonight" (CRDO reported Dec 1; Metaphases says Dec 2 after the close)
-status: ready
+status: shipped
 priority: P0
 size: M
 lens: data-quality
 created: 2026-12-02
-pr:
+pr: 257
 by: critic
 ---
 
@@ -40,3 +40,9 @@ A sweep of all 52 rows from Dec 2 to Dec 10 against Nasdaq's newest report found
 
 ## Out of scope
 Whether Nasdaq's $0.86 is the right actual (it's neither GAAP $0.80 nor non-GAAP $1.36). That's 0058/0136's basis question.
+
+## Shipped
+- `alreadyReported` (`shared/pending.ts`) takes Nasdaq's newest `fiscalQtrEnd`: a figureless feed row 1–3 days after Nasdaq's newest report is that report when the quarter ended at most 95 days before the row (`standsFor`, pastRows' period rule). No quarter known, or another quarter (a late filer catching up), keeps the row as before. The sheet's `next`, the Read and the unfurl follow.
+- Range-proof data: `data/date-overrides.json` CRDO Dec 1 (8-K ex. 99.1, call 2:00 p.m. PT settles after the close, `basis: "differs"`) and `data/settled-sessions.json` CRDO Dec 1 amc (accession 0001628280-26-076473, accepted 2026-12-01T21:11:31Z).
+- Calendar without a company date: the past check (0072/0076) already moves the row onto Nasdaq's day two trading days after it; the same-day move for a today row is not built (every today row would cost a history read against the 50-subrequest budget). See LESSONS 2026-12-02.
+- Tests: `tests/unit/sameQuarter0138.test.ts`.
