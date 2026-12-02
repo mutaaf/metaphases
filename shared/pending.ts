@@ -64,15 +64,26 @@ export const SAME_REPORT_AFTER = { min: 4, max: 30 };
  * misdated: no next date is known yet. Within 3 days it's the ±3-day match of a late feed (0039, 0120), never dropped.
  * `reported`: Nasdaq report dates, newest first.
  */
-export function alreadyReported(next: { date: string; source?: string; epsActual?: number | null; revenueActual?: number | null } | null | undefined, reported: string[], today: string): boolean {
+export function alreadyReported(next: { date: string; source?: string; epsActual?: number | null; revenueActual?: number | null } | null | undefined, reported: string[], today: string, newestPe?: string | null): boolean {
   // Review: no `date > today` exit, or the phantom comes back as "reports today" on its own day; the 4-day floor already
   // keeps a late feed's report-day row. A late filer catching up (two reports under 60 days apart) can have a real next
   // report soon after its newest, so it's left alone.
   if (!next || next.source || next.epsActual != null || next.revenueActual != null || !reported.length || next.date < today) return false;
   if (reported[1] && daysApart(reported[1], reported[0]) < 60) return false;
   const d = daysApart(reported[0], next.date);
+  // 0138: 1–3 days after, only the quarter can tell a late feed's report-day row from a phantom: Nasdaq's newest report
+  // is for the quarter the row stands for (CRDO: Oct 31 quarter out Dec 1, feed row Dec 2), so it's that report.
+  if (d >= 1 && d <= SAME_REPORT_NEAR_MAX) return standsFor(newestPe, next.date);
   return d >= SAME_REPORT_AFTER.min && d < SAME_REPORT_AFTER.max;
 }
+
+/** 0138: a feed row this many days after Nasdaq's newest report is checked by quarter (the ±3-day match of 0039/0120). */
+export const SAME_REPORT_NEAR_MAX = 3;
+/** 0138: a report day stands for the fiscal quarter that ended at most this many days before it (pastRows' PERIOD_LAG_MAX_DAYS). */
+const STANDS_FOR_MAX_DAYS = 95;
+/** 0138: `pe` (a fiscal quarter's last day, from Nasdaq's `fiscalQtrEnd`) is the quarter a report on `day` would be for. */
+export const standsFor = (pe: string | null | undefined, day: string) =>
+  typeof pe === "string" && /^\d{4}-\d{2}-\d{2}$/.test(pe) && pe < day && daysApart(pe, day) <= STANDS_FOR_MAX_DAYS;
 
 /** Calendar days (about 15 trading days) we look back through the cached calendar for the quarter's passed projected date. */
 export const LOOKBACK_DAYS = 21;

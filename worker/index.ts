@@ -46,7 +46,7 @@ import { buildIndex, companyDayFill, crossCheck, crossOne, keepNasdaq, nasdaqDay
 import { aliasMap, commitSupp, dropUnscaled, fetchedAt, homeListing, mergeShared, mergeSupplement, refreshEntry, staleSymbols, supplementSymbols, suppReach, suppRows, unfetched, SUPP_AHEAD, SUPP_BACK, SUPP_LOCK_S, type SuppDoc, type Universe } from "../shared/calendarSupplement";
 import { secureHtml } from "../shared/csp";
 import { markUnreadFigures, unreadKey } from "../shared/figuresUnread";
-import { FIGURES_CHECK_MAX, needsFiguresCheck, needsPastCheck, nqReports, phantomReport, reportDayRow, settleFiguresRow, settlePastRow, PAST_LOOKBACK_DAYS, type NqReport } from "../shared/pastRows";
+import { FIGURES_CHECK_MAX, needsFiguresCheck, needsPastCheck, nqPeriodEnd, nqReports, phantomReport, reportDayRow, settleFiguresRow, settlePastRow, PAST_LOOKBACK_DAYS, type NqReport } from "../shared/pastRows";
 import { oneReportOneRow, SAME_REPORT_DAYS } from "../shared/oneRow";
 import { INSIGHTS_TAG, isKidsPath } from "../shared/insights";
 import { borrowHistory, CALENDAR_NEXT, isDegraded, sheetTtl, staleUsable, standIn, SHEET_DEGRADED_TTL, SHEET_STALE_TTL, SHEET_TTL, type StaleSheet } from "../shared/sheetCache";
@@ -1560,7 +1560,10 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   }
   // 0123: a projected row for the quarter Nasdaq already dates (ZS Dec 2 after its Nov 23 report) is no next report.
   const nqReported = listOf(nasdaq?.data?.earningsSurpriseTable?.rows).slice(0, 2).map((r) => nqDate(r?.dateReported)).filter((d): d is string => d != null);
-  const nextE = cal.filter((e) => e.date >= today && !alreadyReported(e, nqReported, today)).sort((a, b) => a.date.localeCompare(b.date))[0];
+  // 0138: and the quarter Nasdaq's newest report was for, so a feed row a day or so after it (CRDO Dec 2 after its Dec 1
+  // report of the Oct 31 quarter) is that report, not the next one.
+  const nqNewestPe = nqDate(nasdaq?.data?.earningsSurpriseTable?.rows?.[0]?.dateReported) === nqReported[0] ? nqPeriodEnd(nasdaq?.data?.earningsSurpriseTable?.rows?.[0]?.fiscalQtrEnd) : null;
+  const nextE = cal.filter((e) => e.date >= today && !alreadyReported(e, nqReported, today, nqNewestPe)).sort((a, b) => a.date.localeCompare(b.date))[0];
   const lastE = cal.filter((e) => e.date < today).sort((a, b) => b.date.localeCompare(a.date))[0];
   // 0015/0059: the calendar's Nasdaq cross-check, from the cached days (folded or not: one slow day must not
   // blind every sheet). A blank session both feeds agree on is filled before the report-day state (0039) is

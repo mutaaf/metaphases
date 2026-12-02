@@ -8,5 +8,8 @@
   ],
   "INTU": [
     { "date": "2026-11-19", "hour": "amc", "filing": "0000896878-26-000043", "accepted": "2026-11-19T21:08:04Z", "call": "4:30 p.m. ET", "source": "https://www.sec.gov/Archives/edgar/data/896878/000089687826000043/", "note": "Intuit 8-K, items 2.02/8.01/9.01, accepted 4:08 p.m. ET Nov 19, with the 4:30 p.m. EST call that day (investor relations events list): after the close (0127)." }
+  ],
+  "CRDO": [
+    { "date": "2026-12-01", "hour": "amc", "filing": "0001628280-26-076473", "accepted": "2026-12-01T21:11:31Z", "call": "2:00 p.m. PT", "source": "https://www.sec.gov/Archives/edgar/data/1807794/000162828026076473/", "note": "Credo Technology 8-K, items 2.02/9.01, accepted 4:11 p.m. ET Dec 1, with its 2:00 p.m. PT (5:00 p.m. ET) call that day (ex. 99.1): after the close (0138)." }
   ]
 }

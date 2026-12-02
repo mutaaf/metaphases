@@ -79,12 +79,14 @@ const TODAY = "2026-11-25";
 const fh = (symbol: string, date: string, rev: number, hour = "amc") =>
   ({ symbol, date, hour, quarter: 3, year: 2026, epsEstimate: 0.1, epsActual: null, revenueEstimate: rev, revenueActual: null });
 const FH_ROWS = [
-  fh("CRDO", "2026-12-01", 5.4e8), // $20B, small revenue: admitted only once Nasdaq has sized it
+  // CRDO's shape (the bounce's company). 0138 gave CRDO a company date, which admits it whatever its size, so the gate
+  // is tested on a name with none.
+  fh("ALAB", "2026-12-01", 5.4e8), // $20B, small revenue: admitted only once Nasdaq has sized it
   fh("9961.HK", "2026-12-01", 1.93e10), // Trip.com under its Hong Kong listing
 ];
 const NQ: Record<string, { symbol: string; time: string; marketCap: string }[]> = {
   "2026-12-01": [
-    { symbol: "CRDO", time: "time-after-hours", marketCap: "$20,009,361,400" },
+    { symbol: "ALAB", time: "time-after-hours", marketCap: "$20,009,361,400" },
     { symbol: "TCOM", time: "time-after-hours", marketCap: "$25,647,894,500" },
   ],
 };
@@ -150,19 +152,19 @@ const warm = async () => {
 };
 
 describe("0110 bounce: every colo sizes a day any colo has loaded", () => {
-  it("CRDO is on Dec 1 on a colo whose Nasdaq calls fail, once another colo has loaded that day", async () => {
+  it("ALAB is on Dec 1 on a colo whose Nasdaq calls fail, once another colo has loaded that day", async () => {
     const cmh = await warm();
-    expect(syms(cmh).has("CRDO")).toBe(true);
+    expect(syms(cmh).has("ALAB")).toBe(true);
     on("YYZ"); down.add("YYZ");
     const yyz = await call(DEC1);
-    expect((yyz.events as EarningsEvent[]).filter((e) => e.s === "CRDO")).toEqual([expect.objectContaining({ d: "2026-12-01", h: "amc", t: 0 })]);
+    expect((yyz.events as EarningsEvent[]).filter((e) => e.s === "ALAB")).toEqual([expect.objectContaining({ d: "2026-12-01", h: "amc", t: 0 })]);
     // and it stays there read after read
-    for (let i = 0; i < 3; i++) { later(400); unlock(); expect(syms(await call(DEC1)).has("CRDO")).toBe(true); }
+    for (let i = 0; i < 3; i++) { later(400); unlock(); expect(syms(await call(DEC1)).has("ALAB")).toBe(true); }
   });
 
   it("with nothing shared yet, a colo that can't reach Nasdaq still falls back to the revenue gate", async () => {
     on("YYZ"); down.add("YYZ");
-    expect(syms(await call(DEC1)).has("CRDO")).toBe(false);
+    expect(syms(await call(DEC1)).has("ALAB")).toBe(false);
   });
 
   it("KV is written only when a colo holds caps it lacks: a warm colo's later reads, and a second colo's, write nothing", async () => {
