@@ -281,7 +281,7 @@ test("CRM: the Read names both last-quarter actuals and the bullet wraps without
     body.history = [{ date: "2026-08-26", session: "amc", period: "Jul 2026", epsE: 2.35, epsA: 4.95, surprisePct: null, move: null, basis: "differs" }];
     body.read = [
       "Salesforce reports Q3 on Thursday, Dec 3 after the close.",
-      "Wall Street expects $3.47 a share, versus $5.90 last quarter on the same basis as that estimate. Nasdaq's figure for that quarter, in the report history, is $4.95: the two count different items. The two quarters aren't like for like (one-off items or a seasonal swing can move a single quarter), so don't read the gap as a trend.",
+      "Wall Street expects $3.47 a share, versus $5.90 last quarter on the same basis as that estimate. Nasdaq's figure for that quarter, in the report history, is $4.95: the two sources report different figures. The two quarters aren't like for like (one-off items or a seasonal swing can move a single quarter), so don't read the gap as a trend.",
     ];
     await r.fulfill({ contentType: "application/json", body: JSON.stringify(body) });
   });

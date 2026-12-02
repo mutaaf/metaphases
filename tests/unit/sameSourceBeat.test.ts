@@ -214,5 +214,15 @@ describe("worker (0058)", () => {
     expect(read).toContain("Nasdaq's figure for that quarter, in the report history, is $4.95");
     expect(read).toMatch(/aren't like for like/);
     expect(r.history[0]).toMatchObject({ epsA: 4.95 });
+    expect(r.next).toMatchObject({ epsE: 3.47, lastA: 5.9 }); // the AI preview gets both actuals
+  });
+
+  it("/api/ticker: 0136 a matching actual sets no lastA", async () => {
+    calRows = [{ symbol: "ADBE", date: "2026-12-10", hour: "amc", quarter: 4, year: 2026, epsEstimate: 5.87, epsActual: null, revenueEstimate: 6e9, revenueActual: null }];
+    surprises = [{ period: "2026-08-31", quarter: 3, year: 2026, actual: 6.13, estimate: 5.9, surprisePercent: 3.9 }];
+    nqSurprise = [{ fiscalQtrEnd: "Aug 2026", dateReported: "9/10/2026", eps: 6.13, consensusForecast: "5.90", percentageSurprise: "3.9" }];
+    const r = await get("/api/ticker/ADBE");
+    expect(r.next.lastA).toBeUndefined();
+    expect(r.read.join(" ")).toContain("Wall Street expects $5.87 a share, versus $6.13 last quarter.");
   });
 });
