@@ -53,6 +53,19 @@ describe("0137 company-announced December dates", () => {
   }
 });
 
+describe("0137 a feed re-date never moves a company's date", () => {
+  for (const c of CASES) {
+    for (const shift of [-2, -1, 1, 2]) {
+      it(`${c.s}: the feed moves it ${shift > 0 ? "+" : ""}${shift} day(s) with no hour; the company's day and session win`, () => {
+        const d = new Date(c.date + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + shift);
+        const row = { ...feed.find((r) => r.symbol === c.s)!, date: d.toISOString().slice(0, 10), hour: "" };
+        const out = applyToRows(c.s, [row], FILE, today);
+        expect(out).toEqual([expect.objectContaining({ date: c.date, hour: c.h, source: FILE[c.s]?.source })]);
+      });
+    }
+  }
+});
+
 class MemCache {
   store = new Map<string, string>();
   async match(req: Request) { const v = this.store.get(req.url); return v === undefined ? undefined : new Response(v); }

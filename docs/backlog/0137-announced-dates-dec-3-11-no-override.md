@@ -29,10 +29,10 @@ Nasdaq `earnings-date` agrees with all seven.
 Add the seven entries to `data/date-overrides.json` (https source, `checked` ET date, `call` time, quarter labels as `/api/calendar` serves them). Then re-sweep the $5B+ rows of Dec 7–18 without `o` and record in the PR what was searched and found, by name. A sweep that finds nothing must link the search it ran.
 
 ## Acceptance criteria
-- [x] Live: `/api/calendar?from=2026-12-03&to=2026-12-11` has `o` on KR, AVGO, ADBE, CHWY, CIEN, SNPS and AZO, on 10 of 10 reads.
-- [x] Each sheet shows "Confirmed by the company · source" and the call time (the CRM sheet's format).
+- [ ] Live: `/api/calendar?from=2026-12-03&to=2026-12-11` has `o` on KR, AVGO, ADBE, CHWY, CIEN, SNPS and AZO, on 10 of 10 reads.
+- [ ] Each sheet shows "Confirmed by the company · source" and the call time (the CRM sheet's format).
 - [x] `npm test` override validation passes.
-- [x] Works at 390×844 and 1440×900.
+- [ ] Works at 390×844 and 1440×900.
 
 ## Test plan
 The existing override tests cover the format. Extend the 0117 override test, or add a sibling, to assert the new entries apply over a week range.
@@ -45,5 +45,5 @@ Nine entries in `data/date-overrides.json`: the seven above, each re-read on 202
 
 **Re-sweep of the $5B+ Dec 7–18 rows without `o`** (production `/api/calendar`, read 2026-12-02 12:25 UTC). The searches ran in web search, one query per company: "<company> <quarter> earnings release date / conference call December 2026".
 - Found and added: **BIRK** (6-K, Nov 3: Dec 10 before the open, call 8:00 a.m. ET) and **DRI** (PR Newswire, Nov 18: Dec 18 before the open, call 8:30 a.m. ET; the feed's hour was blank).
-- No company notice found (projections or last year's dates only): GME (Finnhub Dec 7, Nasdaq Dec 8: differs), CASY, COST, JBL, ORCL, GIS, NDSN, LEN (Finnhub Dec 16, Nasdaq Dec 15: differs), NKE, ACN, CTAS, FDS, MU, PAYX, CCL.
+- No company notice found (projections or last year's dates only; GME and LEN show `x: differs`). The search each ran: [GME](https://www.google.com/search?q=GameStop+third+quarter+fiscal+2026+results+release+date+December+2026), [CASY](https://www.google.com/search?q=Casey%27s+second+quarter+fiscal+2027+earnings+release+date+December+2026), [COST](https://www.google.com/search?q=Costco+first+quarter+fiscal+2027+operating+results+conference+call+December+10+2026), [JBL](https://www.google.com/search?q=Jabil+first+quarter+fiscal+2027+earnings+release+date+December+2026), [ORCL](https://www.google.com/search?q=Oracle+fiscal+2027+second+quarter+earnings+announcement+date+December+2026), [GIS](https://www.google.com/search?q=General+Mills+fiscal+2027+second+quarter+results+webcast+December+2026), [NDSN](https://www.google.com/search?q=Nordson+fourth+quarter+fiscal+2026+results+conference+call+December+2026), [LEN](https://www.google.com/search?q=Lennar+fourth+quarter+2026+earnings+release+date+conference+call+December+2026), [NKE](https://www.google.com/search?q=Nike+second+quarter+fiscal+2027+earnings+call+date+December+2026), [ACN](https://www.google.com/search?q=Accenture+first+quarter+fiscal+2027+results+conference+call+December+2026), [CTAS](https://www.google.com/search?q=Cintas+fiscal+2027+second+quarter+results+conference+call+December+2026), [FDS](https://www.google.com/search?q=FactSet+first+quarter+fiscal+2027+earnings+release+date+December+2026), [MU](https://www.google.com/search?q=Micron+fiscal+first+quarter+2027+earnings+conference+call+December+17+2026), [PAYX](https://www.google.com/search?q=Paychex+second+quarter+fiscal+2027+results+release+December+2026+conference+call), [CCL](https://www.google.com/search?q=Carnival+Corporation+fourth+quarter+2026+earnings+conference+call+December+2026).
 - Seen on the way: one read of `/api/calendar?from=2026-12-07&to=2026-12-18` warned "Couldn't load" for Dec 14–16, while the two single-week reads were clean. Left for the critic to re-check.
