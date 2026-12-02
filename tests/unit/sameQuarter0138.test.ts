@@ -138,6 +138,9 @@ describe("0138 through the worker", () => {
     const r = await json("/api/ticker/CRDO");
     expect(r.next == null || r.next.date > "2027-01-15").toBe(true);
     expect(r.history[0]).toMatchObject({ date: "2026-12-01" });
+    // Live after #257: the override made Dec 1 the sheet's last report and Nasdaq's $1.03 → $0.86 read as a −16.5% miss.
+    // The release headlines non-GAAP $1.36 (the override's `basis: "differs"`), so the pair is never graded.
+    expect(r.history[0]).toMatchObject({ basis: "differs", surprisePct: null });
     expect(JSON.stringify(r.read ?? "")).not.toMatch(/Dec(ember)? 2/);
     const html = await (await get("/t/CRDO")).text();
     expect(html).not.toMatch(/reports Wed, Dec 2/);
