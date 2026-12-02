@@ -32,7 +32,7 @@ import settledFile from "../data/settled-sessions.json" with { type: "json" };
 import { applySettledEvents, applySettledRows, settledHour, type SettledSessions } from "../shared/settledSessions";
 import { admitUntracked, capsGrow, capUsd, foldCaps, mergeCapDocs, nasdaqDayCaps, type CapDoc, type NqCaps } from "../shared/untrackedGate";
 import { mergeShare, NQW_STALE_MS, shareBudgetLeft, shareDocOk, sharedDays, shareGrows, staleDays, type NqShareDay, type NqShareDoc } from "../shared/nqShare";
-import { activeOverrides, applyToEvents, applyToRows, carryEstimates, closedDay, fillFromSheets, flagClosed, hasBareOverrideRow, newestEstimates, overrideSession, sheetEstimateOf, SHEET_ESTIMATE_KEEP_DAYS, withSheetEstimate, type DateOverrides, type SheetEstimates } from "../shared/dateOverrides";
+import { activeOverrides, applyToEvents, applyToRows, carryEstimates, closedDay, fillFromSheets, flagClosed, hasOpenOverrideRow, newestEstimates, overrideSession, sheetEstimateOf, SHEET_ESTIMATE_KEEP_DAYS, withSheetEstimate, type DateOverrides, type SheetEstimates } from "../shared/dateOverrides";
 import { dayShareText } from "../shared/dayShare";
 import { unconfirmedRow } from "../shared/closedRows";
 import { periodEndOf, periodWords } from "../shared/quarterLabel";
@@ -1289,6 +1289,12 @@ function rememberSheetEstimate(env: Env, symbol: string, next: TickerResponse["n
   })().catch(() => {}));
 }
 
+/** 0135: the currency a calendar row's estimates are in when the row doesn't say (`ec`): the company's own. */
+const estCur = (s: string): string => U[s]?.ec ?? "USD";
+/** 0135: whether a company-announced date falls in the range (with a week's slack either side for re-dated rows). */
+const hasOverrideIn = (from: string, to: string, today: string): boolean =>
+  Object.values(activeOverrides(OVERRIDES, today)).some((o) => o.date >= addDays(from, -7) && o.date <= addDays(to, 7));
+
 async function calendar(url: URL, env: Env, ctx: ExecutionContext): Promise<Response> {
   const from = url.searchParams.get("from") ?? iso(new Date());
   const to = url.searchParams.get("to") ?? addDays(from, 34);
@@ -1313,6 +1319,9 @@ async function calendar(url: URL, env: Env, ctx: ExecutionContext): Promise<Resp
   // handful of calls: a fetch here (bounded wait, plus its writes) took the budget the week reads need, and a cold
   // colo's week came back "Couldn't load" (live, 10:30 UTC 2026-11-27). The fill for a day no colo has runs after
   // the response instead (below).
+  // 0135: the sheets' estimates are read up front too (most reads in a report season have a company-dated row in range),
+  // so the week reads can't spend the budget first; a range with no company date in it reads nothing.
+  const sest = hasOverrideIn(from, to, today) ? sheetEstimates(env, ctx).catch(() => null) : null;
   const [w, memos, leads] = xRange
     ? await Promise.all([nasdaqWindow(today, ctx, false, inRange, env).catch(() => null), readMemos(env).catch(() => null), readLeads(env).catch(() => null)])
     : [null, null, null];
@@ -1355,7 +1364,8 @@ async function calendar(url: URL, env: Env, ctx: ExecutionContext): Promise<Resp
   fixed = await oneRowInRange(fixed, from, to, today, ctx, adsMemo, near).catch(() => oneReportOneRow(fixed.filter((e) => e.d >= from && e.d <= to)));
   // 0128: a company-dated row still bare after the neighbour read shows the estimate its sheet showed (no upstream call).
   // Bounce 1: per symbol, the newer reading of the document every colo shares (KV) and this colo's own copy.
-  if (hasBareOverrideRow(fixed)) fixed = fillFromSheets(fixed, await sheetEstimates(env, ctx));
+  // 0135: any company-dated row still waiting for figures shows the sheet's estimate, in its own currency (TD, BNS).
+  if (hasOpenOverrideRow(fixed)) fixed = fillFromSheets(fixed, await (sest ?? sheetEstimates(env, ctx)).catch(() => null), estCur);
   // 0103: a report Nasdaq confirmed is never missing because the feed (or the supplement) dropped it this time.
   if (adsMemo) fixed = restoreAdsReports(fixed, adsMemo, from, to, (d) => loaded.has(d));
   // 0015: only ranges that reach the next 14 days (or a month past them, for a projected date Nasdaq lists sooner).
