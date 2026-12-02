@@ -20,7 +20,7 @@
 // moves it. A row never lands on a weekend or market holiday. A moved row's session is
 // blanked: the history gives a day, not a time, and the feed's time belonged to the wrong day.
 import type { EarningsEvent } from "./types";
-import { daysApart, nqDate, tradingDaysSince } from "./pending";
+import { daysApart, nqDate, STANDS_FOR_MAX_DAYS, tradingDaysSince } from "./pending";
 import { closedDay } from "./dateOverrides";
 import { feedEstOffBasis } from "./compare";
 
@@ -76,7 +76,7 @@ export const MOVE_MAX_TRADING_DAYS = 10;
  */
 export const MOVE_MAX_DAYS = 7;
 /** A row stands for the fiscal quarter that ended at most this many days before it (10-K reports run to ~90). */
-export const PERIOD_LAG_MAX_DAYS = 95;
+export const PERIOD_LAG_MAX_DAYS = STANDS_FOR_MAX_DAYS;
 
 const tradingGap = (a: string, b: string) => (a <= b ? tradingDaysSince(a, b) : tradingDaysSince(b, a));
 /** A trading day: a weekday the NYSE is open (a holiday cell would show the row as closed-day noise, 0045). */

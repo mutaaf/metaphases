@@ -80,7 +80,7 @@ const fh = (symbol: string, date: string, rev: number, hour = "amc") =>
   ({ symbol, date, hour, quarter: 3, year: 2026, epsEstimate: 0.1, epsActual: null, revenueEstimate: rev, revenueActual: null });
 const FH_ROWS = [
   // CRDO's shape (the bounce's company). 0138 gave CRDO a company date, which admits it whatever its size, so the gate
-  // is tested on a name with none.
+  // is tested on a name with none (asserted below).
   fh("ALAB", "2026-12-01", 5.4e8), // $20B, small revenue: admitted only once Nasdaq has sized it
   fh("9961.HK", "2026-12-01", 1.93e10), // Trip.com under its Hong Kong listing
 ];
@@ -160,6 +160,11 @@ describe("0110 bounce: every colo sizes a day any colo has loaded", () => {
     expect((yyz.events as EarningsEvent[]).filter((e) => e.s === "ALAB")).toEqual([expect.objectContaining({ d: "2026-12-01", h: "amc", t: 0 })]);
     // and it stays there read after read
     for (let i = 0; i < 3; i++) { later(400); unlock(); expect(syms(await call(DEC1)).has("ALAB")).toBe(true); }
+  });
+
+  it("the gate's example has no company date (an override admits any size)", async () => {
+    const ov = (await import("../../data/date-overrides.json", { with: { type: "json" } })).default as Record<string, unknown>;
+    expect("ALAB" in ov).toBe(false);
   });
 
   it("with nothing shared yet, a colo that can't reach Nasdaq still falls back to the revenue gate", async () => {

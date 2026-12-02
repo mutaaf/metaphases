@@ -42,6 +42,11 @@ describe("0138 alreadyReported: a projection a day after the newest report, for 
     expect(alreadyReported({ ...next, date: "2026-12-10" }, reported, "2026-12-02", "2026-03-31")).toBe(true);
     expect(alreadyReported({ ...next, date: "2027-03-02" }, reported, "2026-12-02", "2026-10-31")).toBe(false);
   });
+  it("an unreadable quarter end keeps the row; a Friday report with a Monday feed row (3 days) is the same report", () => {
+    expect(alreadyReported(next, reported, "2026-12-02", "FY 2026")).toBe(false);
+    expect(alreadyReported(next, reported, "2026-12-02", "")).toBe(false);
+    expect(alreadyReported({ ...next, date: "2026-12-07" }, ["2026-12-04", "2026-09-04"], "2026-12-07", "2026-10-31")).toBe(true);
+  });
   it("standsFor: a quarter that ended up to 95 days before the day", () => {
     expect(standsFor("2026-10-31", "2026-12-02")).toBe(true);
     expect(standsFor("2026-07-31", "2026-12-02")).toBe(false);
@@ -113,6 +118,13 @@ describe("0138 through the worker", () => {
     expect(r.history[0]).toMatchObject({ date: "2026-12-01" });
     const html = await (await get("/t/DDOG")).text();
     expect(html).not.toMatch(/reports Wed, Dec 2/);
+  });
+
+  it("Nasdaq unread, or its newest row undated: the feed's row stays the next report, as before", async () => {
+    calRows = [feedRow("DDOG")];
+    const saved = NQ.slice();
+    NQ.splice(0, NQ.length, { ...saved[0], dateReported: "N/A" }, ...saved.slice(1));
+    try { expect((await json("/api/ticker/DDOG")).next?.date).toBe("2026-12-02"); } finally { NQ.splice(0, NQ.length, ...saved); }
   });
 
   it("the following quarter's projection is still the next report", async () => {

@@ -80,8 +80,10 @@ export function alreadyReported(next: { date: string; source?: string; epsActual
 /** 0138: a feed row this many days after Nasdaq's newest report is checked by quarter (the ±3-day match of 0039/0120). */
 export const SAME_REPORT_NEAR_MAX = 3;
 /** 0138: a report day stands for the fiscal quarter that ended at most this many days before it (pastRows' PERIOD_LAG_MAX_DAYS). */
-const STANDS_FOR_MAX_DAYS = 95;
-/** 0138: `pe` (a fiscal quarter's last day, from Nasdaq's `fiscalQtrEnd`) is the quarter a report on `day` would be for. */
+export const STANDS_FOR_MAX_DAYS = 95;
+/** 0138: `pe` (a fiscal quarter's last day, from Nasdaq's `fiscalQtrEnd`) is the quarter a report on `day` would be for. Within
+ *  3 days of a report for a quarter that ended under 95 days ago, the following quarter can't have ended yet, so the row's own
+ *  quarter number isn't needed. A late filer (two reports under 60 days apart) is left alone before this: conservative. */
 export const standsFor = (pe: string | null | undefined, day: string) =>
   typeof pe === "string" && /^\d{4}-\d{2}-\d{2}$/.test(pe) && pe < day && daysApart(pe, day) <= STANDS_FOR_MAX_DAYS;
 
