@@ -91,12 +91,36 @@ export function moneyIn(v: number | null | undefined, c?: Currency | null): stri
   return `${minus(v, body)}${p}${body}${suffix(c)}`;
 }
 
+/** 0136: a gap this wide between last quarter's actual and the estimate is not a like-for-like change. */
+const LIKE_FOR_LIKE = 1.5;
+/** 0136: within a cent and a half, two sources name the same actual. */
+const SAME_ACTUAL = 0.015;
+
+/** 0136: last quarter's actual is more than 1.5× the estimate, or under 0.67× (same sign, both off zero). */
+export function notLikeForLike(epsE: number, last: number): boolean {
+  if (Math.abs(epsE) < 0.01 || Math.abs(last) < 0.01 || Math.sign(epsE) !== Math.sign(last)) return false;
+  const r = last / epsE;
+  return r > LIKE_FOR_LIKE || r < 1 / LIKE_FOR_LIKE;
+}
+
 /**
  * The Read's estimate bullet. Only a USD estimate is set against last quarter's USD actual; a
  * foreign-currency estimate is named in its own currency and never compared with a dollar figure.
+ * `lastUsdEpsA` is last quarter's actual on the estimate's own basis (Finnhub's, 0058). `historyEpsA` is the
+ * actual the sheet's report history shows for that quarter (Nasdaq's). 0136: when they differ, the bullet
+ * names both, so one quarter never has two unexplained "last quarter" figures on one sheet; and a wide gap
+ * is never set out as a like-for-like change.
  */
-export function readEstimate(name: string, epsE: number | null | undefined, c: Currency | null | undefined, lastUsdEpsA: number | null | undefined): string | null {
+export function readEstimate(name: string, epsE: number | null | undefined, c: Currency | null | undefined, lastUsdEpsA: number | null | undefined, historyEpsA?: number | null): string | null {
   if (epsE == null || !Number.isFinite(epsE)) return null;
-  if (isUsd(c)) return lastUsdEpsA != null ? `Wall Street expects ${epsIn(epsE, "USD")} a share, versus ${epsIn(lastUsdEpsA, "USD")} last quarter.` : null;
-  return `Wall Street expects ${epsIn(epsE, c)} a share. That's in ${currencyName(c)}, the currency ${name} reports in, so don't compare it with the US-dollar share price.`;
+  if (!isUsd(c)) return `Wall Street expects ${epsIn(epsE, c)} a share. That's in ${currencyName(c)}, the currency ${name} reports in, so don't compare it with the US-dollar share price.`;
+  if (lastUsdEpsA == null || !Number.isFinite(lastUsdEpsA)) return null;
+  const head = `Wall Street expects ${epsIn(epsE, "USD")} a share, versus ${epsIn(lastUsdEpsA, "USD")} last quarter`;
+  const split = historyEpsA != null && Number.isFinite(historyEpsA) && Math.abs(historyEpsA - lastUsdEpsA) > SAME_ACTUAL;
+  const line = split
+    ? `${head} on the same basis as that estimate. Nasdaq's figure for that quarter, in the report history, is ${epsIn(historyEpsA, "USD")}: the two count different items.`
+    : `${head}.`;
+  return notLikeForLike(epsE, lastUsdEpsA)
+    ? `${line} The two quarters aren't like for like (one-off items or a seasonal swing can move a single quarter), so don't read the gap as a trend.`
+    : line;
 }

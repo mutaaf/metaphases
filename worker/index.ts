@@ -2021,7 +2021,8 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   const estLine = duePending || checking ? null
     : ffo ? ((pending ? pending.eE : upNext?.epsEstimate) != null ? `${name} is a REIT whose recent results came in on a different measure from the feed's estimate (usually funds from operations against net income a share), so we don't quote the estimate as the bar.` : null)
     // 0058: last quarter's actual on the upcoming estimate's basis (Finnhub's), never Nasdaq's ($2.95 vs $1.84 for AMD).
-    : readEstimate(name, pending ? pending.eE : upNext?.epsEstimate, currency, history[0] ? fhActual.get(history[0]) ?? null : null);
+    // 0136: and the history row's own actual for that quarter, so a split between the two is named, never left unexplained.
+    : readEstimate(name, pending ? pending.eE : upNext?.epsEstimate, currency, history[0] ? fhActual.get(history[0]) ?? null : null, history[0] && !history[0].cur ? history[0].epsA : null);
   if (estLine) read.push(estLine);
   if (beatRate) read.push(`It has beaten the estimate in ${beats} of its last ${judged.length} reports.`);
   // 0060: say how past moves were measured when the two calendars disagree on the time.

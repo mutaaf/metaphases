@@ -271,3 +271,27 @@ test("BRK.B: B-share EPS, and quarters with no known report day read as quarters
   await page.locator(".reactions").scrollIntoViewIfNeeded();
   await page.locator(".reactions").screenshot({ path: test.info().outputPath("brk-reactions.png") });
 });
+
+// 0136: when the Read's "last quarter" and the history row differ, the bullet names both, and it wraps on a phone.
+test("CRM: the Read names both last-quarter actuals and the bullet wraps without widening the sheet (0136)", async ({ page }) => {
+  await page.route("**/api/ticker/CRM", async (r) => {
+    const body = nvdaAs("CRM");
+    body.profile = { ...body.profile, name: "Salesforce" };
+    body.next = { date: "2026-12-03", session: "amc", quarter: 3, year: 2027, epsE: 3.47, revE: 10.2e9, currency: "USD" };
+    body.history = [{ date: "2026-08-26", session: "amc", period: "Jul 2026", epsE: 2.35, epsA: 4.95, surprisePct: null, move: null, basis: "differs" }];
+    body.read = [
+      "Salesforce reports Q3 on Thursday, Dec 3 after the close.",
+      "Wall Street expects $3.47 a share, versus $5.90 last quarter on the same basis as that estimate. Nasdaq's figure for that quarter, in the report history, is $4.95: the two count different items. The two quarters aren't like for like (one-off items or a seasonal swing can move a single quarter), so don't read the gap as a trend.",
+    ];
+    await r.fulfill({ contentType: "application/json", body: JSON.stringify(body) });
+  });
+  await page.goto("./t/CRM");
+  const read = page.getByText(/versus \$5\.90 last quarter/).first();
+  await expect(read).toBeVisible();
+  await expect(read).toContainText("$4.95");
+  await expect(page.locator(".rx-table")).toContainText("$4.95");
+  const w = await page.evaluate(() => Math.max(...[...document.querySelectorAll("[role=dialog]")].map((d) => d.scrollWidth - d.clientWidth), document.documentElement.scrollWidth - document.documentElement.clientWidth));
+  expect(w).toBeLessThanOrEqual(0);
+  await read.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: test.info().outputPath("crm-read.png") });
+});
