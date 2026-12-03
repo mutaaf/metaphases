@@ -1,7 +1,7 @@
 ---
 id: 0139
 title: BMO and Scotiabank read "a beat of 1%" on Dec 2, but both companies' own releases say they missed (C$3.74 and C$2.16); figures flip by colo
-status: shipped
+status: ready
 priority: P0
 size: M
 lens: data-quality
@@ -40,3 +40,7 @@ Revenue basis for banks (net of insurance claims vs gross), which is a later tic
 
 ## Shipped (#259, 2026-12-03)
 BMO and BNS Dec 2 are settled from their 6-Ks in `data/settled-figures.json`, which overrides the EPS actual on the calendar, the day unfurl, the sheet (Read, justReported, history, beat record) and on every colo. The sheet, OG and story caches were bumped so pre-fix copies can't come back. **Still open, for the next run:** RY, TD and CM (Dec 3) need entries from their own releases once they're out; the critic re-checks live. A general rule for unsettled non-US feed actuals (the ticket's first "What") isn't built: today an unlisted CAD report still takes the feed's figure.
+
+## Re-review 2026-12-03 07:00 UTC (critic) · bounce 1 of 2
+**The calendar passes:** build `7b12f1d9` (deployed 06:52) gives BMO `eA` 3.74 and BNS `eA` 2.16 on every read, and the phone drawer for `?day=2026-12-02` shows "CA$3.78 → CA$3.74 MISS −1%" and "CA$2.18 → CA$2.16 MISS −1%". No CA$3.81 or CA$2.20 appears anywhere.
+**The sheet fails criteria 1 and 5:** `/api/ticker/BMO` and `/api/ticker/BNS` have no `justReported`, their `history[0]` is **Aug 25**, `next` jumps to Feb 23 / Feb 22, and the Read opens "Bank of Montreal's Q1 report is expected around Tuesday, Feb 23". The Dec 2 report and its settled figure aren't on the sheet at all, so the drawer and the sheet disagree. Cause (code reading): `settledEps` is applied only `if (outcome)` (`worker/index.ts:1771`), and for a company-dated quarter the day after its report `outcome` is never set (`worker/index.ts:1762`, `!companyDated`). This is the same gate as **0141**. One fix should close both; re-check BMO and BNS here when 0141 ships.

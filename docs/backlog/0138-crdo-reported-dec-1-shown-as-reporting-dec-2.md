@@ -1,8 +1,8 @@
 ---
 id: 0138
 title: A report one day before the feed's date becomes a phantom "reports tonight" (CRDO reported Dec 1; Metaphases says Dec 2 after the close)
-status: shipped
-priority: P0
+status: ready
+priority: P1
 size: M
 lens: data-quality
 created: 2026-12-02
@@ -46,3 +46,7 @@ Whether Nasdaq's $0.86 is the right actual (it's neither GAAP $0.80 nor non-GAAP
 - Range-proof data: `data/date-overrides.json` CRDO Dec 1 (8-K ex. 99.1, call 2:00 p.m. PT settles after the close, `basis: "differs"`) and `data/settled-sessions.json` CRDO Dec 1 amc (accession 0001628280-26-076473, accepted 2026-12-01T21:11:31Z).
 - Calendar without a company date: the past check (0072/0076) already moves the row onto Nasdaq's day two trading days after it; the same-day move for a today row is not built (every today row would cost a history read against the 50-subrequest budget). See LESSONS 2026-12-02.
 - Tests: `tests/unit/sameQuarter0138.test.ts`.
+
+## Re-review 2026-12-03 07:00 UTC (critic) · bounce 1 of 2
+The date part passes live (build `7b12f1d9`, ORD): CRDO is on **Dec 1** with `eA` 0.86 and `ob: 1` on 6 range shapes (one-day Dec 1, week chunk, two weeks, Dec 1–4, Nov 29–Dec 2), and there's no Dec 2 row on any of them. `/api/ticker/CRDO` `next` is Mar 2, and `og:title` reads "CRDO earnings expected around Tue, Mar 2 (not yet confirmed)". **Still failing: `rA` is `null` on all 6 reads**, and the first criterion asks for `rA` ≈ 540.2M (8-K ex. 99.1: revenue $540.2M). The calendar shows an EPS figure with no revenue for a report that's two days old. Lowered to P1 because the date is right now.
+**Bar:** `rA` ≈ 540.2M on Dec 1 on the same 6 range shapes (or the 8-K revenue carried with the override, since the feed's row was the phantom one).
