@@ -1,12 +1,12 @@
 ---
 id: 0054
 title: Retrace's "month in one bar" clips "25 miss" to "25 MI" on phones, and its labels fail contrast in dark mode
-status: ready
+status: shipped
 priority: P1
 size: S
 lens: accessibility
 created: 2026-11-09
-pr:
+pr: 262
 by: critic
 ---
 
@@ -18,9 +18,9 @@ Critic check 2026-11-09 19:00 UTC, 390×844, `/retrace` (`src/pages/Retrace.tsx:
 - Label colours that reach 4.5:1 on each segment in both themes (dark text on the light dark-mode fills).
 
 ## Acceptance criteria
-- [ ] At 390×844 with a 122/46/25 split (and with a 190/2/1 split), every label's `scrollWidth <= clientWidth` and the full text "25 miss" is visible
-- [ ] Every bar label is ≥ 4.5:1 against its actual background in light and dark (e2e contrast check)
-- [ ] Works at 390×844 touch and 1440×900; empty month (0 reports) shows no bar
+- [x] At 390×844 with a 122/46/25 split (and with a 190/2/1 split), every label's `scrollWidth <= clientWidth` and the full text "25 miss" is visible
+- [x] Every bar label is ≥ 4.5:1 against its actual background in light and dark (e2e contrast check)
+- [x] Works at 390×844 touch and 1440×900; empty month (0 reports) shows no bar
 
 ## Test plan
 e2e on fixtures: measure label overflow and computed contrast at 390×844 in both colour schemes.

@@ -13,6 +13,8 @@ import { EventRow } from "../components/Calendar";
 import { PageHero } from "../components/Hero";
 import { SeasonScoreboard } from "../components/Depth";
 
+const RESULTS = ["beat", "mixed", "miss"] as const;
+
 const fmtMD = (d: string) => parse(d).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
 export default function RetracePage() {
@@ -35,7 +37,13 @@ export default function RetracePage() {
   const mName = MONTHS[m.getMonth()];
   const span = `${fmtMD(view.from)} – ${fmtMD(view.to)}`;
   const done = view.events;
-  const by = (k: string) => done.filter((e) => resultOf(e) === k).length;
+  const tally = useMemo(() => {
+    const c: Record<string, number> = { beat: 0, mixed: 0, miss: 0 };
+    for (const e of done) { const r = resultOf(e); if (r) c[r]++; }
+    return c;
+  }, [done]);
+  const by = (k: string) => tally[k] ?? 0;
+  const judged = RESULTS.reduce((n, k) => n + by(k), 0);
   // 0049: an EPS on another basis from its estimate (REIT FFO vs GAAP) is neither a beat nor counted.
   const epsV = done.map(epsOf);
   const epsJ = epsV.filter(epsJudged);
@@ -98,12 +106,16 @@ export default function RetracePage() {
           </div>
           <p className="muted small retrace-basis">Beats and misses are judged against the <Term k="beat">estimate as it stood before the report</Term> wherever we have it, not one revised afterwards.</p>
           <section className="card">
-            <h4 className="eyebrow">{trailing ? "30 days in one bar" : "The month in one bar"}</h4>
-            <div className="big-strip">
-              <span className="res-beat" style={{ flex: by("beat") }}>{by("beat")} beat</span>
-              <span className="res-mixed" style={{ flex: by("mixed") }}>{by("mixed")} mixed</span>
-              <span className="res-miss" style={{ flex: by("miss") }}>{by("miss")} miss</span>
-            </div>
+            <h4 className="eyebrow" id="big-strip-title">{trailing ? "30 days in one bar" : "The month in one bar"}</h4>
+            {/* 0054: the segments are pure colour; the counts sit in a legend below, so a thin segment never clips its number. */}
+            {judged > 0 && <>
+              <div className="big-strip" aria-hidden="true">
+                {RESULTS.filter((k) => by(k) > 0).map((k) => <span key={k} className={`res-${k}`} style={{ flex: by(k) }} />)}
+              </div>
+              <ul className="big-legend" aria-labelledby="big-strip-title">
+                {RESULTS.map((k) => <li key={k} data-res={k}><i className={`res-${k}`} aria-hidden="true" />{by(k)} {k}</li>)}
+              </ul>
+            </>}
             <p className="muted small">Analysts set the bar low on purpose: historically about three in four companies beat on EPS. The interesting signal is who <i>doesn't</i>.</p>
           </section>
           <div className="two-col">
