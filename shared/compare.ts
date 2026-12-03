@@ -16,9 +16,10 @@ export const REV_BASIS_MAX = 0.12;
 export type RevVerdict = "beat" | "miss" | "not-comparable" | "revised" | null;
 
 /** null = nothing to judge yet (no actual or no estimate). */
-export function revenueVerdict(e: Pick<EarningsEvent, "rA" | "rE"> & { pr?: EarningsEvent["pr"] }, cur?: Currency | null): RevVerdict {
+export function revenueVerdict(e: Pick<EarningsEvent, "rA" | "rE"> & { pr?: EarningsEvent["pr"]; ac?: string }, cur?: Currency | null): RevVerdict {
   const { rA, rE } = e;
   if (rA == null || rE == null || !Number.isFinite(rA) || !Number.isFinite(rE)) return null;
+  if (e.ac !== undefined) return "not-comparable"; // 0140
   if (!isUsd(cur) || rE <= 0 || rA <= 0 || Math.abs(rA / rE - 1) > REV_BASIS_MAX) return "not-comparable";
   if (rA < rE && e.pr !== "s" && rA / rE - 1 > -REV_REVISED_BAND) return "revised";
   return rA >= rE ? "beat" : "miss";
@@ -352,12 +353,15 @@ export interface EpsJudgment {
   act?: number;
   /** 0058: the estimate is Nasdaq's and Nasdaq's actual isn't posted yet, so the report isn't judged yet. */
   pending?: true;
+  /** 0140: not comparable because the actual is in another currency (`ac`), not because of its basis. */
+  fx?: true;
 }
 
 /** 0058: " vs $X expected" for a title or share line, on one basis: the judged pair's actual is named, a pending pair says nothing. */
-export function vsExpected(r: { epsA: number | null; epsE: number | null; nE?: number | null; nA?: number | null; reit?: boolean }, fmt: (v: number) => string): string {
-  const j = epsVerdict({ eA: r.epsA, eE: r.epsE, nE: r.nE, nA: r.nA, reit: r.reit });
-  if (j.pending || j.est == null || r.epsA == null) return "";
+export function vsExpected(r: { epsA: number | null; epsE: number | null; nE?: number | null; nA?: number | null; reit?: boolean; ac?: string }, fmt: (v: number) => string): string {
+  const j = epsVerdict({ eA: r.epsA, eE: r.epsE, nE: r.nE, nA: r.nA, reit: r.reit, ac: r.ac });
+  // 0140: an actual in another currency is never set beside the estimate.
+  if (j.pending || j.fx || j.est == null || r.epsA == null) return "";
   return j.act != null ? ` (${fmt(j.act)} on the estimate's basis) vs ${fmt(j.est)} expected` : ` vs ${fmt(j.via ? j.est : (r.epsE as number))} expected`;
 }
 
@@ -372,9 +376,12 @@ const judge = (a: number, e: number, pct = true): EpsJudgment => ({ v: a >= e ? 
  * `reit`: a REIT, whose actual is often FFO against a GAAP estimate even inside EPS_BAND (PSA $2.42 → $4.34
  * Core FFO, "+80%"), so it only counts as the same basis within EPS_BASIS_MAX.
  */
-export function epsVerdict(e: { eA: number | null | undefined; eE: number | null | undefined; nE?: number | null; nA?: number | null; reit?: boolean; /** 0125: Nasdaq's pair replaced a feed estimate on another basis. */ ob?: 1; /** 0094: both figures come from Nasdaq's own row for the quarter. */ same?: "nasdaq"; /** 0094: "n" = a calendar row judged on Nasdaq's estimate and actual (0058), so one source too. */ pr?: string }): EpsJudgment {
+export function epsVerdict(e: { eA: number | null | undefined; eE: number | null | undefined; nE?: number | null; nA?: number | null; reit?: boolean; /** 0125: Nasdaq's pair replaced a feed estimate on another basis. */ ob?: 1; /** 0094: both figures come from Nasdaq's own row for the quarter. */ same?: "nasdaq"; /** 0094: "n" = a calendar row judged on Nasdaq's estimate and actual (0058), so one source too. */ pr?: string; /** 0140: the actual is in this currency, not the estimate's. */ ac?: string }): EpsJudgment {
   const { eA, eE, nE } = e;
   if (!fin(eA) || !fin(eE)) return { v: null, est: fin(eE) ? eE : null, pct: null };
+  // 0140: an actual in another currency from its estimate (VinFast's dong against a dollar consensus) is never judged,
+  // and it's a currency difference, not a basis one (0125).
+  if (e.ac !== undefined) return { v: "not-comparable", est: eE, pct: null, fx: true };
   // 0058: an estimate from Nasdaq is judged with Nasdaq's actual, never against the other feed's figure.
   // No Nasdaq actual yet: nothing to judge yet (not "basis differs": Nasdaq posts it a day or two later).
   if (e.nA === null) return { v: null, est: eE, pct: null, pending: true };
