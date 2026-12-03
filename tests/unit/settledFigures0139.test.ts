@@ -127,4 +127,21 @@ describe("0139 on the worker", () => {
       expect(read).toMatch(/adjusted figure from the company's own release/);
     });
   }
+
+  // Review: the HEL case. A colo whose feed has no actual for the day still gives the release's figure everywhere,
+  // the history row and beat record included (calendarRowNear used to skip a cached row with no actual).
+  it("a colo whose feed has no actual yet gives the same figures, history and record", async () => {
+    const saved = FH_ROWS.map((r) => r.epsActual);
+    for (const r of FH_ROWS) (r as { epsActual: number | null }).epsActual = null;
+    try {
+      const r = await warm();
+      const by = Object.fromEntries(r.events.filter((e: EarningsEvent) => ["BMO", "BNS"].includes(e.s)).map((e: EarningsEvent) => [e.s, e]));
+      expect(by.BMO.eA).toBe(3.74);
+      expect(by.BNS.eA).toBe(2.16);
+      const t = await call("/api/ticker/BMO");
+      expect(t.justReported).toMatchObject({ epsA: 3.74 });
+      expect(t.history[0]).toMatchObject({ date: "2026-12-02", epsA: 3.74 });
+      expect(t.beatRate).toEqual({ beats: 0, total: 1 });
+    } finally { FH_ROWS.forEach((r, i) => { (r as { epsActual: number | null }).epsActual = saved[i]; }); }
+  });
 });
