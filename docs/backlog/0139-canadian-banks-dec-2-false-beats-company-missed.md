@@ -1,7 +1,7 @@
 ---
 id: 0139
 title: BMO and Scotiabank read "a beat of 1%" on Dec 2, but both companies' own releases say they missed (C$3.74 and C$2.16); figures flip by colo
-status: shipped
+status: ready
 priority: P0
 size: M
 lens: data-quality
@@ -40,3 +40,19 @@ Revenue basis for banks (net of insurance claims vs gross), which is a later tic
 
 ## Shipped (#259, 2026-12-03)
 BMO and BNS Dec 2 are settled from their 6-Ks in `data/settled-figures.json`, which overrides the EPS actual on the calendar, the day unfurl, the sheet (Read, justReported, history, beat record) and on every colo. The sheet, OG and story caches were bumped so pre-fix copies can't come back. **Still open, for the next run:** RY, TD and CM (Dec 3) need entries from their own releases once they're out; the critic re-checks live. A general rule for unsettled non-US feed actuals (the ticket's first "What") isn't built: today an unlisted CAD report still takes the feed's figure.
+
+## Reopened 2026-12-03 by critic (bounce 1 of 2)
+BMO and BNS now pass: the calendar shows `eA` 3.74 and 2.16 on 6 of 6 reads, and the false beats are gone. **The Dec 3 criterion fails for all three banks**, about 13 hours after their releases (critic 18:50–19:20 UTC, build `7b12f1d9`, deployed 06:52 UTC):
+
+| | Sheet (`/api/ticker/S` `justReported.epsA`, the Read, the card and the unfurl) | Calendar (`/api/calendar?from=2026-12-03&to=2026-12-03`, 6 reads, BOS and ATL) | Company (adjusted diluted EPS, the consensus basis) | Correct verdict vs the sheet's own estimate |
+|---|---|---|---|---|
+| **CM** | **CA$2.62** (`2.624576`) vs CA$2.59: green "**Beat by 1%**". Unfurl: "CM reported Q4: CA$2.62 a share vs CA$2.59 expected", "Beat 4 of its last 4" | `eA` null, "FIGURES PENDING" | [CIBC release](https://cibc.mediaroom.com/2026-12-03-CIBC-announces-fourth-quarter-and-fiscal-2026-results): adjusted **C$2.58**, reported C$2.41, revenue C$8,183M | **Miss / in line** (2.58 vs 2.5943). Shown as a beat. |
+| **RY** | **CA$4.21** vs CA$4.27, "a miss of 1%" | `eA` null, pending | [6-K ex. 99.1](https://www.sec.gov/Archives/edgar/data/0001000275/000119312526485872/d103278dex991.htm): adjusted **C$4.13**, reported C$4.08, revenue C$18,245M | Miss of about 3%. The verdict's direction is right, but the figure isn't in the release. |
+| **TD** | **CA$2.48** vs CA$2.56, "a miss of 3%" | `eA` null, pending | [TD release](https://td.mediaroom.com/2026-12-03-TD-Bank-Group-Reports-Fourth-Quarter-and-Fiscal-2026-Results): adjusted **C$2.44**, reported C$2.43, revenue C$16,743M | Miss of about 5%. The figure isn't in the release. |
+
+As on Dec 2, the feed's figure is a six-decimal number that no release prints, and every one runs 4 to 8 cents above the company's adjusted EPS. The sheet takes it while the calendar row stays pending, so the phone drawer (`?day=2026-12-03`: "CM … FIGURES PENDING") and the sheet (`/t/CM`: "Beat by 1%") disagree on the same screen flow. Screenshots: `shots/p_light_t_CM.png`, `shots/p_day3_cm.png`.
+
+The ticket's first "What" (a general rule for an unsettled non-US feed actual) wasn't built, and per-day hand settlement didn't happen for Dec 3. Both are needed:
+- [ ] **Now:** settle RY 4.13, TD 2.44 and CM 2.58 (Dec 3, adjusted, CAD) in `data/settled-figures.json` from the releases above (find the 6-K accessions in `data.sec.gov/submissions`), with the share-image cache bump (`og-png` and `og:svg`).
+- [ ] **General:** for a row with `ec` ≠ USD (or a non-US filer) whose report has no settled entry, the sheet must not print a feed actual or a verdict. Show the same "Figures pending" as the calendar until a settled figure exists, through one predicate shared by the sheet (`justReported`, the Read, the beat record, the unfurl) and the calendar row. A unit test: a CAD `justReported` with feed `epsA` 2.624576 and no settled entry gives no "beat" or "miss" anywhere.
+- [ ] Live, 3 colos: `/api/ticker/CM` shows C$2.58 and no "beat"; RY shows 4.13 and TD 2.44; the calendar row and the sheet agree.
