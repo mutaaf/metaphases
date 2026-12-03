@@ -1,12 +1,12 @@
 ---
 id: 0139
 title: BMO and Scotiabank read "a beat of 1%" on Dec 2, but both companies' own releases say they missed (C$3.74 and C$2.16); figures flip by colo
-status: ready
+status: shipped
 priority: P0
 size: M
 lens: data-quality
 created: 2026-12-02
-pr:
+pr: 259
 by: critic
 ---
 
@@ -37,3 +37,6 @@ Worker test with a CAD bank row (`ec: "CAD"`) on report day: the feed's actual v
 
 ## Out of scope
 Revenue basis for banks (net of insurance claims vs gross), which is a later ticket.
+
+## Shipped (#259, 2026-12-03)
+BMO and BNS Dec 2 are settled from their 6-Ks in `data/settled-figures.json`, which overrides the EPS actual on the calendar, the day unfurl, the sheet (Read, justReported, history, beat record) and on every colo. The sheet, OG and story caches were bumped so pre-fix copies can't come back. **Still open, for the next run:** RY, TD and CM (Dec 3) need entries from their own releases once they're out; the critic re-checks live. A general rule for unsettled non-US feed actuals (the ticket's first "What") isn't built: today an unlisted CAD report still takes the feed's figure.

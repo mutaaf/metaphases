@@ -1,0 +1,85 @@
+// 0139: a past report's EPS settled from the company's own release. The feed's actual for a non-US filer can be a
+// figure the company never published (BMO Dec 2: Finnhub CA$3.807954 against the release's adjusted C$3.74; BNS:
+// CA$2.196 against adjusted $2.16), and it comes and goes by colo, so the calendar called a miss a "beat of 1%" on
+// some reads and "Figures pending" on others. An entry here is the company's figure on the basis the consensus uses
+// (adjusted diluted EPS for Canada's banks), read from the filing, and it replaces whatever the feed says for that
+// report on the calendar, the sheet and The Read, on every colo. Entries never expire, like settled sessions.
+// Curated by hand from the company's release or its 6-K / 8-K exhibit: `data/settled-figures.json`, checked by
+// `validateFigures`. Revenue is left as the feed has it (a bank's revenue basis is a separate question).
+import type { EarningsEvent } from "./types";
+
+export interface SettledFigure {
+  date: string; // YYYY-MM-DD, the report day (the release's date)
+  quarter: number; // the feed's quarter label for this report
+  year: number;
+  /** EPS as the release prints it, on `basis`. */
+  eps: number;
+  /** ISO currency of `eps` ("CAD"). */
+  currency: string;
+  /** Which of the release's per-share figures this is: the one the consensus is set on. */
+  basis: "adjusted" | "reported";
+  /** The 6-K or 8-K accession number carrying the release ("0001193125-26-484394"). */
+  filing: string;
+  /** https URL of the release or the filing's exhibit. */
+  source: string;
+  checked: string; // YYYY-MM-DD the source was read
+  note?: string;
+}
+export type SettledFigures = Record<string, SettledFigure[]>;
+
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+const ACCESSION = /^\d{10}-\d{2}-\d{6}$/;
+
+/** The settled EPS of `sym`'s report on `date`, once that day has come. */
+export function settledEps(all: SettledFigures, sym: string, date: string | undefined, today: string): SettledFigure | undefined {
+  if (!date || date > today) return undefined;
+  return all[sym]?.find((f) => f.date === date);
+}
+
+/**
+ * Calendar rows: a row on a settled report day, in the figure's currency, carries the company's EPS. The marks that
+ * said its EPS was something else go with it: Nasdaq's pair or figure on another basis (`nA`, `nE`, `ob`), figures
+ * that didn't load (`fu`), and a phantom-report verdict (`od`, `pf`, `nx`): the filing says the report happened.
+ * A row whose pair is in another currency (`ec: "USD"`, dollars per ADR) is left alone.
+ */
+export function applySettledFigures(events: EarningsEvent[], all: SettledFigures, today: string, curOf: (s: string) => string = () => "USD"): EarningsEvent[] {
+  return events.map((e) => {
+    const f = settledEps(all, e.s, e.d, today);
+    if (!f || (e.ec ?? curOf(e.s)) !== f.currency) return e;
+    const { nA: _nA, nE: _nE, ob: _ob, fu: _fu, od: _od, pf: _pf, nx: _nx, ...rest } = e;
+    return { ...rest, eA: f.eps };
+  });
+}
+
+/** Gate for the committed file: problems as "SYM date: message". */
+export function validateFigures(raw: unknown, today: string): string[] {
+  const errs: string[] = [];
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return ["file: must be an object keyed by symbol"];
+  for (const [s, list] of Object.entries(raw as Record<string, any>)) {
+    if (s.startsWith("_")) continue;
+    if (!/^[A-Z][A-Z0-9.\-]{0,9}$/.test(s)) errs.push(`${s}: symbol must be upper case`);
+    if (!Array.isArray(list)) { errs.push(`${s}: must be a list of reports`); continue; }
+    const seen = new Set<string>();
+    for (const v of list) {
+      const bad = (m: string) => errs.push(`${s} ${v?.date ?? "?"}: ${m}`);
+      if (!v || typeof v !== "object") { bad("entry must be an object"); continue; }
+      if (typeof v.date !== "string" || !ISO.test(v.date)) { bad("date must be YYYY-MM-DD"); continue; }
+      if (seen.has(v.date)) bad("listed twice");
+      seen.add(v.date);
+      if (v.date > today) bad("a report that hasn't happened has no figures");
+      if (!Number.isInteger(v.quarter) || v.quarter < 1 || v.quarter > 4) bad("quarter must be 1–4");
+      if (!Number.isInteger(v.year)) bad("year must be a number");
+      if (typeof v.eps !== "number" || !Number.isFinite(v.eps)) bad("eps must be a number");
+      // A release prints cents: more decimals means a converted or vendor figure, the very thing this file replaces.
+      else if (Math.abs(Math.round(v.eps * 100) - v.eps * 100) > 1e-6) bad("eps must be the release's figure, to the cent");
+      if (typeof v.currency !== "string" || !/^[A-Z]{3}$/.test(v.currency)) bad("currency must be an ISO code (CAD)");
+      if (!["adjusted", "reported"].includes(v.basis)) bad("basis must be adjusted or reported");
+      if (typeof v.filing !== "string" || !ACCESSION.test(v.filing)) bad("filing must be the 6-K or 8-K accession number (0001193125-26-484394)");
+      if (typeof v.source !== "string" || !/^https:\/\/[^\s]+\.[^\s]+/.test(v.source)) bad("source must be an https URL of the release or filing");
+      if (typeof v.checked !== "string" || !ISO.test(v.checked)) bad("checked must be YYYY-MM-DD");
+      else if (v.checked < v.date) bad("checked before the report came out");
+      else if (v.checked > today) bad(`checked ${v.checked} is in the future`);
+    }
+  }
+  return errs;
+}
