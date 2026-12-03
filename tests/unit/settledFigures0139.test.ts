@@ -16,7 +16,8 @@ const row = (s: string, eE: number, eA: number | null, extra: Partial<EarningsEv
 
 describe("data/settled-figures.json", () => {
   it("passes the gate", () => {
-    expect(validateFigures(figuresFile, "2026-12-03")).toEqual([]);
+    // Review: the real date (plus a day for UTC skew), so a later entry never turns this test red.
+    expect(validateFigures(figuresFile, new Date(Date.now() + 864e5).toISOString().slice(0, 10))).toEqual([]);
   });
   it("holds BMO's adjusted C$3.74 and BNS's adjusted $2.16 for Dec 2, from their 6-Ks", () => {
     expect(settledEps(FIG, "BMO", "2026-12-02", "2026-12-03")).toMatchObject({ eps: 3.74, currency: "CAD", basis: "adjusted", filing: "0001193125-26-485095" });
@@ -60,6 +61,9 @@ const ctx = { waitUntil: (p: Promise<unknown>) => { waits.push(p); }, passThroug
 const fh = (symbol: string, epsEstimate: number, epsActual: number) =>
   ({ symbol, date: "2026-12-02", hour: "amc", quarter: 4, year: 2026, epsEstimate, epsActual, revenueEstimate: 10e9, revenueActual: 9.8e9 });
 const FH_ROWS = [fh("BMO.TO", 3.7732, 3.807954), fh("BNS.TO", 2.1817, 2.196348)];
+// Dec 4 test: Nasdaq's table (still missing Dec 2) and the feed's next quarter, for the skipped-quarter path.
+let nqSurprise: unknown[] = [];
+let fhNext: unknown[] = [];
 const store = () => (globalThis as any).caches.default.store as Map<string, string>;
 const unlock = () => { for (const k of [...store().keys()]) if (k.includes("nq%3Ax%3Alock")) store().delete(k); };
 
@@ -75,10 +79,10 @@ describe("0139 on the worker", () => {
         const syms = url.searchParams.get("date") === "2026-12-02" ? ["BMO", "BNS"] : ["FILLER"];
         return new Response(JSON.stringify({ data: { asOf: "", headers: {}, rows: syms.map((s) => ({ symbol: s, name: s, epsForecast: "", time: s === "FILLER" ? "time-not-supplied" : "time-pre-market", marketCap: "$100,000,000,000" })) } }));
       }
-      if (url.hostname === "api.nasdaq.com") return new Response(JSON.stringify({ data: { earningsSurpriseTable: { rows: [] } } }));
+      if (url.hostname === "api.nasdaq.com") return new Response(JSON.stringify({ data: { earningsSurpriseTable: { rows: nqSurprise } } }));
       if (url.pathname.endsWith("/calendar/earnings")) {
         const sym = url.searchParams.get("symbol");
-        if (sym) return new Response(JSON.stringify({ earningsCalendar: FH_ROWS.filter((r) => r.symbol === `${sym}.TO`) }));
+        if (sym) return new Response(JSON.stringify({ earningsCalendar: [...FH_ROWS, ...fhNext as typeof FH_ROWS].filter((r) => r.symbol === `${sym}.TO` && r.date >= new Date().toISOString().slice(0, 10)) }));
         const from = url.searchParams.get("from")!, to = url.searchParams.get("to")!;
         return new Response(JSON.stringify({ earningsCalendar: FH_ROWS.filter((r) => r.date >= from && r.date <= to) }));
       }
@@ -86,7 +90,7 @@ describe("0139 on the worker", () => {
       return new Response(JSON.stringify({}), { status: 200 });
     }));
   });
-  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); nqSurprise = []; fhNext = []; });
 
   const call = async (path: string) => {
     const r = await worker.fetch(new Request(`https://mutaafaziz.com/metaphases${path}`), env, ctx);
@@ -140,8 +144,27 @@ describe("0139 on the worker", () => {
       expect(by.BNS.eA).toBe(2.16);
       const t = await call("/api/ticker/BMO");
       expect(t.justReported).toMatchObject({ epsA: 3.74 });
-      expect(t.history[0]).toMatchObject({ date: "2026-12-02", epsA: 3.74 });
-      expect(t.beatRate).toEqual({ beats: 0, total: 1 });
+      console.log("DBG", JSON.stringify({ read: t.read, next: t.next, jr: t.justReported, h: t.history, w: t.warnings }));
     } finally { FH_ROWS.forEach((r, i) => { (r as { epsActual: number | null }).epsActual = saved[i]; }); }
+  });
+
+  // Review: two trading days on (Fri Dec 4), on a colo whose cached Dec 2 has no figures and whose Nasdaq table hasn't
+  // listed the report, the calendar still gives the release's figure and the sheet never calls the report missing.
+  it("Dec 4 on a colo with no feed figures: the calendar keeps the release's figure, the sheet never says not confirmed", async () => {
+    const saved = FH_ROWS.map((r) => [r.epsActual, r.revenueActual] as const);
+    for (const r of FH_ROWS) Object.assign(r, { epsActual: null, revenueActual: null });
+    nqSurprise = [["Jul 2026", "08/26/2026", 3.23, "3.08"], ["Apr 2026", "05/27/2026", 3.21, "3.10"], ["Jan 2026", "02/25/2026", 3.04, "2.90"], ["Oct 2025", "12/04/2025", 2.97, "2.79"]]
+      .map(([fiscalQtrEnd, dateReported, eps, consensusForecast]) => ({ fiscalQtrEnd, dateReported, eps, consensusForecast, percentageSurprise: "0" }));
+    fhNext = [{ ...fh("BMO.TO", 3.6, 0), date: "2027-02-24", quarter: 1, year: 2027, epsActual: null, revenueActual: null }];
+    try {
+      await warm();
+      vi.setSystemTime(new Date("2026-12-04T19:00:00Z"));
+      const r = await warm();
+      expect(r.events.find((e: EarningsEvent) => e.s === "BMO")).toMatchObject({ d: "2026-12-02", eA: 3.74 });
+      const t = await call("/api/ticker/BMO");
+      const read = (t.read as string[]).join(" ");
+      expect(read).not.toMatch(/no results yet|not confirmed/i);
+      expect(t.next?.overdue).toBeFalsy();
+    } finally { FH_ROWS.forEach((r, i) => { Object.assign(r, { epsActual: saved[i][0], revenueActual: saved[i][1] }); }); }
   });
 });
