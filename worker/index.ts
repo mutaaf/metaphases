@@ -18,7 +18,7 @@ import { storyKidsRecapSvg, storyKidsSvg, storyMacroSvg, storyMoodSvg, storyTick
 import { moodPlain, whatTheyDo, whenPlain } from "../shared/plain";
 import { handleAi } from "./ai";
 import { handleSupport, type KvLike } from "./support";
-import { actualCurrency, actualsSplit, epsIn, estimateCurrency, isUsd, readEstimate, reportingCurrency, tagActualCurrency } from "../shared/currency";
+import { actualCurrency, actualsSplit, revenueActualOff, epsIn, estimateCurrency, isUsd, readEstimate, reportingCurrency, tagActualCurrency } from "../shared/currency";
 import { currencyBreak, dropsPb, sanitizeMetric, withoutOff } from "../shared/currencyBreak";
 import { companyCurrencyPairs, periodEnd, rateOn } from "../shared/adrPairs";
 import { ADS_SHARES, adsMemoEntry, adsMemoKey, fromAdsMemo, mergeAdsMemo, onAdsBasis, restoreAdsReports, type AdsMemo } from "../shared/adsBasis";
@@ -1574,8 +1574,13 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   // 0138: and the quarter Nasdaq's newest report was for, so a feed row a day or so after it (CRDO Dec 2 after its Dec 1
   // report of the Oct 31 quarter) is that report, not the next one.
   const nqNewestPe = nqDate(nasdaq?.data?.earningsSurpriseTable?.rows?.[0]?.dateReported) === nqReported[0] ? nqPeriodEnd(nasdaq?.data?.earningsSurpriseTable?.rows?.[0]?.fiscalQtrEnd) : null;
-  // 0140: as for `surprises` above: an actual in another currency is no dollar figure (the reported row is tagged below).
-  for (const e of cal) if (actualCurrency(symbol, { eE: e.epsEstimate, eA: e.epsActual, rE: e.revenueEstimate, rA: e.revenueActual }, estCur(symbol)) !== undefined) { e.epsActual = null; e.revenueActual = null; }
+  // 0140: as for `surprises` above: a past actual in another currency is no dollar figure for the history. Review: never
+  // today's row, whose figures make the report "reported" (the outcome is tagged `ac` below instead).
+  for (const e of cal) {
+    if (e.date >= today) continue;
+    if (actualCurrency(symbol, { eE: e.epsEstimate, eA: e.epsActual }, estCur(symbol)) !== undefined) e.epsActual = null;
+    if (revenueActualOff({ rE: e.revenueEstimate, rA: e.revenueActual }, estCur(symbol))) e.revenueActual = null;
+  }
   const nextE = cal.filter((e) => e.date >= today && !alreadyReported(e, nqReported, today, nqNewestPe)).sort((a, b) => a.date.localeCompare(b.date))[0];
   const lastE = cal.filter((e) => e.date < today).sort((a, b) => b.date.localeCompare(a.date))[0];
   // 0015/0059: the calendar's Nasdaq cross-check, from the cached days (folded or not: one slow day must not
@@ -1681,7 +1686,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
 
   // Finnhub's estimates for foreign filers are in the reporting currency; Nasdaq's history is USD.
   const currency = estimateCurrency({
-    estimateCurrency: profile?.estimateCurrency, currency: profile?.currency, known: U[symbol]?.ec,
+    estimateCurrency: profile?.estimateCurrency, currency: profile?.currency, known: U[symbol]?.ec, symbol,
     country: profile?.country || U[symbol]?.c, epsE: nextE?.epsEstimate ?? null,
     usdEps: rows.slice(0, 4).map((r) => (typeof r.eps === "number" ? r.eps : parseFloat(r.eps))),
   });
@@ -1689,7 +1694,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   // figures come from the filings, so they keep that currency; the estimates and the Read use `currency`. Its feed
   // actuals are in dong too (dropped above), so the Read's "last quarter" is Nasdaq's dollar figure.
   const reportCur = reportingCurrency({
-    estimateCurrency: profile?.estimateCurrency, epsE: nextE?.epsEstimate ?? null,
+    estimateCurrency: profile?.estimateCurrency, epsE: nextE?.epsEstimate ?? null, symbol,
     usdEps: rows.slice(0, 4).map((r) => (typeof r.eps === "number" ? r.eps : parseFloat(r.eps))),
   });
   const usd = isUsd(currency);

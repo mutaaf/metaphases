@@ -255,7 +255,7 @@ export function TickerSheet({ symbol, onClose }: { symbol: string; onClose: () =
                 {!isUsd(estCur) && <p className="nc-cur muted small" data-testid="nc-currency">Estimates are in <Term k="reportingcurrency">{currencyName(estCur)}</Term>, not US dollars, and so are the quarterly figures from its filings. {data.history.some((h) => h.cur)
                   ? <>In the reaction table below, the latest report is in {currencyName(estCur)}, the same figures as the calendar; older reports and every price move are in US dollars.</>
                   : <>The reaction table below is in US dollars.</>}</p>}
-                {isUsd(estCur) && data.next.reportCurrency && <p className="nc-cur muted small" data-testid="nc-reportcurrency">Estimates are in US dollars, but the company reports in <Term k="reportingcurrency">{currencyName(data.next.reportCurrency)}</Term>, and so are the quarterly figures from its filings. Its results never get a beat or a miss against a dollar estimate.</p>}
+                {isUsd(estCur) && data.next.reportCurrency && <p className="nc-cur muted small" data-testid="nc-reportcurrency">Estimates are in US dollars, but the company reports in <Term k="reportingcurrency">{currencyName(data.next.reportCurrency)}</Term>, and so are the quarterly figures from its filings. Our data feed's results come in {currencyName(data.next.reportCurrency)} too, so they're never set against a dollar estimate; the reaction table uses Nasdaq's US-dollar figures.</p>}
               </section>
             )}
 

@@ -113,7 +113,7 @@ button.chip:hover { border-color: var(--ink); }
 .wrow-projected { outline: 1px dashed var(--line-2); outline-offset: -1px; }
 .erow-proj { font: 500 10.5px/1.35 var(--mono); letter-spacing: .04em; color: var(--muted); }
 .erow-x { font: 500 10.5px/1.35 var(--mono); letter-spacing: .04em; color: var(--accent); overflow-wrap: anywhere; }
-.erow-num { display: grid; font: 500 13px var(--mono); text-align: right; white-space: nowrap; }
+.erow-num { display: grid; font: 500 13px var(--mono); text-align: right; }
 .erow-res { text-align: right; }
 .erow .tile { border-radius: 8px; }
 .drawer-scrim { position: fixed; inset: 0; z-index: 50; background: color-mix(in srgb, var(--ink) 28%, transparent); backdrop-filter: blur(2px); animation: fade .2s; }
