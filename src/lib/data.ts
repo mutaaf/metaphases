@@ -31,6 +31,8 @@ export const nameOf = (s: string) => UNIVERSE[s]?.n ?? s;
 export const curOf = (s: string): string => UNIVERSE[s]?.ec ?? "USD";
 /** 0097: a calendar row's currency: its own (`ec`, Nasdaq's dollar pair on a yuan reporter) before the company's. */
 export const rowCur = (e: Pick<EarningsEvent, "s" | "ec">): string => e.ec ?? curOf(e.s);
+/** 0140: the currency a row's actuals are in: their own (`ac`, VinFast's dong) before the estimates'. */
+export const actCur = (e: Pick<EarningsEvent, "s" | "ec" | "ac">): string => e.ac ?? rowCur(e);
 /** Popularity proxy: market cap (millions). Untracked large reporters fall in after the universe. */
 export const popularity = (e: EarningsEvent) => (UNIVERSE[e.s]?.mc ?? 0) + (e.rE ?? 0) / 1e9;
 

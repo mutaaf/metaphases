@@ -5,7 +5,7 @@ import { EARLY_CLOSE, HOLIDAYS } from "../../shared/market";
 import { useCalendar, useMacro, prefetchTicker } from "../lib/api";
 import { checkingOf, failedDays as failedDaysOf } from "../lib/partial";
 import { GONE_DAY_COPY, goneDaysOf, isGoneWarning } from "../../shared/feedHorizon";
-import { co, epsBasisDiffers, epsOf, heldVia, nameOf, popularity, resultOf, rowCur, SECTORS, surprise, UNIVERSE } from "../lib/data";
+import { actCur, co, epsBasisDiffers, epsOf, heldVia, nameOf, popularity, resultOf, rowCur, SECTORS, surprise, UNIVERSE } from "../lib/data";
 import { revenueSkipped, revenueVerdict } from "../../shared/compare";
 import { figuresPending, noResultYet } from "../../shared/pending";
 import { NOT_GRADED_WHY } from "../../shared/reported";
@@ -15,7 +15,7 @@ import { sessionText } from "../lib/sessionText";
 import { contestedDay, splitClosed, unconfirmedRow } from "../../shared/closedRows";
 import { dayCount, dayCountLabel } from "../../shared/dayCount";
 import { addDays, fmtDay, fmtLong, iso, MONTHS, MON3, monthWeeks, nowMinNY, parse, todayISO, weekOf, WEEKDAYS, isWeekend } from "../lib/dates";
-import { eps, epsIn, money, moneyIn, pct } from "../lib/format";
+import { currencyName, eps, epsIn, money, moneyIn, pct } from "../lib/format";
 import { navigate, param, setParam, useLocation } from "../lib/router";
 import { actions, useStore } from "../lib/store";
 import { Icon, Notice, Phase, PHASE_LABEL, sessionLabel, Skeleton, Term, Tile } from "./bits";
@@ -231,9 +231,9 @@ export function EventRow({ e, showDate }: { e: EarningsEvent; showDate?: boolean
       {(() => { const j = e.eA != null ? epsOf(e) : null; return j?.act != null
         // 0058: judged on Nasdaq's pair, so show that pair; the company's own figure is in the title.
         ? <span className="erow-num" data-testid="nq-actual" title={`Our data feed's figure is ${epsIn(e.eA, cur)}. This is Nasdaq's figure on the same basis as the estimate, and the result is judged on that pair.`}><span className="eyebrow">Nasdaq actual</span>{epsIn(j.act, cur)}</span>
-        : <span className="erow-num"><span className="eyebrow">{e.eA != null ? "Actual" : "Rev est"}</span>{e.eA != null ? epsIn(e.eA, cur) : moneyIn(e.rE, cur)}</span>; })()}
+        : <span className="erow-num" data-testid="erow-actual"><span className="eyebrow">{e.eA != null ? "Actual" : "Rev est"}</span>{e.eA != null ? <span style={e.ac ? { whiteSpace: "nowrap" } : undefined}>{epsIn(e.eA, actCur(e))}</span> : moneyIn(e.rE, cur)}</span>; })()}
       <span className="erow-res">
-        {r ? <><span className={`chip res-${r}`}>{r}{s != null ? ` ${pct(s, 0)}` : ""}</span>{(() => { const rv = revenueVerdict(e, cur); return revenueSkipped(rv) && <span className="eps-only" title={rv === "revised" ? "Judged on EPS only: the revenue estimate was revised after the report, so we can't tell if it was a miss." : "Judged on EPS only: the reported revenue isn't counted the same way as the forecast."}>EPS only</span>; })()}</> : e.eA != null && epsBasisDiffers(e) ? <span className="chip chip-nores" data-testid="eps-basis" title="EPS basis differs from the estimate (e.g. FFO vs net income), so it isn't called a beat or a miss.">Basis differs</span> : e.eA != null && epsOf(e).pending ? <span className="chip chip-nores" data-testid="eps-pending" title={NOT_GRADED_WHY}>Not graded yet</span> : e.fu ? <span className="chip chip-nores" data-testid="figures-unread" title={UNREAD_WHY}>Figures didn't load</span> : pendingNow(e) ? <span className="chip chip-nores" data-testid="figures-pending" title={PENDING_WHY}>Figures pending</span> : !unconfirmedRow(e, todayISO()) && noResultYet(e, todayISO()) ? <span className="chip chip-nores" title="The data feed expected a report this day but has no figures for it yet. If the company has reported, they'll show here once the feed catches up.">No figures yet</span> : <span className="chip">{c?.sec ? c.sec.split(" ")[0] : unconfirmedRow(e, todayISO()) ? "Unconfirmed" : PHASE_LABEL[e.h]}</span>}
+        {r ? <><span className={`chip res-${r}`}>{r}{s != null ? ` ${pct(s, 0)}` : ""}</span>{(() => { const rv = revenueVerdict(e, cur); return revenueSkipped(rv) && <span className="eps-only" title={rv === "revised" ? "Judged on EPS only: the revenue estimate was revised after the report, so we can't tell if it was a miss." : "Judged on EPS only: the reported revenue isn't counted the same way as the forecast."}>EPS only</span>; })()}</> : e.eA != null && epsOf(e).fx ? <span className="chip chip-nores" data-testid="eps-currency" title={`The actual is in ${currencyName(actCur(e))} and the estimate in ${currencyName(cur)}, so it isn't called a beat or a miss.`}>Other currency</span> : e.eA != null && epsBasisDiffers(e) ? <span className="chip chip-nores" data-testid="eps-basis" title="EPS basis differs from the estimate (e.g. FFO vs net income), so it isn't called a beat or a miss.">Basis differs</span> : e.eA != null && epsOf(e).pending ? <span className="chip chip-nores" data-testid="eps-pending" title={NOT_GRADED_WHY}>Not graded yet</span> : e.fu ? <span className="chip chip-nores" data-testid="figures-unread" title={UNREAD_WHY}>Figures didn't load</span> : pendingNow(e) ? <span className="chip chip-nores" data-testid="figures-pending" title={PENDING_WHY}>Figures pending</span> : !unconfirmedRow(e, todayISO()) && noResultYet(e, todayISO()) ? <span className="chip chip-nores" title="The data feed expected a report this day but has no figures for it yet. If the company has reported, they'll show here once the feed catches up.">No figures yet</span> : <span className="chip">{c?.sec ? c.sec.split(" ")[0] : unconfirmedRow(e, todayISO()) ? "Unconfirmed" : PHASE_LABEL[e.h]}</span>}
       </span>
     </button>
   );
@@ -599,7 +599,7 @@ function WeekColumn({ day, events, all = events, next, macro, failed, loaded, ch
           <span className="eyebrow sess-mini"><Phase h={g.h} size={10} /> {sessionLabel(g.h, checking)}</span>
           {g.list.slice(0, 14).map((e) => (
             <button key={e.s} className={`wrow ${resultOf(e) ? `res-${resultOf(e)}` : ""}${e.eA == null && e.x !== "differs" && eventProjected(e, todayISO()) ? " wrow-projected" : ""}`} title={pendingNow(e) ? `${nameOf(e.s)}: figures pending` : e.eA == null && e.x !== "differs" && eventProjected(e, todayISO()) ? `${nameOf(e.s)}: date not confirmed by the company yet` : undefined} onClick={() => setParam("t", e.s)} onMouseEnter={() => prefetchTicker(e.s)}>
-              <Tile s={e.s} size={24} /><b>{e.s}</b><span className="muted">{epsIn(e.eA ?? e.eE, rowCur(e))}</span>
+              <Tile s={e.s} size={24} /><b>{e.s}</b><span className="muted">{e.eA != null ? epsIn(e.eA, actCur(e)) : epsIn(e.eE, rowCur(e))}</span>
             </button>
           ))}
           {g.list.length > 14 && <span className="muted small">+{g.list.length - 14} more</span>}

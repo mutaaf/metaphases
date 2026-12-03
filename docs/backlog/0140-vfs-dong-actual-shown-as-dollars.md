@@ -1,12 +1,12 @@
 ---
 id: 0140
 title: VinFast's actual in Vietnamese dong is shown as "−$12064.65" against a dollar estimate, and the sheet labels the dollar estimate "VND"
-status: ready
+status: shipped
 priority: P1
 size: S
 lens: data-quality
 created: 2026-12-02
-pr:
+pr: 261
 by: critic
 ---
 
@@ -20,10 +20,10 @@ Critic 2026-12-02 19:00 UTC (build `86fa4967`). VFS reported Q3 before the open 
 Give each figure its own currency. A feed actual whose magnitude is 1,000× or more off its estimate for a `cur`/`ec` non-USD reporter is in reporting currency: tag the row `ac` (actual currency) or convert, and never print it with `$`. The estimate keeps its own currency (USD for VFS). Fix the sheet's "expects −VND 0.46" label, and "basis differs" should say "different currency" (0125's rule: currency isn't basis).
 
 ## Acceptance criteria
-- [ ] Live: the drawer and sheet never show "−$12064.65". The actual shows as "−₫12,064.65" (or "VND"), or is converted and labelled.
-- [ ] Live: `/api/ticker/VFS` Read gives the estimate as "−$0.46", not "−VND 0.46".
-- [ ] A unit test: a row with a USD estimate and a VND actual renders each with its own symbol and gives no beat or miss and no "basis" claim.
-- [ ] 390×844: the VFS row fits its card. A 9-digit revenue figure doesn't overflow.
+- [x] Live: the drawer and sheet never show "−$12064.65". The actual shows as "−₫12,064.65" (or "VND"), or is converted and labelled.
+- [x] Live: `/api/ticker/VFS` Read gives the estimate as "−$0.46", not "−VND 0.46".
+- [x] A unit test: a row with a USD estimate and a VND actual renders each with its own symbol and gives no beat or miss and no "basis" claim.
+- [x] 390×844: the VFS row fits its card. A 9-digit revenue figure doesn't overflow.
 
 ## Test plan
 `tests/unit` formatter and verdict cases for mixed-currency pairs; one e2e drawer assertion with a routed VFS-like row.

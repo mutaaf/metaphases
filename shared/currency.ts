@@ -5,13 +5,13 @@
 /** Display prefix per ISO code. Distinct prefixes where symbols collide (¥ yen vs CN¥ yuan, NT$). */
 const SYMBOL: Record<string, string> = {
   USD: "$", JPY: "¥", CNY: "CN¥", TWD: "NT$", HKD: "HK$", EUR: "€", GBP: "£", DKK: "DKK ", CHF: "CHF ",
-  KRW: "₩", INR: "₹", BRL: "R$", CAD: "CA$", AUD: "A$", SEK: "SEK ", NOK: "NOK ", ILS: "₪", SGD: "S$", MXN: "MX$",
+  KRW: "₩", INR: "₹", BRL: "R$", CAD: "CA$", AUD: "A$", SEK: "SEK ", NOK: "NOK ", ILS: "₪", SGD: "S$", MXN: "MX$", VND: "₫",
 };
 const NAME: Record<string, string> = {
   USD: "US dollars", JPY: "Japanese yen", CNY: "Chinese yuan", TWD: "Taiwan dollars", HKD: "Hong Kong dollars", EUR: "euros",
   GBP: "British pounds", DKK: "Danish kroner", CHF: "Swiss francs", KRW: "Korean won", INR: "Indian rupees", BRL: "Brazilian reais",
   CAD: "Canadian dollars", AUD: "Australian dollars", SEK: "Swedish kronor", NOK: "Norwegian kroner", ILS: "Israeli shekels",
-  SGD: "Singapore dollars", MXN: "Mexican pesos",
+  SGD: "Singapore dollars", MXN: "Mexican pesos", VND: "Vietnamese dong",
 };
 /** Home currency by ISO country, used only to name a currency once the numbers prove it isn't USD. */
 const HOME: Record<string, string> = { JP: "JPY", CN: "CNY", HK: "HKD", TW: "TWD", DK: "DKK", KR: "KRW", IN: "INR", DE: "EUR", NL: "EUR", FR: "EUR", LU: "EUR", BR: "BRL" };
@@ -38,6 +38,8 @@ export interface CurrencyInputs {
   currency?: unknown;
   /** Seeded/refreshed `ec` from data/universe.json. */
   known?: unknown;
+  /** 0140: the ticker, for filers known to take dollar estimates and report in another currency (`ACTUALS_IN`). */
+  symbol?: string;
   /** ISO country of the company. */
   country?: string | null;
   /** The upcoming EPS estimate, in the unknown basis. */
@@ -54,6 +56,9 @@ export interface CurrencyInputs {
  */
 export function estimateCurrency(i: CurrencyInputs): Currency {
   const own = normCurrency(i.estimateCurrency);
+  // 0140: a currency worth a thousandth of a dollar or less can't hold a dollar-sized estimate. VinFast's profile says
+  // VND, but its consensus (−$0.46) is dollars per share, the same size as Nasdaq's dollar actuals.
+  if (own && (dollarSizedIn(own, i.epsE, i.usdEps) || knownDollarEstimates(own, i.symbol))) return "USD";
   if (own) return own;
   const known = normCurrency(i.known);
   if (known && known !== "USD") return known;
@@ -70,6 +75,71 @@ export function estimateCurrency(i: CurrencyInputs): Currency {
     if (named && sameSign && max >= 0.2 && Math.abs(i.epsE) > 4 * max) return named;
   }
   return "USD";
+}
+
+/**
+ * 0140: filers whose consensus is in US dollars but whose feed actuals arrive in the currency they report in, from
+ * their annual report (VinFast's 20-F is in Vietnamese dong). Only names the currency; `actualCurrency` finds the rows, and it's standing evidence that the estimates are dollars (`estimateCurrency`).
+ */
+const ACTUALS_IN: Record<string, Currency> = { VFS: "VND" };
+/** 0140: currencies of a thousand or more to the dollar. An estimate in one is never dollar-sized. */
+const BIG_UNIT = new Set(["VND", "KRW", "IDR"]);
+
+/** 0140: the company names a big-unit currency, but the estimate is the size of its recent dollar actuals (within 4×). */
+function dollarSizedIn(c: Currency, epsE: number | null | undefined, usdEps: (number | null | undefined)[] | undefined): boolean {
+  if (!BIG_UNIT.has(c) || epsE == null || !Number.isFinite(epsE)) return false;
+  const usd = (usdEps ?? []).filter((x): x is number => x != null && Number.isFinite(x)).slice(0, 4).map(Math.abs);
+  const max = usd.length ? Math.max(...usd) : 0;
+  return max >= 0.05 && Math.abs(epsE) <= 4 * max;
+}
+
+/** 0140 review: VinFast's profile says VND with or without an upcoming estimate or Nasdaq's history to size it against. */
+const knownDollarEstimates = (c: Currency, symbol: string | undefined) => !!symbol && ACTUALS_IN[symbol] === c;
+
+/**
+ * 0140: the currency the company's own filings are in, when it isn't the estimate's (VinFast: dollar estimates, dong
+ * financials). Undefined when they're the same. Used for the quarterly figures, never for the estimates.
+ */
+export function reportingCurrency(i: CurrencyInputs): Currency | undefined {
+  const own = normCurrency(i.estimateCurrency);
+  return own && (dollarSizedIn(own, i.epsE, i.usdEps) || knownDollarEstimates(own, i.symbol)) ? own : undefined;
+}
+
+/** 0140: an actual this many times its estimate is in another currency, not a result (dong per share vs dollars). */
+export const ACTUAL_CURRENCY_RATIO = 1000;
+/** 0140: below these an estimate is too near zero for the ratio to mean anything ($0.05 a share, $1M revenue). */
+const EPS_FLOOR = 0.05, REV_FLOOR = 1e6;
+/** 0140 review: a known dong reporter's per-share actual this large is dong, estimate or not (a dollar EPS is never ±100). */
+const KNOWN_EPS_SIZE = 100;
+const fin = (v: number | null | undefined): v is number => v != null && Number.isFinite(v);
+const offBy = (est: number | null | undefined, act: number | null | undefined, floor: number) =>
+  fin(est) && fin(act) && Math.abs(est) >= floor && Math.abs(act) >= ACTUAL_CURRENCY_RATIO * Math.abs(est);
+
+/**
+ * 0140: the currency a dollar row's EPS actual is in when it isn't dollars: 1,000× or more its estimate, or, for a
+ * filer we know reports in another currency, ±100 or more a share. The company's reporting currency when we know it,
+ * else "" ("local currency"). Undefined for an ordinary row, and for any row whose estimates aren't in dollars.
+ * Revenue alone never tags the row (review: a dollar-per-ADR EPS beside won revenue is still a dollar EPS); its own
+ * ratio already keeps revenue unjudged (`revenueVerdict`), and `revenueActualOff` says so.
+ */
+export function actualCurrency(s: string, e: { eE?: number | null; eA?: number | null }, estCur: Currency | null | undefined): Currency | undefined {
+  if (!isUsd(estCur)) return undefined;
+  const known = ACTUALS_IN[s];
+  if (offBy(e.eE, e.eA, EPS_FLOOR) || (known && fin(e.eA) && Math.abs(e.eA) >= KNOWN_EPS_SIZE)) return known ?? "";
+  return undefined;
+}
+
+/** 0140: a dollar row's revenue actual 1,000× or more its estimate is in another currency. */
+export const revenueActualOff = (e: { rE?: number | null; rA?: number | null }, estCur: Currency | null | undefined): boolean =>
+  isUsd(estCur) && offBy(e.rE, e.rA, REV_FLOOR);
+
+/** 0140: tag each dollar row whose actuals are in another currency (`ac`), so nothing prints them with "$" or grades them. */
+export function tagActualCurrency<T extends { s: string; eE?: number | null; eA?: number | null; rE?: number | null; rA?: number | null; ec?: string; ac?: string }>(rows: T[], curOf: (s: string) => string): T[] {
+  return rows.map((r) => {
+    const ac = actualCurrency(r.s, r, r.ec ?? curOf(r.s));
+    if (ac === undefined) { if (r.ac === undefined) return r; const { ac: _ac, ...rest } = r; return rest as T; }
+    return r.ac === ac ? r : { ...r, ac };
+  });
 }
 
 /** A minus sign only when the figure as printed isn't zero: -0.0017 is "$0.00", never "-$0.00" (0089). */

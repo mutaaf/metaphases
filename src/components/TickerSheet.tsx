@@ -26,7 +26,7 @@ const SESSION_WORDS: Record<string, string> = { bmo: "before the open", amc: "af
 /** 0039: a report that's out, said plainly before the next one. */
 function JustReported({ j, today }: { j: NonNullable<TickerResponse["justReported"]>; today: string }) {
   // 0049: one EPS judgment everywhere; an actual on another basis from its estimate isn't a beat or a miss.
-  const jv = epsVerdict({ eA: j.epsA, eE: j.epsE, nE: j.nE, nA: j.nA, reit: j.reit });
+  const jv = epsVerdict({ eA: j.epsA, eE: j.epsE, nE: j.nE, nA: j.nA, reit: j.reit, ac: j.ac });
   // 0087: never a bare "—": an ungraded result says why.
   const res = justResult(j);
   return (
@@ -34,13 +34,14 @@ function JustReported({ j, today }: { j: NonNullable<TickerResponse["justReporte
       <span className="eyebrow">Just reported · {quarterLabel(j.quarter, j.periodEnd)}</span>
       <h3>{j.date === today ? "Today" : fmtLong(j.date)}{j.session && <>, <Term k={j.session}>{PHASE_LABEL[j.session].toLowerCase()}</Term></>}</h3>
       <dl className="nc-stats">
-        <div><dt>EPS</dt><dd>{epsIn(j.epsA, j.currency)}</dd></div>
+        <div><dt>EPS</dt><dd data-testid="jr-eps">{epsIn(j.epsA, j.ac ?? j.currency)}</dd></div>
         <div><dt><Term k="consensus">{jv.via ? "Expected (Nasdaq)" : "Expected"}</Term></dt><dd>{epsIn(jv.via ? jv.est : j.epsE, j.currency)}</dd></div>
         <div><dt><Term k="surprise">Result</Term></dt><dd className={`${res.tone}${/\d/.test(res.text) ? "" : " jr-word"}`} data-testid="jr-result">{res.why ? <Term k="notgraded">{res.text}</Term> : res.text}</dd></div>
       </dl>
       {jv.act != null && <p className="muted small rx-basis" data-testid="jr-pair">{epsIn(j.epsA, j.currency)} is our data feed's figure. On the estimate's basis (Nasdaq's figures) it was {epsIn(jv.act, j.currency)} against {epsIn(jv.est, j.currency)}, and that's the result shown.</p>}
       {res.why && <p className="muted small rx-basis" data-testid="jr-waiting">{res.why}</p>}
-      {jv.v === "not-comparable" && <p className="muted small rx-basis" data-testid="jr-basis"><Term k="epsbasis">EPS basis differs from the estimate</Term> (for example FFO or adjusted earnings against net income), so we don't call it a beat or a miss.</p>}
+      {jv.fx && <p className="muted small rx-basis" data-testid="jr-currency">The result is in {currencyName(j.ac)} and the estimate in {currencyName(j.currency)}, so we don't call it a beat or a miss.</p>}
+      {jv.v === "not-comparable" && !jv.fx && <p className="muted small rx-basis" data-testid="jr-basis"><Term k="epsbasis">EPS basis differs from the estimate</Term> (for example FFO or adjusted earnings against net income), so we don't call it a beat or a miss.</p>}
     </section>
   );
 }
@@ -168,7 +169,7 @@ export function TickerSheet({ symbol, onClose }: { symbol: string; onClose: () =
   // 0078: the feed's day has come but Nasdaq lists another and we have no company announcement: not a report day.
   const dayContested = !!data?.next?.nasdaq && data.next.nasdaq.date !== data.next.date && !due && !data.next.overdue && !data.next.closed && data.next.date <= today;
   const shareText = just
-    ? `${name} reported Q${just.quarter}${just.epsA != null ? `: ${epsIn(just.epsA, just.currency)} a share${just.epsE != null ? vsExpected(just, (v) => epsIn(v, just.currency)) : ""}` : ""}.`
+    ? `${name} reported Q${just.quarter}${just.epsA != null ? `: ${epsIn(just.epsA, just.ac ?? just.currency)} a share${just.epsE != null ? vsExpected(just, (v) => epsIn(v, just.currency)) : ""}` : ""}.`
     : due ? `${name}'s Q${data!.next!.quarter} results were expected; none are in yet.`
     : checking ? `${name}: no Q${data!.next!.quarter} figures yet, and the report date is still being checked.`
     : data?.next?.closed || data?.next?.overdue
@@ -254,6 +255,7 @@ export function TickerSheet({ symbol, onClose }: { symbol: string; onClose: () =
                 {!isUsd(estCur) && <p className="nc-cur muted small" data-testid="nc-currency">Estimates are in <Term k="reportingcurrency">{currencyName(estCur)}</Term>, not US dollars, and so are the quarterly figures from its filings. {data.history.some((h) => h.cur)
                   ? <>In the reaction table below, the latest report is in {currencyName(estCur)}, the same figures as the calendar; older reports and every price move are in US dollars.</>
                   : <>The reaction table below is in US dollars.</>}</p>}
+                {isUsd(estCur) && data.next.reportCurrency && <p className="nc-cur muted small" data-testid="nc-reportcurrency">Estimates are in US dollars, but the company reports in <Term k="reportingcurrency">{currencyName(data.next.reportCurrency)}</Term>, and so are the quarterly figures from its filings. Our data feed's results come in {currencyName(data.next.reportCurrency)} too, so they're never set against a dollar estimate; the reaction table uses Nasdaq's US-dollar figures.</p>}
               </section>
             )}
 
@@ -324,7 +326,7 @@ export function TickerSheet({ symbol, onClose }: { symbol: string; onClose: () =
               </section>
             )}
 
-            <QuarterTrend quarters={data.quarters ?? []} history={data.history} cur={estCur} />
+            <QuarterTrend quarters={data.quarters ?? []} history={data.history} cur={data.next?.reportCurrency ?? estCur} />
 
             {data.street && (
               <section className="card">

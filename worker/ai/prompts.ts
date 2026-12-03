@@ -2,7 +2,7 @@
 // rendered as compact readable lines, trimmed to a budget. The system prompt carries the
 // non-negotiables from AGENTS.md: plain English, cite the numbers, never advice, never invent.
 import type { ChatMessage } from "./providers";
-import { epsIn, isUsd, moneyIn, notLikeForLike } from "../../shared/currency";
+import { currencyName, epsIn, isUsd, moneyIn, notLikeForLike } from "../../shared/currency";
 import { epsVerdict } from "../../shared/compare";
 import { surpriseWords } from "../../shared/basisWords";
 import type { Reaction } from "../../shared/types";
@@ -72,9 +72,12 @@ function tickerFacts(t: Obj): string[] {
   if (t.quote) L.push(`Price $${n(t.quote.price)} (${n(t.quote.changePct)}% today).`);
   // 0039: a report that's out, or whose session passed without figures, is never described as upcoming.
   if (t.justReported) {
-    const j = t.justReported, jv = epsVerdict({ eA: j.epsA, eE: j.epsE, nE: j.nE, nA: j.nA, reit: j.reit });
+    const j = t.justReported, jv = epsVerdict({ eA: j.epsA, eE: j.epsE, nE: j.nE, nA: j.nA, reit: j.reit, ac: j.ac });
     // 0049: never hand the model an estimate on another basis from the actual.
-    L.push(jv.pending
+    // 0140: an actual in another currency is named in its currency, and it's a currency difference, never a basis one.
+    L.push(jv.fx
+      ? `Just reported: ${quarterLabel(j.quarter, j.periodEnd)} on ${clip(j.date, 10)}; EPS ${epsIn(j.epsA, cur3(j.ac))} in ${currencyName(cur3(j.ac))}, while the ${epsIn(j.epsE, cur3(j.currency))} estimate is in ${currencyName(cur3(j.currency))}. Don't compare them, don't convert them, don't call it a beat or a miss and don't compute a surprise.`
+      : jv.pending
       ? `Just reported: ${quarterLabel(j.quarter, j.periodEnd)} on ${clip(j.date, 10)}; EPS ${epsIn(j.epsA, cur3(j.currency))}. The estimate on its basis isn't confirmed yet; don't call it a beat or a miss and don't compute a surprise.`
       : jv.v === "not-comparable"
       ? `Just reported: ${quarterLabel(j.quarter, j.periodEnd)} on ${clip(j.date, 10)}; EPS ${epsIn(j.epsA, cur3(j.currency))}. That figure is on a different basis from the estimate (e.g. FFO or adjusted vs net income); don't call it a beat or a miss and don't compute a surprise.`
@@ -124,7 +127,7 @@ const unconfirmedNote = (e: Obj) => e.cx ? ` (date not confirmed: our data feed 
 function eventLine(e: Obj): string {
   const c = cur3(e.cur);
   if (!isUsd(c)) return `${e.cx ? "date-unconfirmed" : clip(e.d, 10)} ${clip(e.h || "tbd", 4)} ${clip(e.s, 8)} ${clip(e.n ?? "", 40)}${e.sec ? ` [${clip(e.sec, 24)}]` : ""} EPS est ${epsIn(e.eE, c)}${e.eA != null ? ` actual ${epsIn(e.eA, c)}` : ""}${e.rE ? ` rev est ${moneyIn(e.rE, c)}` : ""}${e.rA && !e.revNC ? ` rev actual ${moneyIn(e.rA, c)}` : ""}${e.epsNC ? " (reported EPS is on a different basis from the estimate; don't call it an EPS beat or miss)" : ""} (figures in ${c || "local currency"}, not USD)${e.res ? ` → ${clip(e.res, 6).toUpperCase()}` : ""}${unconfirmedNote(e)}`;
-  return `${e.cx ? "date-unconfirmed" : clip(e.d, 10)} ${clip(e.h || "tbd", 4)} ${clip(e.s, 8)} ${clip(e.n ?? "", 40)}${e.sec ? ` [${clip(e.sec, 24)}]` : ""}${e.mc ? ` mcap ${money(e.mc * 1e6)}` : ""} EPS est ${n(e.eE)}${e.eA != null ? ` actual ${n(e.eA)}` : ""}${e.rE ? ` rev est ${money(e.rE)}` : ""}${e.rA && !e.revNC ? ` rev actual ${money(e.rA)}` : ""}${e.revNC ? " (reported revenue is on a different basis from the estimate; don't call it a revenue beat or miss)" : ""}${e.epsNC ? " (reported EPS is on a different basis from the estimate, e.g. FFO vs net income; don't call it an EPS beat or miss)" : ""}${e.res ? ` → ${clip(e.res, 6).toUpperCase()}` : ""}${e.hx ? " (time expected, from Nasdaq's calendar; no company announcement found yet)" : ""}${unconfirmedNote(e)}`;
+  return `${e.cx ? "date-unconfirmed" : clip(e.d, 10)} ${clip(e.h || "tbd", 4)} ${clip(e.s, 8)} ${clip(e.n ?? "", 40)}${e.sec ? ` [${clip(e.sec, 24)}]` : ""}${e.mc ? ` mcap ${money(e.mc * 1e6)}` : ""} EPS est ${n(e.eE)}${e.eA != null ? ` actual ${n(e.eA)}` : ""}${e.rE ? ` rev est ${money(e.rE)}` : ""}${e.rA && !e.revNC ? ` rev actual ${money(e.rA)}` : ""}${e.revNC && !e.fx ? " (reported revenue is on a different basis from the estimate; don't call it a revenue beat or miss)" : ""}${e.fx ? " (the reported EPS is in another currency from the dollar estimate, so it isn't given; don't call it a beat or miss)" : e.epsNC ? " (reported EPS is on a different basis from the estimate, e.g. FFO vs net income; don't call it an EPS beat or miss)" : ""}${e.res ? ` → ${clip(e.res, 6).toUpperCase()}` : ""}${e.hx ? " (time expected, from Nasdaq's calendar; no company announcement found yet)" : ""}${unconfirmedNote(e)}`;
 }
 
 function macroLines(m: Obj | undefined): string[] {
