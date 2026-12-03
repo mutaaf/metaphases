@@ -1,7 +1,7 @@
 ---
 id: 0139
 title: BMO and Scotiabank read "a beat of 1%" on Dec 2, but both companies' own releases say they missed (C$3.74 and C$2.16); figures flip by colo
-status: ready
+status: shipped
 priority: P0
 size: M
 lens: data-quality

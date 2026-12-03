@@ -30,6 +30,8 @@ import { shareEps, yahooSymbol } from "../shared/shareClass";
 import overridesFile from "../data/date-overrides.json" with { type: "json" };
 import settledFile from "../data/settled-sessions.json" with { type: "json" };
 import { applySettledEvents, applySettledRows, settledHour, type SettledSessions } from "../shared/settledSessions";
+import figuresFile from "../data/settled-figures.json" with { type: "json" };
+import { applySettledFigures, settledEps, type SettledFigures } from "../shared/settledFigures";
 import { admitUntracked, capsGrow, capUsd, foldCaps, mergeCapDocs, nasdaqDayCaps, type CapDoc, type NqCaps } from "../shared/untrackedGate";
 import { mergeShare, NQW_STALE_MS, shareBudgetLeft, shareDocOk, sharedDays, shareGrows, staleDays, type NqShareDay, type NqShareDoc } from "../shared/nqShare";
 import { activeOverrides, applyToEvents, applyToRows, carryEstimates, closedDay, fillFromSheets, flagClosed, hasOpenOverrideRow, newestEstimates, overrideSession, sheetEstimateOf, SHEET_ESTIMATE_KEEP_DAYS, withSheetEstimate, type DateOverrides, type SheetEstimates } from "../shared/dateOverrides";
@@ -71,6 +73,8 @@ const FH = "https://finnhub.io/api/v1";
 const OVERRIDES = overridesFile as unknown as DateOverrides;
 /** 0127: past sessions settled from the company's 8-K; never expire. */
 const SETTLED = settledFile as unknown as SettledSessions;
+/** 0139: report EPS settled from the company's own release. */
+const FIGURES = figuresFile as unknown as SettledFigures;
 /** Company dates (0013), then the sessions the company's filings settled (0127), on Finnhub `symbol=` rows. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const companyRows = (symbol: string, rows: any[], today: string): any[] => applySettledRows(symbol, applyToRows(symbol, rows, OVERRIDES, today), SETTLED, today);
@@ -1408,6 +1412,8 @@ async function calendar(url: URL, env: Env, ctx: ExecutionContext): Promise<Resp
   }
   // 0127: last, so no later step (a past-row move, a hold) can blank it: a report day the company's 8-K settled.
   fixed = applySettledEvents(fixed, SETTLED, today);
+  // 0139: and a report day whose EPS the company's release settled carries that figure, whatever this colo's feed said.
+  fixed = applySettledFigures(fixed, FIGURES, today, estCur);
   // 0129: after every step that could fill them: a company-dated row still bare because its figures couldn't be read
   // says so (`fu`) and names its day in a warning, so the client retries instead of showing "No figures yet".
   const unreadMarks = markUnreadFigures(fixed, unreadFigures, today);
@@ -1760,6 +1766,13 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   // revised after the print, or a day cached while Nasdaq was down) goes through the calendar's own step, so the sheet,
   // its history row and the unfurl quote the estimate the calendar judges with (TGT $2.05, not $2.09).
   if (outcome?.kind === "reported" && !outcome.row.pr) outcome = { kind: "reported", row: await preReportRow(symbol, outcome.row, today, ctx) };
+  // 0139: a report whose EPS the company's release settled is reported, with that figure and judged on it alone (not
+  // Nasdaq's pair), whatever the feed's row or this colo's cached day said.
+  const filed = outcome ? settledEps(FIGURES, symbol, outcome.row.date, today) : undefined;
+  if (outcome && filed && filed.currency === currency) {
+    const { nA: _nA, nE: _nE, ...row } = outcome.row;
+    outcome = { kind: "reported", row: { ...row, eA: filed.eps } };
+  }
   // 0083: fail closed. A figure-less feed day whose Nasdaq contest can't be ruled out isn't stated as a missed report.
   let checking: DayRow | null = null;
   if (outcome?.kind === "results-pending" && (outcome.row.date === today ? todayStanding?.k === "checking" : skipChecking)) { checking = outcome.row; outcome = null; }
@@ -1995,6 +2008,8 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   const ovNext = upNext?.source ? activeOverrides(OVERRIDES, today)[symbol] : undefined;
   const call = ovNext && ovNext.date === upNext!.date ? ovNext.call : undefined;
   if (reported) read.push(reportedLine(name, { date: reported.date, session: settledOn(reported.date) ?? reported.hour, quarter: reported.quarter, epsE: reported.eE, epsA: reported.eA, nE: usd ? reported.nE : undefined, nA: usd ? reported.nA : undefined, reit }, today, (v) => epsIn(v, currency)));
+  // 0139: a figure settled from the release says where it came from.
+  if (reported && filed && reported.eA === filed.eps) read.push(`That ${epsIn(filed.eps, currency)} is the ${filed.basis} figure from the company's own release, the measure the estimate is set on.`);
   if (checking) {
     read.push(`${name}'s Q${checking.quarter} report: our data feed dated it ${longDay(checking.date)}${checking.hour ? ` ${WHEN_LONG[checking.hour as Session] ?? ""}` : ""}, and no results are in our data yet. We're still comparing that date with Nasdaq's calendar, so it may not have been the report day.`);
   } else if (duePending) {
@@ -2077,7 +2092,9 @@ const READ_AT = new WeakMap<TickerResponse, number>();
  *  last good copy only for the day itself, so a cold sheet costs at most 4 cache reads (the 50-per-request cap). */
 type CalRowNear = { d: string; eE: number | null; eA: number | null; ec?: string; o?: string; h?: string; q?: number; y?: number; rE?: number | null; rA?: number | null };
 async function calendarRowNear(symbol: string, day: string): Promise<CalRowNear | null> {
-  const near = (d: string, r: EarningsEvent): CalRowNear => ({ d, eE: r.eE ?? null, eA: r.eA ?? null, ...(r.ec ? { ec: r.ec } : {}), ...(r.o ? { o: r.o } : {}), h: settledHour(SETTLED, symbol, d, d) ?? r.h ?? "", q: r.q, y: r.y, rE: r.rE ?? null, rA: r.rA ?? null });
+  // 0139: a report day the company's release settled gives its figure, as /api/calendar does.
+  const filedEps = (d: string, r: EarningsEvent) => { const f = settledEps(FIGURES, symbol, d, d); return f && f.currency === (r.ec ?? estCur(symbol)) ? f.eps : undefined; };
+  const near = (d: string, r: EarningsEvent): CalRowNear => ({ d, eE: r.eE ?? null, eA: filedEps(d, r) ?? r.eA ?? null, ...(r.ec ? { ec: r.ec } : {}), ...(r.o ? { o: r.o } : {}), h: settledHour(SETTLED, symbol, d, d) ?? r.h ?? "", q: r.q, y: r.y, rE: r.rE ?? null, rA: r.rA ?? null });
   // 0103: the report the calendar confirmed on Nasdaq's day comes first: a twin cached next door (another basis, a
   // day off) must never stand in for it on the sheet (review of #188).
   if (symbol in ADS_SHARES) {
@@ -2345,7 +2362,7 @@ async function shareMeta(url: URL, env: Env, ctx: ExecutionContext): Promise<{ t
       const moved = flagClosed(applyToEvents(withSupp, OVERRIDES, day, day, today, (s) => s in U));
       const base = await preReportMoved(moved, today, ctx, false).catch(() => moved);
       const past = await settlePast(base, today, ctx, false).catch(() => base);
-      const settled = await oneRowInRange(past, day, day, today, ctx).catch(() => oneReportOneRow(past.filter((e) => e.d === day)));
+      const settled = applySettledFigures(await oneRowInRange(past, day, day, today, ctx).catch(() => oneReportOneRow(past.filter((e) => e.d === day))), FIGURES, today, estCur);
       const byCap = (a: EarningsEvent, b: EarningsEvent) => (U[b.s]?.mc ?? 0) - (U[a.s]?.mc ?? 0);
       // 0109: every dated row counts, popular ones named first, so the unfurl's total is the drawer's "in all".
       const evs = settled.filter((e) => !unconfirmedRow(e, today)).sort((a, b) => (b.t ? 1 : 0) - (a.t ? 1 : 0) || byCap(a, b));

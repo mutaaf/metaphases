@@ -1,0 +1,130 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import figuresFile from "../../data/settled-figures.json" with { type: "json" };
+import { epsVerdict } from "../../shared/compare";
+import { applySettledFigures, settledEps, validateFigures, type SettledFigures } from "../../shared/settledFigures";
+import type { EarningsEvent } from "../../shared/types";
+import worker from "../../worker/index";
+
+// 0139: BMO and Scotiabank reported before the open on Dec 2. The feed's actuals (CA$3.807954, CA$2.196348) aren't in
+// either release, and they came and went by colo: the calendar and The Read called two misses "a beat of 1%". The
+// company's adjusted diluted EPS (C$3.74, $2.16), read from its 6-K, replaces the feed's on every surface.
+
+const FIG = figuresFile as unknown as SettledFigures;
+const cad = (s: string) => (["BMO", "BNS", "RY", "TD", "CM"].includes(s) ? "CAD" : "USD");
+const row = (s: string, eE: number, eA: number | null, extra: Partial<EarningsEvent> = {}): EarningsEvent =>
+  ({ s, d: "2026-12-02", h: "bmo", q: 4, y: 2026, eE, eA, rE: 1e10, rA: null, t: 1, ...extra });
+
+describe("data/settled-figures.json", () => {
+  it("passes the gate", () => {
+    expect(validateFigures(figuresFile, "2026-12-03")).toEqual([]);
+  });
+  it("holds BMO's adjusted C$3.74 and BNS's adjusted $2.16 for Dec 2, from their 6-Ks", () => {
+    expect(settledEps(FIG, "BMO", "2026-12-02", "2026-12-03")).toMatchObject({ eps: 3.74, currency: "CAD", basis: "adjusted", filing: "0001193125-26-485095" });
+    expect(settledEps(FIG, "BNS", "2026-12-02", "2026-12-03")).toMatchObject({ eps: 2.16, currency: "CAD", basis: "adjusted", filing: "0001193125-26-484394" });
+  });
+  it("the gate refuses a vendor-precision figure, a future report and a malformed entry", () => {
+    const e = { date: "2026-12-02", quarter: 4, year: 2026, eps: 3.807954, currency: "CAD", basis: "adjusted", filing: "0001193125-26-485095", source: "https://www.sec.gov/x", checked: "2026-12-03" };
+    expect(validateFigures({ BMO: [e] }, "2026-12-03")).toEqual(["BMO 2026-12-02: eps must be the release's figure, to the cent"]);
+    expect(validateFigures({ BMO: [{ ...e, eps: 3.74, date: "2026-12-04", checked: "2026-12-04" }] }, "2026-12-03")).toEqual(["BMO 2026-12-04: a report that hasn't happened has no figures", "BMO 2026-12-04: checked 2026-12-04 is in the future"]);
+    expect(validateFigures({ BMO: [{ ...e, eps: 3.74, basis: "street", filing: "1", currency: "C$" }] }, "2026-12-03").length).toBe(3);
+  });
+});
+
+describe("applySettledFigures: a CAD row whose feed actual isn't on the release isn't judged a beat", () => {
+  const feed = [row("BMO", 3.7732, 3.807954), row("BNS", 2.1993, 2.196348), row("BNS", 2.1817, null, { fu: 1 })];
+  it("without the release, the feed's figures read as a beat (the bug)", () => {
+    expect(epsVerdict(feed[0]).v).toBe("beat");
+  });
+  it("with it, BMO is C$3.74 and a miss; BNS is $2.16 and a miss on every colo's copy", () => {
+    const out = applySettledFigures(feed, FIG, "2026-12-02", cad);
+    expect(out.map((e) => e.eA)).toEqual([3.74, 2.16, 2.16]);
+    expect(out.map((e) => epsVerdict(e).v)).toEqual(["miss", "miss", "miss"]);
+    expect(out[2].fu).toBeUndefined();
+  });
+  it("never before the day, and never on a row in another currency (a dollars-per-ADR pair)", () => {
+    expect(applySettledFigures(feed, FIG, "2026-12-01", cad)[0].eA).toBe(3.807954);
+    expect(applySettledFigures([row("BMO", 2.7, 2.75, { ec: "USD" })], FIG, "2026-12-03", cad)[0].eA).toBe(2.75);
+    expect(applySettledFigures([row("BMO", 3.7, 3.8, { d: "2026-08-26" })], FIG, "2026-12-03", cad)[0].eA).toBe(3.8);
+  });
+});
+
+// ── through the worker, Dec 2 at 2 p.m. ET: the feed has its own actuals for both banks ─────────────────────────
+class MemCache {
+  store = new Map<string, string>();
+  async match(req: Request) { const v = this.store.get(req.url); return v === undefined ? undefined : new Response(v); }
+  async put(req: Request, res: Response) { this.store.set(req.url, await res.text()); }
+}
+const env = { FINNHUB_API_KEY: "k", FRED_API_KEY: "k", ASSETS: { fetch: async () => new Response("") } } as any;
+let waits: Promise<unknown>[] = [];
+const ctx = { waitUntil: (p: Promise<unknown>) => { waits.push(p); }, passThroughOnException() {} } as any;
+const fh = (symbol: string, epsEstimate: number, epsActual: number) =>
+  ({ symbol, date: "2026-12-02", hour: "amc", quarter: 4, year: 2026, epsEstimate, epsActual, revenueEstimate: 10e9, revenueActual: 9.8e9 });
+const FH_ROWS = [fh("BMO.TO", 3.7732, 3.807954), fh("BNS.TO", 2.1817, 2.196348)];
+const store = () => (globalThis as any).caches.default.store as Map<string, string>;
+const unlock = () => { for (const k of [...store().keys()]) if (k.includes("nq%3Ax%3Alock")) store().delete(k); };
+
+describe("0139 on the worker", () => {
+  beforeEach(() => {
+    waits = [];
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-02T19:00:00Z"));
+    (globalThis as any).caches = { default: new MemCache() };
+    vi.stubGlobal("fetch", vi.fn(async (u: string) => {
+      const url = new URL(u);
+      if (url.hostname === "api.nasdaq.com" && url.pathname === "/api/calendar/earnings") {
+        const syms = url.searchParams.get("date") === "2026-12-02" ? ["BMO", "BNS"] : ["FILLER"];
+        return new Response(JSON.stringify({ data: { asOf: "", headers: {}, rows: syms.map((s) => ({ symbol: s, name: s, epsForecast: "", time: s === "FILLER" ? "time-not-supplied" : "time-pre-market", marketCap: "$100,000,000,000" })) } }));
+      }
+      if (url.hostname === "api.nasdaq.com") return new Response(JSON.stringify({ data: { earningsSurpriseTable: { rows: [] } } }));
+      if (url.pathname.endsWith("/calendar/earnings")) {
+        const sym = url.searchParams.get("symbol");
+        if (sym) return new Response(JSON.stringify({ earningsCalendar: FH_ROWS.filter((r) => r.symbol === `${sym}.TO`) }));
+        const from = url.searchParams.get("from")!, to = url.searchParams.get("to")!;
+        return new Response(JSON.stringify({ earningsCalendar: FH_ROWS.filter((r) => r.date >= from && r.date <= to) }));
+      }
+      if (url.pathname.endsWith("/stock/earnings")) return new Response("[]");
+      return new Response(JSON.stringify({}), { status: 200 });
+    }));
+  });
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+  const call = async (path: string) => {
+    const r = await worker.fetch(new Request(`https://mutaafaziz.com/metaphases${path}`), env, ctx);
+    await Promise.all(waits); waits = [];
+    const body = (await r.json()) as any;
+    if (body?.fill) {
+      const q = new URL(`https://x${path}`).searchParams;
+      await worker.fetch(new Request(`https://mutaafaziz.com/metaphases/api/xcheck/fill?from=${q.get("from")}&to=${q.get("to")}`), env, ctx);
+      await Promise.all(waits); waits = [];
+    }
+    return body;
+  };
+  const RANGE = "/api/calendar?from=2026-11-30&to=2026-12-06";
+  const warm = async () => { let r: any; for (let i = 0; i < 8; i++) { unlock(); r = await call(RANGE); } return r; };
+
+  it("the calendar gives BMO C$3.74 and BNS $2.16, never the feed's figures", async () => {
+    const r = await warm();
+    const by = Object.fromEntries(r.events.filter((e: EarningsEvent) => ["BMO", "BNS"].includes(e.s)).map((e: EarningsEvent) => [e.s, e]));
+    expect(by.BMO).toMatchObject({ d: "2026-12-02", eA: 3.74 });
+    expect(by.BNS).toMatchObject({ d: "2026-12-02", eA: 2.16 });
+    expect(epsVerdict(by.BMO).v).toBe("miss");
+    expect(epsVerdict(by.BNS).v).toBe("miss");
+  });
+
+  for (const [s, eps, shown] of [["BMO", 3.74, "CA$3.74"], ["BNS", 2.16, "CA$2.16"]] as const) {
+    it(`/t/${s}: the sheet and The Read give the release's ${shown}, a miss, and say where it came from`, async () => {
+      await warm();
+      const t = await call(`/api/ticker/${s}`);
+      expect(t.justReported).toMatchObject({ date: "2026-12-02", epsA: eps, currency: "CAD" });
+      const read = (t.read as string[]).join(" ");
+      // The history row and the beat record use the same figure (the calendar's cached day still holds the feed's).
+      expect(t.history[0]).toMatchObject({ date: "2026-12-02", epsA: eps });
+      expect(t.beatRate).toEqual({ beats: 0, total: 1 });
+      expect(read).not.toMatch(/a beat|above the estimate/i);
+      expect(read).not.toMatch(/3\.81|2\.20/);
+      expect(read).toContain(`${shown} a share`);
+      expect(read).toMatch(/a miss of 1%/);
+      expect(read).toMatch(/adjusted figure from the company's own release/);
+    });
+  }
+});

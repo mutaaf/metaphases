@@ -1,0 +1,9 @@
+{
+  "_readme": "Past report EPS settled from the company's own release (ticket 0139). Use when the feed's actual for a report isn't a figure the release prints (a converted or vendor number, or one that flips by colo). eps is the release's per-share figure on the basis the consensus is set on (adjusted diluted EPS for Canada's banks), in its currency, to the cent; filing is the 6-K / 8-K accession from data.sec.gov/submissions; source is the exhibit. The figure replaces the feed's EPS actual on the calendar, the sheet and The Read; revenue stays as the feed has it. npm test checks every entry.",
+  "BMO": [
+    { "date": "2026-12-02", "quarter": 4, "year": 2026, "eps": 3.74, "currency": "CAD", "basis": "adjusted", "filing": "0001193125-26-485095", "source": "https://www.sec.gov/Archives/edgar/data/927971/000119312526485095/d397270dex991.htm", "checked": "2026-12-03", "note": "BMO Financial Group Q4 2026 earnings release (6-K ex. 99.1, read 2026-12-03): 'Reported earnings per share (EPS) of $3.40 ... adjusted EPS of $3.74'. Finnhub served CA$3.807954, a figure the release doesn't print (0139)." }
+  ],
+  "BNS": [
+    { "date": "2026-12-02", "quarter": 4, "year": 2026, "eps": 2.16, "currency": "CAD", "basis": "adjusted", "filing": "0001193125-26-484394", "source": "https://www.sec.gov/Archives/edgar/data/9631/000119312526484394/d144450dex991.htm", "checked": "2026-12-03", "note": "Scotiabank Q4 2026 press release (6-K ex. 99.1, accepted 13:23 UTC Dec 2, read 2026-12-03): diluted EPS $2.15, 'Adjusted diluted EPS was $2.16'. Finnhub served CA$2.196348, a figure the release doesn't print (0139)." }
+  ]
+}
