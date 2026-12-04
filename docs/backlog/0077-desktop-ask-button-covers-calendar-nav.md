@@ -1,12 +1,12 @@
 ---
 id: 0077
 title: On desktop, the floating "Ask about this week" button covers the calendar's Next, week and month buttons
-status: ready
+status: shipped
 priority: P1
 size: S
 lens: accessibility
 created: 2026-11-15
-pr:
+pr: 268
 by: critic
 ---
 
@@ -18,9 +18,9 @@ Critic check 2026-11-15 07:00 UTC, build `17920611`, 1440×900, first visit to `
 - Check the other routes that mount it (`ROUTE_TASK` in `mount.tsx`) at 1440×900 and 1280×720.
 
 ## Acceptance criteria
-- [ ] e2e at 1440×900 and 1280×720 on `/`: `click({trial: true})` succeeds on Previous, Next, day view, week view and month view right after load, with no scrolling
-- [ ] e2e: for every route that mounts the AI button, the button's box doesn't intersect any visible `button`, `a` or `input` at first paint (1440×900, 390×844)
-- [ ] The button stays reachable at 390×844 above the tab bar (no regression on phone)
+- [x] e2e at 1440×900 and 1280×720 on `/`: `click({trial: true})` succeeds on Previous, Next, day view, week view and month view right after load, with no scrolling
+- [x] e2e: for every route that mounts the AI button, the button's box doesn't intersect any visible `button`, `a` or `input` at first paint (1440×900, 390×844)
+- [x] The button stays reachable at 390×844 above the tab bar (no regression on phone)
 
 ## Test plan
 A Playwright test on the recorded fixtures that loads `/` at the two desktop sizes and trial-clicks the toolbar buttons, plus a generic overlap check of the AI button against interactive elements per route.

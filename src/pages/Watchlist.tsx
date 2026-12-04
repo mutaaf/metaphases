@@ -56,7 +56,7 @@ export default function WatchlistPage({ onSearch }: { onSearch: () => void }) {
         </section>
       ) : (
         <>
-          <div className="wl">{watch.map((w) => <WatchRow key={w.s} s={w.s} buy={w.buy} note={w.note} />)}</div>
+          <div className="wl" data-fab-clear>{watch.map((w) => <WatchRow key={w.s} s={w.s} buy={w.buy} note={w.note} />)}</div>
           <PopularChips label="Add a popular one:" />
           <IcsButtons symbols={watch.map((w) => w.s)} />
         </>

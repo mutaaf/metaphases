@@ -43,10 +43,8 @@ test.describe("home hero", () => {
   test("Ask the calendar opens the AI ask panel on this week", async ({ page }) => {
     await page.route("**/api/ai/**", (r) => r.fulfill({ status: 200, contentType: "text/event-stream", body: "" }));
     await page.goto("./");
-    // Desktop: the hero's ghost CTA. Phone: that CTA is hidden in favour of the floating Ask button.
-    const heroAsk = page.locator(".hero").getByRole("button", { name: /ask the calendar/i });
-    if (await heroAsk.isVisible()) await heroAsk.click();
-    else await page.locator(".ask-fab").click();
+    // 0077: the hero's own Ask button shows on every size, since the floating pill steps aside over the hero's buttons.
+    await page.locator(".hero").getByRole("button", { name: /ask the calendar/i }).click();
     await expect(page.locator(".ask-sheet[role=dialog]")).toBeVisible();
     await expect(page).toHaveURL(/\/metaphases\/$/);
   });
