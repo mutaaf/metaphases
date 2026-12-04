@@ -1,6 +1,6 @@
 // The only AI code in the main bundle: tiny mount points. Panels, settings and the preview
 // load on demand (React.lazy), so first paint stays lean on phones.
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type RefObject } from "react";
 import type { TickerResponse } from "../../../shared/types";
 import { openAiSettings, openAsk, useAiSettings, useAiUi, usingOwnKey, type AiTask } from "../../lib/ai";
 import { appPath, param, useLocation } from "../../lib/router";
@@ -37,6 +37,49 @@ export function AiTopButton() {
   );
 }
 
+/** 0077: true while a keep-clear control (`[data-fab-clear]`: the calendar toolbar, hero buttons, watchlist rows)
+ *  sits under the floating pill. An IntersectionObserver whose root margin shrinks the viewport to the pill's box
+ *  (plus a small gap) tracks scroll and layout shifts; a MutationObserver picks up keep-clear blocks that mount later. */
+function useFabCovers(fab: RefObject<HTMLElement | null>, key: string) {
+  const [covers, setCovers] = useState(false);
+  useEffect(() => {
+    const el = fab.current;
+    if (!el || typeof IntersectionObserver === "undefined") { setCovers(false); return; }
+    let io: IntersectionObserver | null = null;
+    let raf = 0;
+    const hits = new Set<Element>();
+    const watched = new Set<Element>();
+    const build = () => {
+      raf = 0;
+      io?.disconnect(); hits.clear(); watched.clear();
+      // offset* ignore the rise animation's transform, so this is the pill's resting box.
+      const gap = 8, vw = document.documentElement.clientWidth, vh = window.innerHeight;
+      const top = el.offsetTop - gap, left = el.offsetLeft - gap;
+      const bottom = vh - (el.offsetTop + el.offsetHeight) - gap, right = vw - (el.offsetLeft + el.offsetWidth) - gap;
+      if (!el.offsetWidth || top < 0 || left < 0) { setCovers(false); return; }
+      io = new IntersectionObserver((entries) => {
+        for (const e of entries) e.isIntersecting ? hits.add(e.target) : hits.delete(e.target);
+        setCovers(hits.size > 0);
+      }, { rootMargin: `-${top}px -${Math.max(0, right)}px -${Math.max(0, bottom)}px -${left}px` });
+      for (const t of document.querySelectorAll("[data-fab-clear]")) { watched.add(t); io.observe(t); }
+      if (!watched.size) setCovers(false);
+    };
+    const schedule = () => { if (!raf) raf = requestAnimationFrame(build); };
+    const mo = new MutationObserver(() => {
+      const now = document.querySelectorAll("[data-fab-clear]");
+      if (now.length !== watched.size || [...now].some((t) => !watched.has(t))) schedule();
+    });
+    // The pill's own size changes too (web-font swap on a cold visit), which moves its box.
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(schedule);
+    build();
+    ro?.observe(el);
+    mo.observe(document.body, { childList: true, subtree: true });
+    window.addEventListener("resize", schedule);
+    return () => { io?.disconnect(); ro?.disconnect(); mo.disconnect(); window.removeEventListener("resize", schedule); cancelAnimationFrame(raf); };
+  }, [fab, key]);
+  return covers;
+}
+
 /** Floating "Ask" pill (route-aware) + the lazily-loaded panels. */
 export function AiLayer() {
   useLocation();
@@ -44,10 +87,16 @@ export function AiLayer() {
   const path = appPath();
   const sheetOpen = !!param("t");
   const r = ROUTE_TASK[path] ?? { task: "week" as AiTask, label: path === "/learn" ? "Ask a question" : "Ask about this week" };
+  const fab = useRef<HTMLButtonElement>(null);
+  const shown = !sheetOpen && !ui.ask;
+  const covers = useFabCovers(fab, `${shown}|${r.label}`);
+  // A keyboard user on the pill keeps it, so focus never drops to <body>. Reset whenever the pill unmounts.
+  const [focused, setFocused] = useState(false);
+  useEffect(() => { if (!shown) setFocused(false); }, [shown]);
   return (
     <>
-      {!sheetOpen && !ui.ask && (
-        <button className="ask-fab" onClick={() => openAsk(r.task)} aria-label={r.label}>
+      {shown && (
+        <button ref={fab} className={`ask-fab${covers && !focused ? " ask-fab-aside" : ""}`} onClick={() => openAsk(r.task)} onFocus={(e) => setFocused(e.currentTarget.matches(":focus-visible"))} onBlur={() => setFocused(false)} aria-label={r.label}>
           <AiSpark size={15} /> <span>{r.label}</span>
         </button>
       )}

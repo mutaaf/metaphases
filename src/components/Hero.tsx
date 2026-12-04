@@ -103,7 +103,7 @@ export function HomeHero({ monthCount, monthLabel }: { monthCount: number | null
         <span className="eyebrow hero-eyebrow"><i className="live-dot" /> Earnings season · {monthLabel}{monthCount ? ` · ${monthCount} reports` : ""}</span>
         <h2 id="hero-title" className="hero-title">Every earnings report, <em>phase by phase.</em></h2>
         <p className="hero-promise">Who reports, when, how the stock moved last time, and whether your money rides on it. Plain English, free, and never advice.</p>
-        <div className="cta-row">
+        <div className="cta-row" data-fab-clear>
           <button className="cta cta-primary" onClick={seeThisWeek}>See this week <Icon name="right" size={14} /></button>
           <button className="cta cta-secondary" onClick={() => navigate("/compass")}>Map my portfolio</button>
           <button className="cta cta-ghost" onClick={() => askTheCalendar("week")}><span className="spark-glyph" aria-hidden>✦</span> Ask the calendar</button>
@@ -126,7 +126,7 @@ export function PageHero({ eyebrow, title, dek, primary, secondary, aside }: { e
         <h1 className="headline">{title}</h1>
         <p className="dek">{dek}</p>
         {(primary || secondary) && (
-          <div className="cta-row">
+          <div className="cta-row" data-fab-clear>
             {primary && <button className="cta cta-primary" onClick={primary.onClick}>{primary.label}{primary.icon && <Icon name={primary.icon} size={14} />}</button>}
             {secondary && <button className="cta cta-secondary" onClick={secondary.onClick}>{secondary.label}</button>}
           </div>

@@ -511,7 +511,7 @@ export function CalendarPage({ onSearch }: { onSearch: () => void }) {
             ) : loading ? "Charting the phases…" : !data ? "The calendar didn't load, so we can't say who reports yet." : `${NONE_OURS} report ${view === "month" ? "this month" : view === "week" ? "this week" : "on this day"} with these filters.`}
           </p>
         </div>
-        <div className="toolbar">
+        <div className="toolbar" data-fab-clear>
           <div className="tgroup">
             <FilterMenu counts={counts} failed={!!error && !data} />
             <AskWeekButton />

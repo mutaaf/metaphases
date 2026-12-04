@@ -89,3 +89,6 @@
   .ask-week { padding: 0 12px; }
 }
 @keyframes sheetup { from { transform: translateY(30px); opacity: 0; } }
+
+/* 0077: steps aside while the calendar toolbar, a hero button or a watchlist row is under it, and comes back once it scrolls away. */
+.ask-fab.ask-fab-aside { visibility: hidden; pointer-events: none; }

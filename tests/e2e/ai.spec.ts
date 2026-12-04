@@ -43,6 +43,7 @@ test("Ask about this week streams a grounded answer, and follow-ups carry the ke
   await page.goto("./");
   await page.evaluate(() => localStorage.setItem("metaphases:ai:v1", JSON.stringify({ provider: "openai", key: "sk-test", model: "gpt-5-mini", models: ["gpt-5-mini"], verified: true })));
   await page.reload();
+  await page.evaluate(() => window.scrollBy(0, 700)); // 0077: on a phone the pill steps aside while the hero's buttons are under it
   await page.getByRole("button", { name: "Ask about this week" }).click();
   const dialog = page.getByRole("dialog", { name: "The weeks ahead" });
   await expect(dialog.locator(".msg-assistant")).toContainText("Watch the jobs report on Friday");
@@ -103,6 +104,7 @@ test("Compass explains exposure; Retrace explains the month", async ({ page }) =
 test("errors are friendly and point to settings", async ({ page }) => {
   await page.route("**/api/ai/stream", (r) => r.fulfill({ status: 429, contentType: "application/json", body: JSON.stringify({ error: "You've used the free brain 30 times this hour. Add your own key in AI settings for unlimited questions." }) }));
   await page.goto("./");
+  await page.evaluate(() => window.scrollBy(0, 700)); // 0077: on a phone the pill steps aside while the hero's buttons are under it
   await page.getByRole("button", { name: "Ask about this week" }).click();
   await expect(page.locator(".msg-error")).toContainText("own key");
   await page.getByRole("button", { name: "Open AI settings" }).click();
