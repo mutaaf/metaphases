@@ -6,7 +6,7 @@ priority: P0
 size: M
 lens: data-quality
 created: 2026-12-02
-pr: 264
+pr: 270
 by: critic
 ---
 
@@ -81,7 +81,7 @@ Cause: `applySettledFigures` (`shared/settledFigures.ts:51`) returns the row unt
 - [ ] Live, 12 reads across one-day, week and month shapes and at least 3 colos: CM `eA` 2.58 and RY 4.13 on every read; neither is ever a beat. `/t/CM` and `/t/RY` unfurls and beat records don't count Dec 3 as a beat.
 - [ ] A unit test: a settled CAD entry plus a Nasdaq USD pair (`pr: "n"`, `ec: "USD"`, 1.73 → 1.84) gives the settled figure and a miss, on the calendar and in the sheet's history.
 
-## Shipped again (bounce 2, 2026-12-04)
+## Shipped again (#270, bounce 2, 2026-12-04)
 - **A settled entry wins over every pair.** Each entry in `data/settled-figures.json` now carries `est`, the pre-report consensus in the same currency (the feed's estimate as the calendar served it: BMO 3.7732, BNS 2.1817, CM 2.5943, RY 4.2673, TD 2.5634, read live 2026-12-04 21:25 UTC on CMH, ATL and EWR). `applySettledFigures` (`settledRow`) puts the release's EPS against that consensus on the row **whatever pair it held**, Nasdaq's dollar pair included (`pr`, `ec: "USD"`, `nA`, `nE`, `ob` dropped), so every range shape gives CM C$2.58 vs C$2.5943 and RY C$4.13 vs C$4.2673: misses. The gate requires `est`.
 - **No feed revenue on a settled report** (`rA` null): RY's 18,586,591,088 and TD's 17,061,243,534 aren't in the releases.
 - **The sheet:** `history`'s top row (and so `beatRate`, the Read, the card and the unfurl) takes the settled pair straight from the file, with no cache read, so a colo whose cached day is cold or holds Nasdaq's dollar pair no longer leaves CIBC's US$1.73 → 1.84 "beat" at the top. `calendarRowNear` and the sheet's outcome use the settled pair too.
