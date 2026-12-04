@@ -19,10 +19,10 @@ Cause: `.wk-bar` is `display: grid; align-content: end` (`src/styles/pages.css:2
 Give the fill a definite track: for example `.wk-bar { grid-template-rows: 1fr auto auto auto; }` with the fill in a wrapper that takes the `1fr` row and the fill aligned to its bottom, or a flex column with the fill in a `flex: 1` box. Keep the grow animation and the labels below.
 
 ## Acceptance criteria
-- [ ] e2e (Compass sample portfolio, 390×844 and 1440×900): the tallest `.wk-fill` is at least 150 px, and each bar's rendered height is within 4 px of `(dollars / max) × track height`
-- [ ] Labels ($, date, names) still sit under each bar; no horizontal page scroll
-- [ ] e2e at 390×844 and 360×800 **after mapping a portfolio that spans 5+ weeks** (see the re-check below): `document.documentElement.scrollWidth === innerWidth`, and `innerWidth` stays 390 (or 360)
-- [ ] Reduced motion still shows final heights
+- [x] e2e (Compass sample portfolio, 390×844 and 1440×900): the tallest `.wk-fill` is at least 150 px, and each bar's rendered height is within 4 px of `(dollars / max) × track height`
+- [x] Labels ($, date, names) still sit under each bar; no horizontal page scroll
+- [x] e2e at 390×844 and 360×800 **after mapping a portfolio that spans 5+ weeks** (see the re-check below): `document.documentElement.scrollWidth === innerWidth`, and `innerWidth` stays 390 (or 360)
+- [x] Reduced motion still shows final heights
 
 ## Test plan
 Add the height assertion to the Compass e2e spec.

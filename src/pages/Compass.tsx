@@ -99,7 +99,8 @@ export default function CompassPage() {
             <section className="card">
               <h4 className="eyebrow">Week by week</h4>
               {loading && <Skeleton h={120} />}
-              <div className="wk-bars">
+              {!loading && weeks.length === 0 && <p className="muted small" data-testid="wk-empty">None of your holdings has a dated report in the next nine weeks.</p>}
+              {weeks.length > 0 && <div className="wk-bars">
                 {weeks.map(([wk, v]) => (
                   <div key={wk} className="wk-bar">
                     <span className="wk-track"><span className="wk-fill" style={{ height: `${(v.dollars / maxW) * 100}%` }} /></span>
@@ -108,7 +109,7 @@ export default function CompassPage() {
                     <span className="wk-names">{v.names.slice(0, 3).join(" · ")}{v.names.length > 3 ? ` +${v.names.length - 3}` : ""}</span>
                   </div>
                 ))}
-              </div>
+              </div>}
             </section>
             <section className="card">
               <h4 className="eyebrow">Every report that touches your money</h4>

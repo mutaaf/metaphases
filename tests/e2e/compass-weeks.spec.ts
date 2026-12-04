@@ -28,8 +28,7 @@ const bars = async (page: import("@playwright/test").Page) =>
     fill: el.querySelector(".wk-fill")!.getBoundingClientRect(),
     track: (el.querySelector(".wk-track") ?? el.querySelector(".wk-fill")!.parentElement!).getBoundingClientRect(),
     label: el.querySelector("b")!.getBoundingClientRect(),
-    dollars: Number(el.querySelector("b")!.textContent!.replace(/[^\d.]/g, "")) * (/K/.test(el.querySelector("b")!.textContent!) ? 1000 : 1),
-  })));
+  }))).then((b) => b.map((x, i) => ({ ...x, dollars: HOLD[i].v }))); // one holding per week, in date order
 
 for (const [w, h] of [[390, 844], [360, 800], [1440, 900]] as const) {
   test(`Compass week bars are drawn to scale and stay inside the page (${w}×${h})`, async ({ page }) => {
@@ -49,8 +48,10 @@ for (const [w, h] of [[390, 844], [360, 800], [1440, 900]] as const) {
     expect(b[0].fill.height).toBeGreaterThan(b[1].fill.height * 10);
     // No horizontal page scroll once a portfolio spans seven weeks; the strip scrolls inside its own card.
     expect(await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth])).toEqual([w, w]);
-    const card = await page.locator(".wk-bars").evaluate((el) => el.closest("section")!.getBoundingClientRect().right);
-    expect(card).toBeLessThanOrEqual(w);
+    // Every Compass card keeps the page gutter; on a phone the week strip really is wider than its box.
+    const gutter = w < 760 ? 16 : 0;
+    for (const right of await page.locator(".compass > *").evaluateAll((els) => els.map((el) => el.getBoundingClientRect().right))) expect(right).toBeLessThanOrEqual(w - gutter + 0.5);
+    if (w < 760) expect(await page.locator(".wk-bars").evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
     await page.locator(".wk-bars").scrollIntoViewIfNeeded();
     await page.screenshot({ path: test.info().outputPath(`compass-weeks-${w}.png`) });
   });
@@ -61,4 +62,12 @@ test("Compass week bars grow to their final heights with motion on (390×844)", 
   await page.goto("./compass");
   await expect(page.locator(".wk-bar")).toHaveCount(7);
   await expect.poll(async () => Math.max(...(await bars(page)).map((x) => x.fill.height)), { timeout: 5000 }).toBeGreaterThanOrEqual(150);
+});
+
+test("Compass says so plainly when no holding has a dated report in the window (390×844)", async ({ page }) => {
+  await page.route("**/api/calendar**", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ from: "2026-10-26", to: "2026-12-25", events: [], warnings: [] }) }));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("./compass");
+  await expect(page.getByTestId("wk-empty")).toHaveText("None of your holdings has a dated report in the next nine weeks.");
+  await expect(page.locator(".wk-bars")).toHaveCount(0);
 });
