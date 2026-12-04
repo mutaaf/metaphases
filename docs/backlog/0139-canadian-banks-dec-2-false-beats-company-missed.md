@@ -1,7 +1,7 @@
 ---
 id: 0139
 title: BMO and Scotiabank read "a beat of 1%" on Dec 2, but both companies' own releases say they missed (C$3.74 and C$2.16); figures flip by colo
-status: ready
+status: shipped
 priority: P0
 size: M
 lens: data-quality
@@ -80,3 +80,11 @@ Cause: `applySettledFigures` (`shared/settledFigures.ts:51`) returns the row unt
 - [ ] A settled row shows no feed revenue the release doesn't print (`rA` null, or the release's figure in the entry).
 - [ ] Live, 12 reads across one-day, week and month shapes and at least 3 colos: CM `eA` 2.58 and RY 4.13 on every read; neither is ever a beat. `/t/CM` and `/t/RY` unfurls and beat records don't count Dec 3 as a beat.
 - [ ] A unit test: a settled CAD entry plus a Nasdaq USD pair (`pr: "n"`, `ec: "USD"`, 1.73 → 1.84) gives the settled figure and a miss, on the calendar and in the sheet's history.
+
+## Shipped again (bounce 2, 2026-12-04)
+- **A settled entry wins over every pair.** Each entry in `data/settled-figures.json` now carries `est`, the pre-report consensus in the same currency (the feed's estimate as the calendar served it: BMO 3.7732, BNS 2.1817, CM 2.5943, RY 4.2673, TD 2.5634, read live 2026-12-04 21:25 UTC on CMH, ATL and EWR). `applySettledFigures` (`settledRow`) puts the release's EPS against that consensus on the row **whatever pair it held**, Nasdaq's dollar pair included (`pr`, `ec: "USD"`, `nA`, `nE`, `ob` dropped), so every range shape gives CM C$2.58 vs C$2.5943 and RY C$4.13 vs C$4.2673: misses. The gate requires `est`.
+- **No feed revenue on a settled report** (`rA` null): RY's 18,586,591,088 and TD's 17,061,243,534 aren't in the releases.
+- **The sheet:** `history`'s top row (and so `beatRate`, the Read, the card and the unfurl) takes the settled pair straight from the file, with no cache read, so a colo whose cached day is cold or holds Nasdaq's dollar pair no longer leaves CIBC's US$1.73 → 1.84 "beat" at the top. `calendarRowNear` and the sheet's outcome use the settled pair too.
+- Stale sheet copies and share images bumped (`tk:stale:v15`, `og-png-v11`, `og:svg:v11`, `story:svg:v8`).
+- Tests: `settledFigures0139.test.ts` (Nasdaq's USD pair → settled miss on the calendar; the sheet's history and beat record, cold and warm calendar).
+- Residual: older history rows stay Nasdaq's dollar pairs when Nasdaq's newest actual matches the settled figure in dollars (0100's rule), so CM's beat record reads 1 of 2 in the test fixture, with Dec 3 counted as a miss.

@@ -31,7 +31,7 @@ import overridesFile from "../data/date-overrides.json" with { type: "json" };
 import settledFile from "../data/settled-sessions.json" with { type: "json" };
 import { applySettledEvents, applySettledRows, settledHour, type SettledSessions } from "../shared/settledSessions";
 import figuresFile from "../data/settled-figures.json" with { type: "json" };
-import { applySettledFigures, settledEps, unvouchedFeedFigures, type SettledFigures } from "../shared/settledFigures";
+import { applySettledFigures, settledEps, settledRow, unvouchedFeedFigures, type SettledFigure, type SettledFigures } from "../shared/settledFigures";
 import { admitUntracked, capsGrow, capUsd, foldCaps, mergeCapDocs, nasdaqDayCaps, type CapDoc, type NqCaps } from "../shared/untrackedGate";
 import { mergeShare, NQW_STALE_MS, shareBudgetLeft, shareDocOk, sharedDays, shareGrows, staleDays, type NqShareDay, type NqShareDoc } from "../shared/nqShare";
 import { activeOverrides, applyToEvents, applyToRows, carryEstimates, closedDay, fillFromSheets, flagClosed, hasOpenOverrideRow, newestEstimates, overrideSession, sheetEstimateOf, SHEET_ESTIMATE_KEEP_DAYS, withSheetEstimate, type DateOverrides, type SheetEstimates } from "../shared/dateOverrides";
@@ -1467,11 +1467,11 @@ const MIN_BEAT_RECORD = 2;
 /**
  * The finished sheet, edge-cached for 5 minutes: sheets, share pages and OG cards all read one small JSON.
  * 0043: a sheet that lost its date or history to a rate limit is cached for 30 s only, and the last good copy
- * (`tk:stale:v14:SYM`, 24 h) stands in for it, marked as an earlier read. `ttl` is what both cache layers use. Bumped for 0139 (copies from before it carry BMO/BNS feed actuals as a beat; v14: RY/TD/CM and any unsettled non-dollar feed actual), 0106 (copies from before it carry Finnhub's raw cap label) and 0073 (the cap scaled to the last close, with `capAt`).
+ * (`tk:stale:v15:SYM`, 24 h) stands in for it, marked as an earlier read. `ttl` is what both cache layers use. Bumped for 0139 (copies from before it carry BMO/BNS feed actuals as a beat; v14: RY/TD/CM and any unsettled non-dollar feed actual; v15: Nasdaq's dollar pair as CM/RY's beat), 0106 (copies from before it carry Finnhub's raw cap label) and 0073 (the cap scaled to the last close, with `capAt`).
  */
 async function tickerEntry(symbol: string, env: Env, ctx: ExecutionContext): Promise<{ data: TickerResponse; ttl: number }> {
   const key = new Request(`https://cache.metaphases.internal/${encodeURIComponent(`tk:v11:${symbol}`)}`);
-  const staleKey = new Request(`https://cache.metaphases.internal/${encodeURIComponent(`tk:stale:v14:${symbol}`)}`);
+  const staleKey = new Request(`https://cache.metaphases.internal/${encodeURIComponent(`tk:stale:v15:${symbol}`)}`);
   const hit = await caches.default.match(key);
   if (hit) { const data = (await hit.json()) as TickerResponse; return { data, ttl: sheetTtl(data) }; }
   const built = await buildTicker(symbol, env, ctx);
@@ -1789,8 +1789,9 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   // Nasdaq's pair), whatever the feed's row or this colo's cached day said.
   const filed = outcome ? settledEps(FIGURES, symbol, outcome.row.date, today) : undefined;
   if (outcome && filed && filed.currency === currency) {
-    const { nA: _nA, nE: _nE, ...row } = outcome.row;
-    outcome = { kind: "reported", row: { ...row, eA: filed.eps } };
+    // Bounce 2: against the settled consensus too, so no colo's revised or dollar estimate gives another verdict.
+    const { nA: _nA, nE: _nE, pr: _pr, ...row } = outcome.row;
+    outcome = { kind: "reported", row: { ...row, eA: filed.eps, eE: filed.est, rA: null } };
   } else if (outcome && !filed && unvouchedFeedFigures(symbol, currency, outcome.row, today)) {
     // 0139 reopened: a non-dollar feed figure the release hasn't settled (CM CA$2.624576 vs C$2.58) is never shown or
     // graded: the sheet says what the calendar row says, figures pending.
@@ -1941,7 +1942,10 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   if (!usd && history.length) {
     const top = history.find((h) => h.date.length === 10);
     // The calendar's own cached row (the same pair /api/calendar serves for that day).
-    const calRow = top ? await calendarRowNear(symbol, top.date) : null;
+    // 0139 bounce 2: a report the company's release settled takes that pair, from no cache at all (a colo whose cached
+    // day is cold, or holds Nasdaq's dollar pair, used to leave CIBC's US$1.73 → 1.84 "beat" at the top).
+    const filedTop = top ? settledNearDay(symbol, top.date, today) : undefined;
+    const calRow = filedTop ? settledNear(filedTop, symbol) : top ? await calendarRowNear(symbol, top.date) : null;
     if (top && calRow && calRow.eE != null && calRow.eA != null && !(calRow.ec && calRow.ec !== currency) && actualCurrency(symbol, calRow, calRow.ec ?? currency) === undefined) {
       // A just-reported row has no Nasdaq actual to test, so no rate is needed (and Yahoo isn't asked).
       const perUsd = top.epsA == null ? null : await fxPerUsd(currency, periodEnd(top.period) ?? top.date, symbol, ctx);
@@ -2121,12 +2125,22 @@ const READ_AT = new WeakMap<TickerResponse, number>();
  *  Nasdaq's). Cache only, read in order and stopping at the first row with figures: only non-dollar sheets ask. The
  *  last good copy only for the day itself, so a cold sheet costs at most 4 cache reads (the 50-per-request cap). */
 type CalRowNear = { d: string; eE: number | null; eA: number | null; ec?: string; o?: string; h?: string; q?: number; y?: number; rE?: number | null; rA?: number | null };
+/** 0139 bounce 2: a settled report as the calendar's row for it (the release's EPS against the settled consensus). */
+function settledNear(f: SettledFigure, symbol: string): CalRowNear {
+  const r = settledRow({ d: f.date, q: f.quarter, y: f.year } as Partial<EarningsEvent>, f, estCur(symbol));
+  return { d: f.date, eE: r.eE ?? null, eA: r.eA ?? null, ...(r.ec ? { ec: r.ec } : {}), h: settledHour(SETTLED, symbol, f.date, f.date) ?? "", q: f.quarter, y: f.year, rE: null, rA: null };
+}
+/** 0139 bounce 2: the settled report within a day of `day` (the feed's day can be one off Nasdaq's), once it's out. */
+const settledNearDay = (symbol: string, day: string, today: string) =>
+  FIGURES[symbol]?.find((f) => f.date <= today && Math.abs(daysApart(f.date, day)) <= 1);
 async function calendarRowNear(symbol: string, day: string): Promise<CalRowNear | null> {
   // 0139: a report day the company's release settled gives its figure, as /api/calendar does.
-  const filedEps = (d: string, r: EarningsEvent) => { const f = settledEps(FIGURES, symbol, d, d); return f && f.currency === (r.ec ?? estCur(symbol)) ? f.eps : undefined; };
+  // Bounce 2: whatever pair the cached row holds (Nasdaq's dollars too), in the release's currency against its consensus.
+  const filedEps = (d: string, _r?: EarningsEvent) => settledEps(FIGURES, symbol, d, d)?.eps;
   // 0139 reopened: and a non-dollar feed figure it hasn't settled is no figure (the beat record never counts it).
   const unvouched = (d: string, r: EarningsEvent) => filedEps(d, r) === undefined && unvouchedFeedFigures(symbol, r.ec ?? estCur(symbol), { ...r, d }, d);
-  const near = (d: string, r: EarningsEvent): CalRowNear => unvouched(d, r) ? { d, eE: r.eE ?? null, eA: null, ...(r.ec ? { ec: r.ec } : {}), ...(r.o ? { o: r.o } : {}), h: settledHour(SETTLED, symbol, d, d) ?? r.h ?? "", q: r.q, y: r.y, rE: r.rE ?? null, rA: null } : ({ d, eE: r.eE ?? null, eA: filedEps(d, r) ?? r.eA ?? null, ...(r.ec ? { ec: r.ec } : {}), ...(r.o ? { o: r.o } : {}), h: settledHour(SETTLED, symbol, d, d) ?? r.h ?? "", q: r.q, y: r.y, rE: r.rE ?? null, rA: r.rA ?? null });
+  const near = (d: string, r: EarningsEvent): CalRowNear => { const f = settledEps(FIGURES, symbol, d, d); return f ? settledNear(f, symbol) : near0(d, r); };
+  const near0 = (d: string, r: EarningsEvent): CalRowNear => unvouched(d, r) ? { d, eE: r.eE ?? null, eA: null, ...(r.ec ? { ec: r.ec } : {}), ...(r.o ? { o: r.o } : {}), h: settledHour(SETTLED, symbol, d, d) ?? r.h ?? "", q: r.q, y: r.y, rE: r.rE ?? null, rA: null } : ({ d, eE: r.eE ?? null, eA: filedEps(d, r) ?? r.eA ?? null, ...(r.ec ? { ec: r.ec } : {}), ...(r.o ? { o: r.o } : {}), h: settledHour(SETTLED, symbol, d, d) ?? r.h ?? "", q: r.q, y: r.y, rE: r.rE ?? null, rA: r.rA ?? null });
   // 0103: the report the calendar confirmed on Nasdaq's day comes first: a twin cached next door (another basis, a
   // day off) must never stand in for it on the sheet (review of #188).
   if (symbol in ADS_SHARES) {
@@ -2621,12 +2635,12 @@ async function ogCard(sym: string, fmt: "svg" | "png", req: Request, env: Env, c
   const fallback = () => env.ASSETS.fetch(new Request(new URL(`${BASE}/og.png`, req.url), req));
   try {
     const day = iso(todayNY());
-    const key = new Request(`https://cache.metaphases.internal/og-png-v10-${sym}-${day}`);
+    const key = new Request(`https://cache.metaphases.internal/og-png-v11-${sym}-${day}`);
     // A card drawn while degraded is kept 30 s under its own key, so an unfurl burst renders it once, not per request.
-    const shortKey = new Request(`https://cache.metaphases.internal/og-png-v10-${sym}-${day}-d`);
+    const shortKey = new Request(`https://cache.metaphases.internal/og-png-v11-${sym}-${day}-d`);
     if (fmt === "png") { const hit = (await caches.default.match(key)) ?? (await caches.default.match(shortKey)); if (hit) return hit; }
     // 0043: a card drawn while the sheet's date or history failed to load is served briefly and never cached.
-    const svgKey = new Request(`https://cache.metaphases.internal/${encodeURIComponent(`og:svg:v10:${sym}:${day}`)}`);
+    const svgKey = new Request(`https://cache.metaphases.internal/${encodeURIComponent(`og:svg:v11:${sym}:${day}`)}`);
     const svgHit = await caches.default.match(svgKey);
     const { svg, degraded } = svgHit ? { svg: await svgHit.text(), degraded: false } : await cardFor(sym, env, ctx);
     const age = degraded ? SHEET_DEGRADED_TTL : 21600;
@@ -2647,7 +2661,7 @@ async function storyCard(kind: string, req: Request, env: Env, ctx: ExecutionCon
   const fallback = () => env.ASSETS.fetch(new Request(new URL(`${BASE}/og.png`, req.url), req));
   try {
     const day = iso(todayNY());
-    const svg = await cached(`story:svg:v7:${kind}:${day}`, 21600, ctx, async () => {
+    const svg = await cached(`story:svg:v8:${kind}:${day}`, 21600, ctx, async () => {
       if (kind === "kids") return storyKidsSvg();
       const rc = kind.match(/^kids-recap:(\d+)\.(\d+)\.(\d+)\.(n|-?[\d.]+)\.(\d)$/);
       if (rc) {

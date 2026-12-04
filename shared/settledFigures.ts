@@ -5,7 +5,8 @@
 // (adjusted diluted EPS for Canada's banks), read from the filing, and it replaces whatever the feed says for that
 // report on the calendar, the sheet and The Read, on every colo. Entries never expire, like settled sessions.
 // Curated by hand from the company's release or its 6-K / 8-K exhibit: `data/settled-figures.json`, checked by
-// `validateFigures`. Revenue is left as the feed has it (a bank's revenue basis is a separate question).
+// `validateFigures`. The feed's revenue actual is withheld on a settled report (0139 bounce 2): a bank's revenue basis is a
+// separate question, and the vendor's figure isn't the release's.
 import { ADS_SHARES } from "./adsBasis";
 import type { EarningsEvent } from "./types";
 
@@ -15,6 +16,10 @@ export interface SettledFigure {
   year: number;
   /** EPS as the release prints it, on `basis`. */
   eps: number;
+  /** 0139 bounce 2: the consensus this report is judged against, in `currency`: the feed's pre-report estimate as the
+   *  calendar served it before the print. Settled with the figure, so no other pair (Nasdaq's dollars, a revised
+   *  estimate) can give the report another verdict on any surface. */
+  est: number;
   /** ISO currency of `eps` ("CAD"). */
   currency: string;
   /** Which of the release's per-share figures this is: the one the consensus is set on. */
@@ -38,20 +43,27 @@ export function settledEps(all: SettledFigures, sym: string, date: string | unde
 }
 
 /**
- * Calendar rows: a row on a settled report day, in the figure's currency, carries the company's EPS. The marks that
- * said its EPS was something else go with it: Nasdaq's pair or figure on another basis (`nA`, `nE`, `ob`), figures
- * that didn't load (`fu`), and a phantom-report verdict (`od`, `pf`, `nx`): the filing says the report happened.
- * A row whose pair is in another currency (`ec: "USD"`, dollars per ADR) is left alone.
+ * Calendar rows: a row on a settled report day carries the company's EPS and the settled consensus, in the figure's
+ * currency, whatever pair the row held before. 0139 bounce 2: that includes Nasdaq's dollar pair (`pr: "n"`,
+ * `ec: "USD"`, CIBC US$1.73 → 1.84, a "beat" the company's C$2.58 against C$2.5943 isn't), on every range shape. The
+ * marks that said its EPS was something else go with it: Nasdaq's pair or figure on another basis (`pr`, `nA`, `nE`,
+ * `ob`), figures that didn't load (`fu`), and a phantom-report verdict (`od`, `pf`, `nx`): the filing says the report
+ * happened. Revenue the release doesn't print isn't shown (`rA` null): the feed's figure is the vendor's, like its EPS.
  */
 export function applySettledFigures(events: EarningsEvent[], all: SettledFigures, today: string, curOf: (s: string) => string = () => "USD"): EarningsEvent[] {
   return events.map((e) => {
     const f = settledEps(all, e.s, e.d, today);
-    const cur = e.ec ?? curOf(e.s);
-    if (!f) return unvouchedFeedFigures(e.s, cur, e, today) ? { ...e, eA: null, rA: null } : e;
-    if (cur !== f.currency) return e;
-    const { nA: _nA, nE: _nE, ob: _ob, fu: _fu, od: _od, pf: _pf, nx: _nx, ...rest } = e;
-    return { ...rest, eA: f.eps };
+    if (!f) return unvouchedFeedFigures(e.s, e.ec ?? curOf(e.s), e, today) ? { ...e, eA: null, rA: null } : e;
+    return settledRow(e, f, curOf(e.s));
   });
+}
+
+/** One settled report as a calendar row: the release's EPS against the settled consensus, in the release's currency. */
+export function settledRow<T extends Partial<EarningsEvent>>(e: T, f: SettledFigure, home: string): T {
+  const { nA: _nA, nE: _nE, ob: _ob, fu: _fu, od: _od, pf: _pf, nx: _nx, pr: _pr, ec: ec, ...rest } = e;
+  // A revenue estimate in the pair's other currency (none today: Nasdaq's dollar pair drops it) never stays beside it.
+  const sameCur = (ec ?? home) === f.currency;
+  return { ...rest, eA: f.eps, eE: f.est, rA: null, ...(sameCur ? {} : { rE: null }), ...(f.currency !== home ? { ec: f.currency } : {}) } as T;
 }
 
 /**
@@ -86,6 +98,7 @@ export function validateFigures(raw: unknown, today: string): string[] {
       if (v.date > today) bad("a report that hasn't happened has no figures");
       if (!Number.isInteger(v.quarter) || v.quarter < 1 || v.quarter > 4) bad("quarter must be 1–4");
       if (!Number.isInteger(v.year)) bad("year must be a number");
+      if (typeof v.est !== "number" || !Number.isFinite(v.est)) bad("est must be the pre-report consensus, a number in the same currency");
       if (typeof v.eps !== "number" || !Number.isFinite(v.eps)) bad("eps must be a number");
       // A release prints cents: more decimals means a converted or vendor figure, the very thing this file replaces.
       else if (Math.abs(Math.round(v.eps * 100) - v.eps * 100) > 1e-6) bad("eps must be the release's figure, to the cent");

@@ -24,10 +24,13 @@ describe("data/settled-figures.json", () => {
     expect(settledEps(FIG, "BNS", "2026-12-02", "2026-12-03")).toMatchObject({ eps: 2.16, currency: "CAD", basis: "adjusted", filing: "0001193125-26-484394" });
   });
   it("the gate refuses a vendor-precision figure, a future report and a malformed entry", () => {
-    const e = { date: "2026-12-02", quarter: 4, year: 2026, eps: 3.807954, currency: "CAD", basis: "adjusted", filing: "0001193125-26-485095", source: "https://www.sec.gov/x", checked: "2026-12-03" };
+    const e = { date: "2026-12-02", quarter: 4, year: 2026, eps: 3.807954, est: 3.7732, currency: "CAD", basis: "adjusted", filing: "0001193125-26-485095", source: "https://www.sec.gov/x", checked: "2026-12-03" };
     expect(validateFigures({ BMO: [e] }, "2026-12-03")).toEqual(["BMO 2026-12-02: eps must be the release's figure, to the cent"]);
     expect(validateFigures({ BMO: [{ ...e, eps: 3.74, date: "2026-12-04", checked: "2026-12-04" }] }, "2026-12-03")).toEqual(["BMO 2026-12-04: a report that hasn't happened has no figures", "BMO 2026-12-04: checked 2026-12-04 is in the future"]);
     expect(validateFigures({ BMO: [{ ...e, eps: 3.74, basis: "street", filing: "1", currency: "C$" }] }, "2026-12-03").length).toBe(3);
+    // Bounce 2: the settled consensus travels with the figure, so no other pair can judge the report.
+    const { est: _est, ...noEst } = { ...e, eps: 3.74 };
+    expect(validateFigures({ BMO: [noEst] }, "2026-12-03")).toEqual(["BMO 2026-12-02: est must be the pre-report consensus, a number in the same currency"]);
   });
 });
 
@@ -42,9 +45,9 @@ describe("applySettledFigures: a CAD row whose feed actual isn't on the release 
     expect(out.map((e) => epsVerdict(e).v)).toEqual(["miss", "miss", "miss"]);
     expect(out[2].fu).toBeUndefined();
   });
-  it("never before the day, and never on a row in another currency (a dollars-per-ADR pair)", () => {
+  it("never before the day; on the day, over a pair in another currency too (bounce 2)", () => {
     expect(applySettledFigures(feed, FIG, "2026-12-01", cad)[0].eA).toBe(3.807954);
-    expect(applySettledFigures([row("BMO", 2.7, 2.75, { ec: "USD" })], FIG, "2026-12-03", cad)[0].eA).toBe(2.75);
+    expect(applySettledFigures([row("BMO", 2.7, 2.75, { ec: "USD" })], FIG, "2026-12-03", cad)[0]).toMatchObject({ eE: 3.7732, eA: 3.74 });
     // Another day's report never takes Dec 2's figure (reopened: an unsettled CAD feed figure is withheld instead).
     expect(applySettledFigures([row("BMO", 3.7, 3.8, { d: "2026-08-26" })], FIG, "2026-12-03", cad)[0].eA).not.toBe(3.74);
   });
@@ -81,6 +84,23 @@ describe("0139 reopened: the Dec 3 banks and the general rule", () => {
     expect(unvouchedFeedFigures("NA", "USD", { d: "2026-12-03", eA: 1.8 }, "2026-12-03")).toBe(false);
     // The per-ADS ADRs' figures are checked against Nasdaq already (0100, 0103).
     expect(unvouchedFeedFigures("JD", "CNY", { d: "2026-11-17", eA: 5.88 }, "2026-12-03")).toBe(false);
+  });
+});
+
+// 0139 bounce 2: the settled CAD figures alternated with Nasdaq's dollar pair (CM US$1.73 → 1.84, "BEAT +6%"; RY
+// US$2.94 → 2.95), which replaces a figure-less row whole (`pr: "n"`, `ec: "USD"`). A settled entry wins over every pair.
+describe("0139 bounce 2: a settled entry wins over Nasdaq's dollar pair", () => {
+  const nq = (s: string, eE: number, eA: number) => row(s, eE, eA, { d: "2026-12-03", pr: "n", ec: "USD", rE: null, rA: null, o: "https://x" });
+  it("Nasdaq's pair alone reads as a beat (the bug)", () => {
+    expect(epsVerdict(nq("CM", 1.73, 1.84)).v).toBe("beat");
+  });
+  it("CM and RY carry the release's C$ figure against the settled consensus: a miss, in Canadian dollars, no feed revenue", () => {
+    const out = applySettledFigures([nq("CM", 1.73, 1.84), nq("RY", 2.94, 2.95), row("TD", 2.5634, 2.482806, { d: "2026-12-03", rA: 17061243534 })], FIG, "2026-12-03", cad);
+    expect(out[0]).toMatchObject({ s: "CM", eE: 2.5943, eA: 2.58, rA: null, o: "https://x" });
+    expect(out[1]).toMatchObject({ s: "RY", eE: 4.2673, eA: 4.13, rA: null });
+    expect(out[2]).toMatchObject({ s: "TD", eE: 2.5634, eA: 2.44, rA: null, rE: 1e10 });
+    for (const e of out) { expect(e.ec).toBeUndefined(); expect(e.pr).toBeUndefined(); expect(e.nA).toBeUndefined(); }
+    expect(out.map((e) => epsVerdict(e).v)).toEqual(["miss", "miss", "miss"]);
   });
 });
 
@@ -221,6 +241,21 @@ describe("0139 on the worker", () => {
       const read = (t.read as string[]).join(" ");
       expect(read).not.toMatch(/a beat|2\.62/);
       expect(read).toContain("CA$2.58 a share");
+    });
+
+    // Bounce 2: Nasdaq's table lists Dec 3 in dollars (1.73 → 1.84, +6.4%); the sheet's history and beat record read
+    // it with or without the calendar's cached day.
+    for (const cold of [true, false]) it(`the sheet's history and beat record take the settled C$2.58, not Nasdaq's US$1.84 beat (${cold ? "cold" : "warm"} calendar)`, async () => {
+      nqSurprise = [["Oct 2026", "12/03/2026", 1.84, "1.73", "6.36"], ["Jul 2026", "08/27/2026", 1.96, "1.80", "8.9"]]
+        .map(([fiscalQtrEnd, dateReported, eps, consensusForecast, percentageSurprise]) => ({ fiscalQtrEnd, dateReported, eps, consensusForecast, percentageSurprise }));
+      if (!cold) await warm3();
+      const t = await call("/api/ticker/CM");
+      expect(t.history[0]).toMatchObject({ date: "2026-12-03", epsE: 2.5943, epsA: 2.58, cur: "CAD" });
+      expect(t.history[0].surprisePct).toBeLessThan(0);
+      // Dec 3 counts as the miss it is; August's dollar pair stands (Nasdaq's newest actual matches C$2.58 in dollars, 0100).
+      expect(t.beatRate).toEqual({ beats: 1, total: 2 });
+      const all = JSON.stringify([t.read, t.history[0], t.justReported]);
+      expect(all).not.toMatch(/1\.84|a beat|Beat by|4 of its last/);
     });
 
     it("unsettled: a CAD feed actual gives no figure and no beat or miss, on the calendar or the sheet", async () => {
