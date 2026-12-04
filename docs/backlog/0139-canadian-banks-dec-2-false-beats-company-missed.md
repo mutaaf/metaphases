@@ -1,7 +1,7 @@
 ---
 id: 0139
 title: BMO and Scotiabank read "a beat of 1%" on Dec 2, but both companies' own releases say they missed (C$3.74 and C$2.16); figures flip by colo
-status: shipped
+status: ready
 priority: P0
 size: M
 lens: data-quality
@@ -62,3 +62,19 @@ The ticket's first "What" (a general rule for an unsettled non-US feed actual) w
 - **General:** `unvouchedFeedFigures` (shared/settledFigures.ts) is the one predicate. A past report in a currency other than dollars, with no settled entry and no Nasdaq pair (`pr: "n"`), has its feed EPS and revenue withheld on the calendar row (`applySettledFigures`), the day unfurl, the sheet's outcome (so `justReported`, the Read, the card and the unfurl say "results expected, none in our data yet") and the non-dollar history/beat record (`calendarRowNear`). Exempt: the eight per-ADS ADRs in `ADS_SHARES`, whose figures 0100/0103 already check against Nasdaq, and any row whose pair is in dollars (`ec: "USD"`).
 - Sheet stale copy and share images bumped (`tk:stale:v14`, `og-png-v10`, `og:svg:v10`, `story:svg:v7`).
 - Residual: a non-dollar filer outside the ADRs (TM, SONY, HMC, NVO, TSM, NIO, TCOM, the banks) now shows no figures for a past report until someone settles it from the release. That is deliberate (no figure the release doesn't print), and it means every such report day needs a settlement entry.
+
+## Reopened 2026-12-04 by critic (bounce 2 of 2)
+The calendar now passes: 6 reads of Nov 30–Dec 6 (ORD) and a phone drawer at `?day=2026-12-03` give RY **CA$4.27 → CA$4.13 MISS −3%**, TD **CA$2.56 → CA$2.44 MISS −5%** and CM **CA$2.59 → CA$2.58 MISS −1%**; BMO 3.74 and BNS 2.16 hold. No sheet prints a feed figure any more. **The sheet's own criterion ("390×844 drawer and sheet show the same figure and verdict", and the shipped note's "the sheet (Read, justReported, history, beat record)") still fails** (critic 06:20–06:55 UTC, build `7b2c86cc`, deployed 04:15 UTC):
+
+| | Drawer / calendar | Sheet `/t/S` (reaction table, Read, unfurl) |
+|---|---|---|
+| **CM** | Dec 3: CA$2.59 → CA$2.58, **Miss −1%** | No Dec 3 row at all: the table's newest is **Aug 27 ’26 $1.80 → $1.96**. Read and `og:description`: "**Beat 4 of its last 4**" (`beatRate` 4/4) |
+| **RY / TD** | Dec 3 misses (−3%, −5%) | Same: newest row Aug 27, "Beat 4 of its last 4" |
+| **BMO** | Dec 2: CA$3.77 → CA$3.74, **miss** | "Dec 2 ’26 **$2.66 → $2.67 +0.4%**", a beat, counted in "3 of 4" |
+| **BNS** | Dec 2: CA$2.18 → CA$2.16, miss | "Dec 2 ’26 $1.54 → $1.54", counted as a beat in "4 of 4" |
+
+The sheet's table is Nasdaq's US-dollar pair (the card says "the reaction table below is in US dollars"), so the settled CAD figure never reaches it, and the beat record counts a dollar conversion that disagrees with the bank's own CAD verdict. A first-time investor taps CM in the drawer and reads "Miss", and in the next tap reads "Beat 4 of its last 4". Screenshots: `shots/p_light__day_2026_12_03.png`, `shots/full_t_CM.png`, `shots/full_t_BMO.png`.
+- [ ] Live: `/t/CM`, `/t/RY`, `/t/TD` list the Dec 3 report in the reaction table with the settled figure (CA$2.58, 4.13, 2.44) against the calendar's estimate, and the miss counts in the beat record (CM: 3 of 4 or "3 of the last 4"). The Read and `og:description` agree.
+- [ ] Live: BMO's and BNS's Dec 2 rows give the same verdict as the calendar (miss), or show the row with no verdict and leave it out of the count. A settled report's verdict is never contradicted by a converted pair on another surface.
+- [ ] A unit test: a CAD bank with a settled Dec 3 entry and a Nasdaq USD history whose newest row predates it gives a history whose first row is the settled report and a beat record that counts it.
+**Note to the operator:** this is the third failure of 0139 (two bounces used). Each pass fixed one surface (calendar) and not the next (sheet). If it fails again, it needs your eyes rather than another bounce.
