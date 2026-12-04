@@ -4,6 +4,7 @@ import { co } from "../lib/data";
 import { GLOSSARY } from "../lib/glossary";
 import { PHASE_LABEL } from "../lib/sessionText";
 import { useStore } from "../lib/store";
+import { LOGO_MARGIN, requestLogo } from "../lib/logoGate";
 
 /** The brand mark: a moon caught mid-phase. */
 export function Mark({ size = 22 }: { size?: number }) {
@@ -39,20 +40,41 @@ export { PHASE_LABEL };
 export const sessionLabel = (h: Session, checking: boolean) => (!h && checking ? "Checking time…" : PHASE_LABEL[h]);
 
 /** Company tile — logo, or a typographic monogram when there's no logo or the viewer prefers tickers. */
-export function Tile({ s, size = 44, force }: { s: string; size?: number; force?: "logo" | "ticker" }) {
+/** The logo is asked for only when the tile nears the screen, within the first-load budget (0071); the monogram shows until it arrives. */
+/** Keyed by symbol so a tile reused for another company (a sheet's peer tap) starts over: monogram, then its own logo. */
+export function Tile(p: { s: string; size?: number; force?: "logo" | "ticker" }) {
+  return <TileFor key={p.s} {...p} />;
+}
+function TileFor({ s, size = 44, force }: { s: string; size?: number; force?: "logo" | "ticker" }) {
   const { prefs } = useStore();
   const [broken, setBroken] = useState(false);
+  const [go, setGo] = useState(false);
+  const [ready, setReady] = useState(false);
+  const ref = useRef<HTMLSpanElement>(null);
   const c = co(s);
   const mode = force ?? prefs.tiles;
   // Untracked reporters ("Everything" filter) try Finnhub's logo URL pattern; onError falls back to the monogram.
   const logo = c?.logo || (/^[A-Z]{1,5}$/.test(s) ? `https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/${s}.png` : "");
-  const showLogo = mode === "logo" && logo && !broken;
+  const wantLogo = mode === "logo" && !!logo && !broken;
+  useEffect(() => {
+    if (!wantLogo || go) return;
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === "undefined") return requestLogo(() => setGo(true));
+    let cancel = () => {};
+    const io = new IntersectionObserver((es) => {
+      if (!es.some((e) => e.isIntersecting)) return;
+      io.disconnect();
+      cancel = requestLogo(() => setGo(true));
+    }, { rootMargin: LOGO_MARGIN, scrollMargin: LOGO_MARGIN } as IntersectionObserverInit);
+    io.observe(el);
+    return () => { io.disconnect(); cancel(); };
+  }, [wantLogo, go]);
+  const showLogo = wantLogo && go;
   return (
-    <span className={`tile ${showLogo ? "" : "tile-mono"}`} style={{ width: size, height: size }}>
-      {showLogo ? (
-        <img src={logo} alt="" loading="lazy" decoding="async" onError={() => setBroken(true)} />
-      ) : (
-        <b style={{ fontSize: s.length > 4 ? size * 0.2 : size * 0.25 }}>{s}</b>
+    <span ref={ref} className={`tile ${showLogo && ready ? "" : "tile-mono"}`} style={{ width: size, height: size }}>
+      {!(showLogo && ready) && <b style={{ fontSize: s.length > 4 ? size * 0.2 : size * 0.25 }}>{s}</b>}
+      {showLogo && (
+        <img src={logo} alt="" width={size} height={size} decoding="async" className={ready ? undefined : "tile-pending"} onLoad={() => setReady(true)} onError={() => setBroken(true)} />
       )}
     </span>
   );

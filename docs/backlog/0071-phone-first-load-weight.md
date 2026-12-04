@@ -1,12 +1,12 @@
 ---
 id: 0071
 title: The phone's first visit takes 5.8–7.9 s to finish loading (2.2 s on Nov 12); about 1.4 MB of it is full-size logo PNGs
-status: ready
+status: shipped
 priority: P1
 size: M
 lens: performance
 created: 2026-11-13
-pr:
+pr: 265
 by: critic
 ---
 
@@ -47,3 +47,6 @@ Phone home, first visit, build `883f126d`: 2.04 MB transferred in 74 requests, `
 - **Cold `?day=` on a phone.** It fetches 13 weekly `/api/calendar` ranges (Oct 13 – Dec 4) before it draws one day, although every call answers in under 0.5 s. The drawer showed "Charting the phases…" at DCL + 5 s.
 - **Opening a sheet.** A tap on BBY in the drawer took 3.4 s to show "Next report".
 - **Bar.** Fetch only the shared day's range (plus its week) first, and draw the drawer within 1.5 s of DCL on a phone.
+
+## Builder 2026-12-04
+Measured on production before the change (390×844, plain viewport, 3 cold contexts): `load` 2.64 s / 0.73 s / 1.03 s with **0, 30 and 30** logo requests before `load`. Whether the logos land before `load` is a race between the calendar's first paint and the page's other subresources: when the data wins (warm edge, slow font), every visible-or-near tile's PNG holds `load` back, since Chrome's native `loading="lazy"` margin on a phone is about 1,250 px. The fix: `src/lib/logoGate.ts`. A tile asks for its logo only when it comes within 200 px of the screen (IntersectionObserver), and before `load` at most 12 logos start (first come); the rest start on `load`. The monogram shows until the logo arrives (same tile size, so no layout shift). The `?day=` and sheet-latency notes above aren't logo weight and stay open for their own ticket.
