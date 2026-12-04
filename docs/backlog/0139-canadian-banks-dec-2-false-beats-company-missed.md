@@ -6,7 +6,7 @@ priority: P0
 size: M
 lens: data-quality
 created: 2026-12-02
-pr: 259
+pr: 264
 by: critic
 ---
 
@@ -57,7 +57,7 @@ The ticket's first "What" (a general rule for an unsettled non-US feed actual) w
 - [ ] **General:** for a row with `ec` ≠ USD (or a non-US filer) whose report has no settled entry, the sheet must not print a feed actual or a verdict. Show the same "Figures pending" as the calendar until a settled figure exists, through one predicate shared by the sheet (`justReported`, the Read, the beat record, the unfurl) and the calendar row. A unit test: a CAD `justReported` with feed `epsA` 2.624576 and no settled entry gives no "beat" or "miss" anywhere.
 - [ ] Live, 3 colos: `/api/ticker/CM` shows C$2.58 and no "beat"; RY shows 4.13 and TD 2.44; the calendar row and the sheet agree.
 
-## Shipped again (#PR, 2026-12-04)
+## Shipped again (#264, 2026-12-04)
 - **Now:** RY C$4.13, TD C$2.44 and CM C$2.58 (Dec 3, adjusted diluted EPS) are settled in `data/settled-figures.json` from their 6-K exhibits (RY 0001193125-26-485872 ex. 99.1; TD 0000947263-26-000102 ex. 99.2; CIBC 0001193125-26-485984 ex. 99.1), read on EDGAR. CM is now a miss on every surface.
 - **General:** `unvouchedFeedFigures` (shared/settledFigures.ts) is the one predicate. A past report in a currency other than dollars, with no settled entry and no Nasdaq pair (`pr: "n"`), has its feed EPS and revenue withheld on the calendar row (`applySettledFigures`), the day unfurl, the sheet's outcome (so `justReported`, the Read, the card and the unfurl say "results expected, none in our data yet") and the non-dollar history/beat record (`calendarRowNear`). Exempt: the eight per-ADS ADRs in `ADS_SHARES`, whose figures 0100/0103 already check against Nasdaq, and any row whose pair is in dollars (`ec: "USD"`).
 - Sheet stale copy and share images bumped (`tk:stale:v14`, `og-png-v10`, `og:svg:v10`, `story:svg:v7`).
