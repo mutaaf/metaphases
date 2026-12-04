@@ -114,7 +114,7 @@ code { font: 500 12.5px var(--mono); background: var(--paper-2); padding: 1px 5p
   .hero-title { font-size: clamp(40px, 11.5vw, 56px); max-width: none; margin-top: var(--s2); }
   .hero-promise { font-size: 16px; margin-bottom: var(--s4); }
   .hero .cta-row { display: grid; grid-template-columns: 1fr; gap: var(--s2); }
-  .hero .cta-ghost { display: none; } /* the floating Ask button covers this on phones */
+  .hero .cta-ghost { justify-self: center; } /* 0077: the floating Ask pill steps aside over these buttons, so this is the way in */
   .hero-slim { margin: 0 -16px; padding: var(--s2) 16px; }
   .hero-slim .read-key { display: none; }
   .read-key { gap: var(--s2) var(--s3); font-size: 12px; }
