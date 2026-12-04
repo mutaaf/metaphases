@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import figuresFile from "../../data/settled-figures.json" with { type: "json" };
 import { epsVerdict } from "../../shared/compare";
-import { applySettledFigures, settledEps, validateFigures, type SettledFigures } from "../../shared/settledFigures";
+import { applySettledFigures, settledEps, unvouchedFeedFigures, validateFigures, type SettledFigures } from "../../shared/settledFigures";
 import type { EarningsEvent } from "../../shared/types";
 import worker from "../../worker/index";
 
@@ -10,7 +10,7 @@ import worker from "../../worker/index";
 // company's adjusted diluted EPS (C$3.74, $2.16), read from its 6-K, replaces the feed's on every surface.
 
 const FIG = figuresFile as unknown as SettledFigures;
-const cad = (s: string) => (["BMO", "BNS", "RY", "TD", "CM"].includes(s) ? "CAD" : "USD");
+const cad = (s: string) => (["BMO", "BNS", "RY", "TD", "CM", "NA"].includes(s) ? "CAD" : "USD");
 const row = (s: string, eE: number, eA: number | null, extra: Partial<EarningsEvent> = {}): EarningsEvent =>
   ({ s, d: "2026-12-02", h: "bmo", q: 4, y: 2026, eE, eA, rE: 1e10, rA: null, t: 1, ...extra });
 
@@ -45,7 +45,42 @@ describe("applySettledFigures: a CAD row whose feed actual isn't on the release 
   it("never before the day, and never on a row in another currency (a dollars-per-ADR pair)", () => {
     expect(applySettledFigures(feed, FIG, "2026-12-01", cad)[0].eA).toBe(3.807954);
     expect(applySettledFigures([row("BMO", 2.7, 2.75, { ec: "USD" })], FIG, "2026-12-03", cad)[0].eA).toBe(2.75);
-    expect(applySettledFigures([row("BMO", 3.7, 3.8, { d: "2026-08-26" })], FIG, "2026-12-03", cad)[0].eA).toBe(3.8);
+    // Another day's report never takes Dec 2's figure (reopened: an unsettled CAD feed figure is withheld instead).
+    expect(applySettledFigures([row("BMO", 3.7, 3.8, { d: "2026-08-26" })], FIG, "2026-12-03", cad)[0].eA).not.toBe(3.74);
+  });
+});
+
+// 0139 reopened: RY, TD and CM reported before the open on Dec 3. The feed's figures (CA$4.20788, CA$2.482806,
+// CA$2.624576) aren't in the releases; CM's read as "Beat by 1%" against a miss. The releases' adjusted EPS is settled,
+// and any non-dollar feed figure no release has settled is never shown or graded.
+describe("0139 reopened: the Dec 3 banks and the general rule", () => {
+  it("holds RY C$4.13, TD C$2.44 and CM C$2.58 for Dec 3, adjusted, from their 6-Ks", () => {
+    expect(settledEps(FIG, "RY", "2026-12-03", "2026-12-03")).toMatchObject({ eps: 4.13, currency: "CAD", basis: "adjusted", filing: "0001193125-26-485872" });
+    expect(settledEps(FIG, "TD", "2026-12-03", "2026-12-03")).toMatchObject({ eps: 2.44, currency: "CAD", basis: "adjusted", filing: "0000947263-26-000102" });
+    expect(settledEps(FIG, "CM", "2026-12-03", "2026-12-03")).toMatchObject({ eps: 2.58, currency: "CAD", basis: "adjusted", filing: "0001193125-26-485984" });
+  });
+  it("CM is a miss on C$2.58, not the feed's beat on CA$2.624576", () => {
+    const feed = [row("CM", 2.5943, 2.624576, { d: "2026-12-03" }), row("RY", 4.2673, 4.20788, { d: "2026-12-03" }), row("TD", 2.5634, 2.482806, { d: "2026-12-03" })];
+    expect(epsVerdict(feed[0]).v).toBe("beat"); // the bug
+    const out = applySettledFigures(feed, FIG, "2026-12-03", cad);
+    expect(out.map((e) => e.eA)).toEqual([2.58, 4.13, 2.44]);
+    expect(out.map((e) => epsVerdict(e).v)).toEqual(["miss", "miss", "miss"]);
+  });
+  it("a CAD row with a feed actual and no settled entry has no figures, so no beat or miss", () => {
+    const [out] = applySettledFigures([row("NA", 2.5943, 2.624576, { d: "2026-12-03", ec: "CAD", rA: 3.1e9 })], FIG, "2026-12-03", cad);
+    expect(out.eA).toBeNull();
+    expect(out.rA).toBeNull();
+    expect(epsVerdict(out).v).toBeNull();
+    expect(unvouchedFeedFigures("NA", "CAD", { d: "2026-12-03", eA: 2.624576 }, "2026-12-03")).toBe(true);
+  });
+  it("leaves dollars, a dollars-per-ADR row, Nasdaq's pair and a report still ahead alone", () => {
+    expect(applySettledFigures([row("AAPL", 1.7, 1.8, { d: "2026-12-03" })], FIG, "2026-12-03", cad)[0].eA).toBe(1.8);
+    expect(applySettledFigures([row("NA", 1.7, 1.8, { d: "2026-12-03", ec: "USD" })], FIG, "2026-12-03", cad)[0].eA).toBe(1.8);
+    expect(applySettledFigures([row("NA", 1.7, 1.8, { d: "2026-12-03", ec: "CAD", pr: "n" })], FIG, "2026-12-03", cad)[0].eA).toBe(1.8);
+    expect(unvouchedFeedFigures("NA", "CAD", { d: "2026-12-04", eA: 1.8 }, "2026-12-03")).toBe(false);
+    expect(unvouchedFeedFigures("NA", "USD", { d: "2026-12-03", eA: 1.8 }, "2026-12-03")).toBe(false);
+    // The per-ADS ADRs' figures are checked against Nasdaq already (0100, 0103).
+    expect(unvouchedFeedFigures("JD", "CNY", { d: "2026-11-17", eA: 5.88 }, "2026-12-03")).toBe(false);
   });
 });
 
@@ -61,6 +96,7 @@ const ctx = { waitUntil: (p: Promise<unknown>) => { waits.push(p); }, passThroug
 const fh = (symbol: string, epsEstimate: number, epsActual: number) =>
   ({ symbol, date: "2026-12-02", hour: "amc", quarter: 4, year: 2026, epsEstimate, epsActual, revenueEstimate: 10e9, revenueActual: 9.8e9 });
 const FH_ROWS = [fh("BMO.TO", 3.7732, 3.807954), fh("BNS.TO", 2.1817, 2.196348)];
+const NQ_DAYS: Record<string, string[]> = { "2026-12-02": ["BMO", "BNS"] };
 // Dec 4 test: Nasdaq's table (still missing Dec 2) and the feed's next quarter, for the skipped-quarter path.
 let nqSurprise: unknown[] = [];
 let fhNext: unknown[] = [];
@@ -76,7 +112,7 @@ describe("0139 on the worker", () => {
     vi.stubGlobal("fetch", vi.fn(async (u: string) => {
       const url = new URL(u);
       if (url.hostname === "api.nasdaq.com" && url.pathname === "/api/calendar/earnings") {
-        const syms = url.searchParams.get("date") === "2026-12-02" ? ["BMO", "BNS"] : ["FILLER"];
+        const syms = NQ_DAYS[url.searchParams.get("date") ?? ""] ?? ["FILLER"];
         return new Response(JSON.stringify({ data: { asOf: "", headers: {}, rows: syms.map((s) => ({ symbol: s, name: s, epsForecast: "", time: s === "FILLER" ? "time-not-supplied" : "time-pre-market", marketCap: "$100,000,000,000" })) } }));
       }
       if (url.hostname === "api.nasdaq.com") return new Response(JSON.stringify({ data: { earningsSurpriseTable: { rows: nqSurprise } } }));
@@ -166,5 +202,40 @@ describe("0139 on the worker", () => {
       expect(read).not.toMatch(/no results yet|not confirmed/i);
       expect(t.next?.overdue).toBeFalsy();
     } finally { FH_ROWS.forEach((r, i) => { Object.assign(r, { epsActual: saved[i][0], revenueActual: saved[i][1] }); }); }
+  });
+  // 0139 reopened: Dec 3, 2 p.m. ET. The feed has CIBC's CA$2.624576 (the release says adjusted C$2.58).
+  describe("Dec 3: CIBC", () => {
+    const CM = { ...fh("CM.TO", 2.5943, 2.624576), date: "2026-12-03", revenueEstimate: 8.5e9, revenueActual: 8.2e9 };
+    const D3 = "/api/calendar?from=2026-11-30&to=2026-12-06";
+    const warm3 = async () => { let r: any; for (let i = 0; i < 8; i++) { unlock(); r = await call(D3); } return r; };
+    beforeEach(() => { FH_ROWS.push(CM); NQ_DAYS["2026-12-03"] = ["CM"]; vi.setSystemTime(new Date("2026-12-03T19:00:00Z")); });
+    afterEach(() => { FH_ROWS.splice(FH_ROWS.indexOf(CM), 1); delete NQ_DAYS["2026-12-03"]; });
+
+    it("settled: the calendar, the sheet and The Read give the release's C$2.58, a miss", async () => {
+      const r = await warm3();
+      const row = r.events.find((e: EarningsEvent) => e.s === "CM");
+      expect(row).toMatchObject({ d: "2026-12-03", eA: 2.58 });
+      expect(epsVerdict(row).v).toBe("miss");
+      const t = await call("/api/ticker/CM");
+      expect(t.justReported).toMatchObject({ date: "2026-12-03", epsA: 2.58, currency: "CAD" });
+      const read = (t.read as string[]).join(" ");
+      expect(read).not.toMatch(/a beat|2\.62/);
+      expect(read).toContain("CA$2.58 a share");
+    });
+
+    it("unsettled: a CAD feed actual gives no figure and no beat or miss, on the calendar or the sheet", async () => {
+      const saved = (FIG as any).CM;
+      delete (FIG as any).CM;
+      try {
+        const r = await warm3();
+        const row = r.events.find((e: EarningsEvent) => e.s === "CM");
+        expect(row).toMatchObject({ d: "2026-12-03", eA: null, rA: null });
+        const t = await call("/api/ticker/CM");
+        expect(t.justReported?.epsA ?? null).toBeNull();
+        const all = JSON.stringify([t.read, t.justReported, t.history, t.beatRate, t.next]);
+        expect(all).not.toMatch(/2\.62|a beat|a miss|Beat by|Missed by/i);
+        expect(t.beatRate?.total ?? 0).toBe(0);
+      } finally { (FIG as any).CM = saved; }
+    });
   });
 });

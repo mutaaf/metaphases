@@ -5,5 +5,14 @@
   ],
   "BNS": [
     { "date": "2026-12-02", "quarter": 4, "year": 2026, "eps": 2.16, "currency": "CAD", "basis": "adjusted", "filing": "0001193125-26-484394", "source": "https://www.sec.gov/Archives/edgar/data/9631/000119312526484394/d144450dex991.htm", "checked": "2026-12-03", "note": "Scotiabank Q4 2026 press release (6-K ex. 99.1, accepted 13:23 UTC Dec 2, read 2026-12-03): diluted EPS $2.15, 'Adjusted diluted EPS was $2.16'. Finnhub served CA$2.196348, a figure the release doesn't print (0139)." }
+  ],
+  "CM": [
+    { "date": "2026-12-03", "quarter": 4, "year": 2026, "eps": 2.58, "currency": "CAD", "basis": "adjusted", "filing": "0001193125-26-485984", "source": "https://www.sec.gov/Archives/edgar/data/1045520/000119312526485984/d405809dex991.htm", "checked": "2026-12-04", "note": "CIBC Q4 2026 results release (6-K ex. 99.1, accepted 12:54 UTC Dec 3, read 2026-12-04): 'Reported Diluted Earnings Per Share (EPS) $2.41 ... Adjusted Diluted EPS $2.58'. Finnhub served CA$2.624576, a figure the release doesn't print (0139)." }
+  ],
+  "RY": [
+    { "date": "2026-12-03", "quarter": 4, "year": 2026, "eps": 4.13, "currency": "CAD", "basis": "adjusted", "filing": "0001193125-26-485872", "source": "https://www.sec.gov/Archives/edgar/data/1000275/000119312526485872/d103278dex991.htm", "checked": "2026-12-04", "note": "Royal Bank of Canada Q4 2026 earnings release (6-K ex. 99.1, accepted 11:20 UTC Dec 3, read 2026-12-04): reported diluted EPS $4.08, 'Diluted earnings per share (in dollars) - adjusted $4.13'. Finnhub served CA$4.20788, a figure the release doesn't print (0139)." }
+  ],
+  "TD": [
+    { "date": "2026-12-03", "quarter": 4, "year": 2026, "eps": 2.44, "currency": "CAD", "basis": "adjusted", "filing": "0000947263-26-000102", "source": "https://www.sec.gov/Archives/edgar/data/947263/000094726326000102/ex992.htm", "checked": "2026-12-04", "note": "TD Bank Group Q4 2026 earnings news release (6-K ex. 99.2, accepted 21:02 UTC Dec 3, read 2026-12-04): 'Reported diluted earnings per share were $2.43 ... Adjusted diluted earnings per share were $2.44'. The release came out before the open (td.mediaroom.com); the 6-K was filed that evening. Finnhub served CA$2.482806, a figure the release doesn't print (0139)." }
   ]
 }

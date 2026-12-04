@@ -6,6 +6,7 @@
 // report on the calendar, the sheet and The Read, on every colo. Entries never expire, like settled sessions.
 // Curated by hand from the company's release or its 6-K / 8-K exhibit: `data/settled-figures.json`, checked by
 // `validateFigures`. Revenue is left as the feed has it (a bank's revenue basis is a separate question).
+import { ADS_SHARES } from "./adsBasis";
 import type { EarningsEvent } from "./types";
 
 export interface SettledFigure {
@@ -45,10 +46,26 @@ export function settledEps(all: SettledFigures, sym: string, date: string | unde
 export function applySettledFigures(events: EarningsEvent[], all: SettledFigures, today: string, curOf: (s: string) => string = () => "USD"): EarningsEvent[] {
   return events.map((e) => {
     const f = settledEps(all, e.s, e.d, today);
-    if (!f || (e.ec ?? curOf(e.s)) !== f.currency) return e;
+    const cur = e.ec ?? curOf(e.s);
+    if (!f) return unvouchedFeedFigures(e.s, cur, e, today) ? { ...e, eA: null, rA: null } : e;
+    if (cur !== f.currency) return e;
     const { nA: _nA, nE: _nE, ob: _ob, fu: _fu, od: _od, pf: _pf, nx: _nx, ...rest } = e;
     return { ...rest, eA: f.eps };
   });
+}
+
+/**
+ * 0139 (reopened): the feed's own figures for a report in a currency other than dollars, with no entry in this file.
+ * Every Canadian bank's feed EPS on Dec 2–3 was a six-decimal figure 4–8 cents off the release's (CM CA$2.624576 vs
+ * adjusted C$2.58, a "beat" that was a miss), so such a figure is never shown or graded: the row says "Figures pending"
+ * on the calendar and the sheet, the same on every surface, until the release is settled here. Revenue goes with it,
+ * so a report is never half-shown. A pair from Nasdaq (`pr: "n"`) is a second source and stays; a report in dollars
+ * (or an ADR row whose pair is in dollars, `ec: "USD"`) is untouched, and so are the eight per-ADS ADRs
+ * (`ADS_SHARES`), whose feed figures are already checked against Nasdaq's report history (0100, 0103).
+ */
+export function unvouchedFeedFigures(sym: string, cur: string | undefined, row: { d?: string; date?: string; eA?: number | null; rA?: number | null; pr?: string }, today: string): boolean {
+  const d = row.d ?? row.date;
+  return cur !== "USD" && !(sym in ADS_SHARES) && !!d && d <= today && row.pr !== "n" && (row.eA != null || row.rA != null);
 }
 
 /** Gate for the committed file: problems as "SYM date: message". */

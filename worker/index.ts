@@ -31,7 +31,7 @@ import overridesFile from "../data/date-overrides.json" with { type: "json" };
 import settledFile from "../data/settled-sessions.json" with { type: "json" };
 import { applySettledEvents, applySettledRows, settledHour, type SettledSessions } from "../shared/settledSessions";
 import figuresFile from "../data/settled-figures.json" with { type: "json" };
-import { applySettledFigures, settledEps, type SettledFigures } from "../shared/settledFigures";
+import { applySettledFigures, settledEps, unvouchedFeedFigures, type SettledFigures } from "../shared/settledFigures";
 import { admitUntracked, capsGrow, capUsd, foldCaps, mergeCapDocs, nasdaqDayCaps, type CapDoc, type NqCaps } from "../shared/untrackedGate";
 import { mergeShare, NQW_STALE_MS, shareBudgetLeft, shareDocOk, sharedDays, shareGrows, staleDays, type NqShareDay, type NqShareDoc } from "../shared/nqShare";
 import { activeOverrides, applyToEvents, applyToRows, carryEstimates, closedDay, fillFromSheets, flagClosed, hasOpenOverrideRow, newestEstimates, overrideSession, sheetEstimateOf, SHEET_ESTIMATE_KEEP_DAYS, withSheetEstimate, type DateOverrides, type SheetEstimates } from "../shared/dateOverrides";
@@ -1467,11 +1467,11 @@ const MIN_BEAT_RECORD = 2;
 /**
  * The finished sheet, edge-cached for 5 minutes: sheets, share pages and OG cards all read one small JSON.
  * 0043: a sheet that lost its date or history to a rate limit is cached for 30 s only, and the last good copy
- * (`tk:stale:v13:SYM`, 24 h) stands in for it, marked as an earlier read. `ttl` is what both cache layers use. Bumped for 0139 (copies from before it carry BMO/BNS feed actuals as a beat), 0106 (copies from before it carry Finnhub's raw cap label) and 0073 (the cap scaled to the last close, with `capAt`).
+ * (`tk:stale:v14:SYM`, 24 h) stands in for it, marked as an earlier read. `ttl` is what both cache layers use. Bumped for 0139 (copies from before it carry BMO/BNS feed actuals as a beat; v14: RY/TD/CM and any unsettled non-dollar feed actual), 0106 (copies from before it carry Finnhub's raw cap label) and 0073 (the cap scaled to the last close, with `capAt`).
  */
 async function tickerEntry(symbol: string, env: Env, ctx: ExecutionContext): Promise<{ data: TickerResponse; ttl: number }> {
   const key = new Request(`https://cache.metaphases.internal/${encodeURIComponent(`tk:v11:${symbol}`)}`);
-  const staleKey = new Request(`https://cache.metaphases.internal/${encodeURIComponent(`tk:stale:v13:${symbol}`)}`);
+  const staleKey = new Request(`https://cache.metaphases.internal/${encodeURIComponent(`tk:stale:v14:${symbol}`)}`);
   const hit = await caches.default.match(key);
   if (hit) { const data = (await hit.json()) as TickerResponse; return { data, ttl: sheetTtl(data) }; }
   const built = await buildTicker(symbol, env, ctx);
@@ -1791,6 +1791,10 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   if (outcome && filed && filed.currency === currency) {
     const { nA: _nA, nE: _nE, ...row } = outcome.row;
     outcome = { kind: "reported", row: { ...row, eA: filed.eps } };
+  } else if (outcome && !filed && unvouchedFeedFigures(symbol, currency, outcome.row, today)) {
+    // 0139 reopened: a non-dollar feed figure the release hasn't settled (CM CA$2.624576 vs C$2.58) is never shown or
+    // graded: the sheet says what the calendar row says, figures pending.
+    outcome = reportOutcome({ ...outcome.row, eA: null, rA: null }, today, nowMin);
   }
   // 0083: fail closed. A figure-less feed day whose Nasdaq contest can't be ruled out isn't stated as a missed report.
   let checking: DayRow | null = null;
@@ -2120,7 +2124,9 @@ type CalRowNear = { d: string; eE: number | null; eA: number | null; ec?: string
 async function calendarRowNear(symbol: string, day: string): Promise<CalRowNear | null> {
   // 0139: a report day the company's release settled gives its figure, as /api/calendar does.
   const filedEps = (d: string, r: EarningsEvent) => { const f = settledEps(FIGURES, symbol, d, d); return f && f.currency === (r.ec ?? estCur(symbol)) ? f.eps : undefined; };
-  const near = (d: string, r: EarningsEvent): CalRowNear => ({ d, eE: r.eE ?? null, eA: filedEps(d, r) ?? r.eA ?? null, ...(r.ec ? { ec: r.ec } : {}), ...(r.o ? { o: r.o } : {}), h: settledHour(SETTLED, symbol, d, d) ?? r.h ?? "", q: r.q, y: r.y, rE: r.rE ?? null, rA: r.rA ?? null });
+  // 0139 reopened: and a non-dollar feed figure it hasn't settled is no figure (the beat record never counts it).
+  const unvouched = (d: string, r: EarningsEvent) => filedEps(d, r) === undefined && unvouchedFeedFigures(symbol, r.ec ?? estCur(symbol), { ...r, d }, d);
+  const near = (d: string, r: EarningsEvent): CalRowNear => unvouched(d, r) ? { d, eE: r.eE ?? null, eA: null, ...(r.ec ? { ec: r.ec } : {}), ...(r.o ? { o: r.o } : {}), h: settledHour(SETTLED, symbol, d, d) ?? r.h ?? "", q: r.q, y: r.y, rE: r.rE ?? null, rA: null } : ({ d, eE: r.eE ?? null, eA: filedEps(d, r) ?? r.eA ?? null, ...(r.ec ? { ec: r.ec } : {}), ...(r.o ? { o: r.o } : {}), h: settledHour(SETTLED, symbol, d, d) ?? r.h ?? "", q: r.q, y: r.y, rE: r.rE ?? null, rA: r.rA ?? null });
   // 0103: the report the calendar confirmed on Nasdaq's day comes first: a twin cached next door (another basis, a
   // day off) must never stand in for it on the sheet (review of #188).
   if (symbol in ADS_SHARES) {
@@ -2615,12 +2621,12 @@ async function ogCard(sym: string, fmt: "svg" | "png", req: Request, env: Env, c
   const fallback = () => env.ASSETS.fetch(new Request(new URL(`${BASE}/og.png`, req.url), req));
   try {
     const day = iso(todayNY());
-    const key = new Request(`https://cache.metaphases.internal/og-png-v9-${sym}-${day}`);
+    const key = new Request(`https://cache.metaphases.internal/og-png-v10-${sym}-${day}`);
     // A card drawn while degraded is kept 30 s under its own key, so an unfurl burst renders it once, not per request.
-    const shortKey = new Request(`https://cache.metaphases.internal/og-png-v9-${sym}-${day}-d`);
+    const shortKey = new Request(`https://cache.metaphases.internal/og-png-v10-${sym}-${day}-d`);
     if (fmt === "png") { const hit = (await caches.default.match(key)) ?? (await caches.default.match(shortKey)); if (hit) return hit; }
     // 0043: a card drawn while the sheet's date or history failed to load is served briefly and never cached.
-    const svgKey = new Request(`https://cache.metaphases.internal/${encodeURIComponent(`og:svg:v9:${sym}:${day}`)}`);
+    const svgKey = new Request(`https://cache.metaphases.internal/${encodeURIComponent(`og:svg:v10:${sym}:${day}`)}`);
     const svgHit = await caches.default.match(svgKey);
     const { svg, degraded } = svgHit ? { svg: await svgHit.text(), degraded: false } : await cardFor(sym, env, ctx);
     const age = degraded ? SHEET_DEGRADED_TTL : 21600;
@@ -2641,7 +2647,7 @@ async function storyCard(kind: string, req: Request, env: Env, ctx: ExecutionCon
   const fallback = () => env.ASSETS.fetch(new Request(new URL(`${BASE}/og.png`, req.url), req));
   try {
     const day = iso(todayNY());
-    const svg = await cached(`story:svg:v6:${kind}:${day}`, 21600, ctx, async () => {
+    const svg = await cached(`story:svg:v7:${kind}:${day}`, 21600, ctx, async () => {
       if (kind === "kids") return storyKidsSvg();
       const rc = kind.match(/^kids-recap:(\d+)\.(\d+)\.(\d+)\.(n|-?[\d.]+)\.(\d)$/);
       if (rc) {
