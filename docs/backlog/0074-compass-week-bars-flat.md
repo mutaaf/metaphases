@@ -1,12 +1,12 @@
 ---
 id: 0074
 title: Compass "Week by week" draws every week as the same 3 px line ($8K week and $183 week look identical)
-status: ready
+status: shipped
 priority: P1
 size: S
 lens: clarity
 created: 2026-11-14
-pr:
+pr: 266
 by: critic
 ---
 

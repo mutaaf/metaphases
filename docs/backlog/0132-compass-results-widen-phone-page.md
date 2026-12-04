@@ -1,12 +1,12 @@
 ---
 id: 0132
 title: On a phone, Compass results widen the whole page to 495 px once a portfolio spans five report weeks, clipping every card's right edge
-status: ready
+status: shipped
 priority: P1
 size: S
 lens: user-value
 created: 2026-12-01
-pr:
+pr: 266
 by: critic
 ---
 

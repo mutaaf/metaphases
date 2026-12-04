@@ -102,7 +102,7 @@ export default function CompassPage() {
               <div className="wk-bars">
                 {weeks.map(([wk, v]) => (
                   <div key={wk} className="wk-bar">
-                    <span className="wk-fill" style={{ height: `${(v.dollars / maxW) * 100}%` }} />
+                    <span className="wk-track"><span className="wk-fill" style={{ height: `${(v.dollars / maxW) * 100}%` }} /></span>
                     <b>{money(v.dollars)}</b>
                     <span className="eyebrow">{fmtShort(wk)}</span>
                     <span className="wk-names">{v.names.slice(0, 3).join(" · ")}{v.names.length > 3 ? ` +${v.names.length - 3}` : ""}</span>
