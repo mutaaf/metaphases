@@ -88,6 +88,8 @@ export function validateFigures(raw: unknown, today: string): string[] {
     if (s.startsWith("_")) continue;
     if (!/^[A-Z][A-Z0-9.\-]{0,9}$/.test(s)) errs.push(`${s}: symbol must be upper case`);
     if (!Array.isArray(list)) { errs.push(`${s}: must be a list of reports`); continue; }
+    // A per-ADS ADR's rows are dollars per ADS; a per-share home-currency figure would land on them unscaled (0103).
+    if (s in ADS_SHARES) errs.push(`${s}: a per-ADS ADR is checked against Nasdaq (0100, 0103), not settled here`);
     const seen = new Set<string>();
     for (const v of list) {
       const bad = (m: string) => errs.push(`${s} ${v?.date ?? "?"}: ${m}`);
@@ -99,6 +101,8 @@ export function validateFigures(raw: unknown, today: string): string[] {
       if (!Number.isInteger(v.quarter) || v.quarter < 1 || v.quarter > 4) bad("quarter must be 1–4");
       if (!Number.isInteger(v.year)) bad("year must be a number");
       if (typeof v.est !== "number" || !Number.isFinite(v.est)) bad("est must be the pre-report consensus, a number in the same currency");
+      // A slipped digit (25.943 for 2.5943) would make every surface call a huge miss: the consensus sits near the print.
+      else if (typeof v.eps === "number" && (Math.sign(v.est) !== Math.sign(v.eps) || Math.abs(v.est - v.eps) > 0.5 * Math.max(Math.abs(v.est), Math.abs(v.eps)))) bad("est is too far from eps to be this report's consensus");
       if (typeof v.eps !== "number" || !Number.isFinite(v.eps)) bad("eps must be a number");
       // A release prints cents: more decimals means a converted or vendor figure, the very thing this file replaces.
       else if (Math.abs(Math.round(v.eps * 100) - v.eps * 100) > 1e-6) bad("eps must be the release's figure, to the cent");

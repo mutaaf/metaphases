@@ -31,6 +31,8 @@ describe("data/settled-figures.json", () => {
     // Bounce 2: the settled consensus travels with the figure, so no other pair can judge the report.
     const { est: _est, ...noEst } = { ...e, eps: 3.74 };
     expect(validateFigures({ BMO: [noEst] }, "2026-12-03")).toEqual(["BMO 2026-12-02: est must be the pre-report consensus, a number in the same currency"]);
+    expect(validateFigures({ BMO: [{ ...e, eps: 3.74, est: 37.732 }] }, "2026-12-03")).toEqual(["BMO 2026-12-02: est is too far from eps to be this report's consensus"]);
+    expect(validateFigures({ JD: [{ ...e, eps: 3.74 }] }, "2026-12-03")).toEqual(["JD: a per-ADS ADR is checked against Nasdaq (0100, 0103), not settled here"]);
   });
 });
 
@@ -200,7 +202,6 @@ describe("0139 on the worker", () => {
       expect(by.BNS.eA).toBe(2.16);
       const t = await call("/api/ticker/BMO");
       expect(t.justReported).toMatchObject({ epsA: 3.74 });
-      console.log("DBG", JSON.stringify({ read: t.read, next: t.next, jr: t.justReported, h: t.history, w: t.warnings }));
     } finally { FH_ROWS.forEach((r, i) => { (r as { epsActual: number | null }).epsActual = saved[i]; }); }
   });
 
