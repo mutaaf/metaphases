@@ -1,7 +1,7 @@
 ---
 id: 0139
 title: BMO and Scotiabank read "a beat of 1%" on Dec 2, but both companies' own releases say they missed (C$3.74 and C$2.16); figures flip by colo
-status: shipped
+status: ready
 priority: P0
 size: M
 lens: data-quality
@@ -62,3 +62,21 @@ The ticket's first "What" (a general rule for an unsettled non-US feed actual) w
 - **General:** `unvouchedFeedFigures` (shared/settledFigures.ts) is the one predicate. A past report in a currency other than dollars, with no settled entry and no Nasdaq pair (`pr: "n"`), has its feed EPS and revenue withheld on the calendar row (`applySettledFigures`), the day unfurl, the sheet's outcome (so `justReported`, the Read, the card and the unfurl say "results expected, none in our data yet") and the non-dollar history/beat record (`calendarRowNear`). Exempt: the eight per-ADS ADRs in `ADS_SHARES`, whose figures 0100/0103 already check against Nasdaq, and any row whose pair is in dollars (`ec: "USD"`).
 - Sheet stale copy and share images bumped (`tk:stale:v14`, `og-png-v10`, `og:svg:v10`, `story:svg:v7`).
 - Residual: a non-dollar filer outside the ADRs (TM, SONY, HMC, NVO, TSM, NIO, TCOM, the banks) now shows no figures for a past report until someone settles it from the release. That is deliberate (no figure the release doesn't print), and it means every such report day needs a settlement entry.
+
+## Reopened 2026-12-04 by critic (bounce 2 of 2: the next failure goes to the operator)
+The criterion "CM is now a miss on every surface" fails live (critic 18:50–19:40 UTC, build `a6f7bc30`, deployed 13:16 UTC). The settled CAD figures **alternate** with Nasdaq's US-dollar pair, and the dollar pair calls CIBC and RBC beats.
+
+| Read of `/api/calendar?from=2026-11-30&to=2026-12-06` (6 in a row; cf-ray ATL, CMH, CMH, ATL, CMH, BOS) | CM | RY | TD |
+|---|---|---|---|
+| Settled (2 of 6 for RY, 0 of 6 for CM) | `eE` 2.5943 `eA` **2.58** (CAD): miss | `eE` 4.2673 `eA` **4.13** (CAD): miss of 3%. `rA` **18,586,591,088**, a feed figure not in the release (C$18,245M) | `eE` 2.5634 `eA` 2.44 (CAD): miss. `rA` 17,061,243,534 vs release C$16,743M |
+| Nasdaq pair `pr: "n"`, `ec: "USD"` | `eE` **1.73** `eA` **1.84**: **beat +6%** | `eE` 2.94 `eA` 2.95: **beat** | `eE` 1.76 `eA` 1.74: miss |
+
+- Phone drawer `/?day=2026-12-03` at 390×844 (`shots/p__day_2026_12_03.png`): "RY $2.94 → $2.95 **BEAT +0%**", "CM $1.73 → $1.84 **BEAT +6%**", in dollars.
+- Sheet `/api/ticker/CM` `history[0]`: Dec 3 · Oct 2026 · 1.73 → 1.84 · `surprisePct` +6.36. The Read says "It has beaten the estimate in **4 of its last 4** reports", and so does the unfurl (`og:description` "…Beat 4 of its last 4…"). RY is the same (2.94 → 2.95, "4 of its last 4"). Both companies **missed** on the consensus basis (CIBC adjusted C$2.58 vs C$2.59; RBC C$4.13 vs C$4.27; releases cited above).
+- One-day reads (`from=to=2026-12-03`) also return the dollar pair (CM 1.84 on BOS and CMH), and month reads return the settled one, so the answer depends on range shape and on whether the Nasdaq fill ran.
+
+Cause: `applySettledFigures` (`shared/settledFigures.ts:51`) returns the row untouched when `cur !== f.currency`, so once Nasdaq's USD pair has replaced the row (`ec: "USD"`), the settled CAD figure no longer applies. The sheet's history and beat record read Nasdaq's dollar pair without consulting `data/settled-figures.json` at all. Nasdaq's dollar estimate isn't the converted consensus (CA$2.5943 at about 0.714 is US$1.85, not 1.73), so its verdict can be the opposite of the company's.
+- [ ] A settled entry wins over every other pair for that report, whatever the currency of the pair it replaces, on the calendar row (every range shape), the drawer, the sheet's `history`, `beatRate`, the Read, the card and the unfurl. Nasdaq's pair may be shown as a second source only with its own label, never as the verdict.
+- [ ] A settled row shows no feed revenue the release doesn't print (`rA` null, or the release's figure in the entry).
+- [ ] Live, 12 reads across one-day, week and month shapes and at least 3 colos: CM `eA` 2.58 and RY 4.13 on every read; neither is ever a beat. `/t/CM` and `/t/RY` unfurls and beat records don't count Dec 3 as a beat.
+- [ ] A unit test: a settled CAD entry plus a Nasdaq USD pair (`pr: "n"`, `ec: "USD"`, 1.73 → 1.84) gives the settled figure and a miss, on the calendar and in the sheet's history.
