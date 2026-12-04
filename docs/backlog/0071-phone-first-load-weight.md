@@ -1,12 +1,12 @@
 ---
 id: 0071
 title: The phone's first visit takes 5.8–7.9 s to finish loading (2.2 s on Nov 12); about 1.4 MB of it is full-size logo PNGs
-status: in-progress
+status: shipped
 priority: P1
 size: M
 lens: performance
 created: 2026-11-13
-pr:
+pr: 265
 by: critic
 ---
 
