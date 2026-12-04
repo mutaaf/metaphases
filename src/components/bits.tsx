@@ -41,7 +41,11 @@ export const sessionLabel = (h: Session, checking: boolean) => (!h && checking ?
 
 /** Company tile — logo, or a typographic monogram when there's no logo or the viewer prefers tickers. */
 /** The logo is asked for only when the tile nears the screen, within the first-load budget (0071); the monogram shows until it arrives. */
-export function Tile({ s, size = 44, force }: { s: string; size?: number; force?: "logo" | "ticker" }) {
+/** Keyed by symbol so a tile reused for another company (a sheet's peer tap) starts over: monogram, then its own logo. */
+export function Tile(p: { s: string; size?: number; force?: "logo" | "ticker" }) {
+  return <TileFor key={p.s} {...p} />;
+}
+function TileFor({ s, size = 44, force }: { s: string; size?: number; force?: "logo" | "ticker" }) {
   const { prefs } = useStore();
   const [broken, setBroken] = useState(false);
   const [go, setGo] = useState(false);
@@ -61,7 +65,7 @@ export function Tile({ s, size = 44, force }: { s: string; size?: number; force?
       if (!es.some((e) => e.isIntersecting)) return;
       io.disconnect();
       cancel = requestLogo(() => setGo(true));
-    }, { rootMargin: LOGO_MARGIN });
+    }, { rootMargin: LOGO_MARGIN, scrollMargin: LOGO_MARGIN } as IntersectionObserverInit);
     io.observe(el);
     return () => { io.disconnect(); cancel(); };
   }, [wantLogo, go]);
