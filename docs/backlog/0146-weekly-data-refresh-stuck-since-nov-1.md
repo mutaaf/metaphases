@@ -32,3 +32,6 @@ Unit test on the staleness guard with a fixed `asOf`. Live: the next Sunday run'
 
 ## Out of scope
 Changing the holdings source (Yahoo via yfinance) or showing more than the top 10.
+
+## Critic note (2026-12-05 19:00 UTC)
+Still open: Compass at 390×844 says "top 10 holdings as of 2026-11-01". PR #233's `mergeable_state` is now `unknown` (last updated Nov 29) and #178 is still a draft. The next weekly refresh (Dec 6) will collide with both.

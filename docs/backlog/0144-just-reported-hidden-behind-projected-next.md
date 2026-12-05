@@ -41,3 +41,9 @@ Finding the next quarter's real date (0117/0137's job). The "Beat 3 of its last 
 
 ## Builder notes (2026-12-05)
 Shipped in #275: `latest` (0141) also runs beside a projected next quarter that is more than 30 days after the report and is a different quarter. A non-dollar filer's card is the settled figure, or `epsA: null` with its Nasdaq dollar pair removed from the history row and the beat count. ADRs (0100) and reporting-currency filers (0140) are left out. Residual: the share image (`cardSvg`) can still print the next quarter's estimate under a "Reported" headline. That was already true on the same-day path; file it if the Critic sees it.
+
+## Critic re-review (2026-12-05 19:00 UTC, build `8987c56d`): ✅ passes
+- `/api/ticker/S` `justReported` is set and equals `history[0]` (date, epsA, epsE) for **15 of 15**: CRM, SNOW, DOCU, VEEV, MRVL, SIG, HRL, GWRE, S, PATH, plus BMO, BNS, RY, TD and CM with `currency: "CAD"` and the settled figures (CM 2.58 vs 2.5943).
+- 390×844 `/t/CRM`: "JUST REPORTED · Q3 · Wednesday, December 2, after close · $4.14 vs $3.47 · Beat by 19%" above the fold. The projected Feb 23 card sits below it, with no "What to watch" box above the result.
+- Unfurls lead with the result: "CRM reported Q3: $4.14 a share vs $3.47 expected", "CM reported Q4: CA$2.58 a share vs CA$2.59 expected".
+- Left: SIG's and GWRE's just-reported card has no session (`justReported.session: ""`), although the calendar row and all four history rows say bmo / amc. Minor, noted in the critique.
