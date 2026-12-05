@@ -377,11 +377,29 @@ const dollarFigures = (s: string) => !(s in U) || isUsd(U[s].ec ?? "USD");
  */
 const MOVED_DAYS_MAX = 10;
 const NQ_MOVED_FAIL = (day: string) => CAL(`nq:cal:fail:v1:${day}`);
+/** 0143: the past trading days a company-dated row in [from, to] can sit on, newest first: the days `preReportMoved`
+ *  reads (a weekend or holiday date makes no row there, so it costs no read). */
+const tradingDay = (d: string) => ![0, 6].includes(new Date(d + "T12:00:00Z").getUTCDay()) && !HOLIDAYS.some((h) => h.date === d);
+const movedDaysIn = (from: string, to: string, today: string): string[] =>
+  [...new Set(Object.values(activeOverrides(OVERRIDES, today)).map((o) => o.date).filter((d) => d >= from && d <= to && d < today && d >= addDays(today, -14) && tradingDay(d)))]
+    .sort().reverse().slice(0, MOVED_DAYS_MAX);
+type NqDayCopy = { e: Record<string, number>; a: Record<string, number> | null };
+/** 0143: this colo's cached Nasdaq copies of those days, read before the week reads spend the invocation's subrequests
+ *  (a refused cache read looks like a miss: the week and month reads marked PVH and COO "didn't load" on Dec 3 while
+ *  the one-day read at the same colo had their figures). Cache only, one read per day (usually 2–4); a miss is
+ *  read again later. Not the eve days `preReportMoved` may also read: on the budgeted harness those extra reads took
+ *  the budget later steps needed, and more rows ended up "didn't load". */
+async function readMovedDays(from: string, to: string, today: string): Promise<Map<string, NqDayCopy>> {
+  const days = from < today ? movedDaysIn(from, to, today) : [];
+  const got = await Promise.all(days.map((d) => readJson<NqDayCopy>(NQ_CAL(d))));
+  return new Map(days.flatMap((d, i) => (got[i] ? [[d, got[i]!] as const] : [])));
+}
 /**
  * 0097: run company-dated rows that `applyToEvents` moved onto a past day through that day's Nasdaq figures (the same
  * cached `nasdaqDay` call the day's own pre-report step makes). `fetchFresh: false` reads the cache only (share text).
+ * 0143: `early` holds the copies `readMovedDays` read before the week reads.
  */
-async function preReportMoved(events: EarningsEvent[], today: string, ctx: ExecutionContext, fetchFresh = true, unread?: Map<string, boolean>): Promise<EarningsEvent[]> {
+async function preReportMoved(events: EarningsEvent[], today: string, ctx: ExecutionContext, fetchFresh = true, unread?: Map<string, boolean>, early?: Map<string, NqDayCopy>): Promise<EarningsEvent[]> {
   // Non-dollar rows too: they take Nasdaq's pair whole, in dollars (`ec`, re-review of 0097).
   const want = (e: EarningsEvent) => !!e.o && e.d < today && e.eA == null && e.rA == null && !e.c;
   const days = [...new Set(events.filter((e) => want(e) && e.d >= addDays(today, -14)).map((e) => e.d))].sort().reverse().slice(0, MOVED_DAYS_MAX);
@@ -391,7 +409,7 @@ async function preReportMoved(events: EarningsEvent[], today: string, ctx: Execu
   // 0129: days Nasdaq itself failed (an error answer, or one remembered): no evidence, but no retry will fix it.
   const nqSaidNo = new Set<string>();
   const one = async (d: string) => {
-    const hit = await readJson<{ e: Record<string, number>; a: Record<string, number> | null }>(NQ_CAL(d));
+    const hit = early?.get(d) ?? (await readJson<NqDayCopy>(NQ_CAL(d)));
     if (hit || !fetchFresh) return hit;
     if ((await readJson<number>(NQ_MOVED_FAIL(d))) != null) { nqSaidNo.add(d); return null; }
     return nasdaqDay(d, today, ctx).catch((err) => {
@@ -1327,9 +1345,11 @@ async function calendar(url: URL, env: Env, ctx: ExecutionContext): Promise<Resp
   // so the week reads can't spend the budget first; a range with no company date in it reads nothing.
   // Awaited before the week reads (self-review: a KV get issued after them could be refused and drop the fill silently).
   const sestP = hasOverrideIn(from, to, today) ? sheetEstimates(env, ctx).catch(() => null) : Promise.resolve(null);
-  const [w, memos, leads, sest] = xRange
-    ? await Promise.all([nasdaqWindow(today, ctx, false, inRange, env).catch(() => null), readMemos(env).catch(() => null), readLeads(env).catch(() => null), sestP])
-    : [null, null, null, await sestP];
+  // 0143: and the cached Nasdaq copies of the past days company-dated rows sit on, for the same reason.
+  const movedP = readMovedDays(from, to, today).catch(() => new Map<string, NqDayCopy>());
+  const [w, memos, leads, sest, moved] = xRange
+    ? await Promise.all([nasdaqWindow(today, ctx, false, inRange, env).catch(() => null), readMemos(env).catch(() => null), readLeads(env).catch(() => null), sestP, movedP])
+    : [null, null, null, await sestP, await movedP];
   const perWeek = await pool(weeks, 3, (w) => calendarWeek(w, env, ctx, health));
   const results = perWeek.flatMap((r, wi) => (r.status === "fulfilled" ? r.value : weeks[wi].map(() => ({ status: "rejected", reason: r.reason }) as PromiseSettledResult<EarningsEvent[]>)));
   const warnings: string[] = [];
@@ -1353,7 +1373,7 @@ async function calendar(url: URL, env: Env, ctx: ExecutionContext): Promise<Resp
   }
   let fixed = flagClosed(applyToEvents(events, OVERRIDES, from, to, today, (s) => s in U));
   const unreadFigures = new Map<string, boolean>();
-  if (from < today) fixed = await preReportMoved(fixed, today, ctx, true, unreadFigures).catch(() => fixed);
+  if (from < today) fixed = await preReportMoved(fixed, today, ctx, true, unreadFigures, moved).catch(() => fixed);
   // 0103: remembered ADS decisions, read once for the range and its neighbours (only when it reaches checked days).
   const adsMemo = from < today && to >= addDays(today, -PAST_LOOKBACK_DAYS) ? await readAdsMemo() : undefined;
   const histRead = new Map<string, boolean>();

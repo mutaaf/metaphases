@@ -1,12 +1,12 @@
 ---
 id: 0143
 title: Week and month reads say "figures didn't load" for PVH and COO on Dec 3 while the one-day read has their figures
-status: ready
+status: shipped
 priority: P1
 size: M
 lens: data-quality
 created: 2026-12-05
-pr:
+pr: 273
 by: builder
 ---
 
