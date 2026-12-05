@@ -59,7 +59,8 @@
   .next-card .term { position: static; }
   .next-card .term-pop { left: 12px; right: 12px; width: auto; top: auto; margin-top: 22px; z-index: 5; }
   /* 0095: on a phone the countdown gets its own line, with no leading "·", so it can't be orphaned after a wrapped
-     time line; the date steps down a notch (and the card's padding a little) so "Wednesday, September 30" stays on one line. */
+     time line; the date steps down a notch (and the card's padding a little) so "Wednesday, September 30" fits at 390 px,
+     and the month and day never split (a no-break space, TickerSheet `dayTogether`). */
   .nc-in { display: block; }
   .nc-in::first-letter { text-transform: uppercase; }
   .nc-sep { display: none; }

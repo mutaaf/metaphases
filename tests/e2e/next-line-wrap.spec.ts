@@ -44,14 +44,35 @@ for (const [sym, next, words] of cases) {
     const sess = page.locator(".next-card [data-testid=nc-session]");
     await expect(sess).toContainText(words);
     await expect(sess).toContainText(/in \d+ days/i);
-    expect(await sess.evaluate((el) => getComputedStyle(el).textAlign)).toMatch(/^(start|left)$/);
     expect(await sess.locator(".term-btn").evaluate((el) => getComputedStyle(el).textAlign)).toMatch(/^(start|left)$/);
     const got = await lines(page, "[data-testid=nc-session]");
     for (const l of got) expect(l, `a line of ${JSON.stringify(got)}`).not.toMatch(/^·/);
     const date = await lines(page, "h3");
     expect(date, "the date on one line").toHaveLength(1);
     if (info.project.name === "desktop") expect(got, "desktop keeps one line").toHaveLength(1);
+    else {
+      expect(got.at(-1), "the countdown has its own line on a phone").toMatch(/^in \d+ days$/);
+      expect(await sess.locator(".nc-in").evaluate((el) => (el as HTMLElement).innerText.trim())).toMatch(/^In \d+ days$/);
+    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     await page.locator(".next-card").screenshot({ path: info.outputPath(`next-line-${sym}.png`) });
   });
 }
+
+// Narrower phones (360 px) and the projected "Around …" heading: the month and day never split, the countdown never
+// leads with "·". The heading may break after the comma, never before the day.
+test("at 360 px a long date and a projected one keep month and day together", async ({ page }, info) => {
+  test.skip(info.project.name !== "phone", "phone widths only");
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.route("**/api/ticker/DELL", sheetFor("DELL", { date: "2026-11-25", usual: "amc" }));
+  await page.route("**/api/ticker/CRM", sheetFor("CRM", { date: "2026-12-30", session: "amc", projected: true, confirmed: "" }));
+  for (const [sym, head] of [["DELL", /Wednesday, November.25/], ["CRM", /Around Wednesday, December.30/]] as const) {
+    await page.goto(`./t/${sym}`);
+    await expect(page.locator(".next-card h3")).toHaveText(head);
+    const date = await lines(page, "h3");
+    expect(date.at(-1), JSON.stringify(date)).toMatch(/(November|December)\s\d+$/);
+    for (const l of await lines(page, "[data-testid=nc-session]")) expect(l).not.toMatch(/^·/);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    await page.locator(".next-card").screenshot({ path: info.outputPath(`next-line-360-${sym}.png`) });
+  }
+});
