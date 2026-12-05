@@ -119,5 +119,9 @@ describe("worker /api/ticker: a non-dollar filer's report out this week, next qu
     expect(justResult(r.justReported).text).toBe("Figures not in yet");
     expect(r.read[0]).toMatch(/^Maple Bank reported Q4 .*the per-share result isn't in our data yet\./);
     expect(tickerShareTitle("MAPL", "Maple Bank", r.next, r.justReported)).toBe("MAPL reported Q4 · Metaphases");
+    // Review: the dollar pair isn't counted or shown beside "not in yet".
+    expect(r.history[0]).toMatchObject({ date: "2026-12-03", epsA: null, epsE: null, surprisePct: null });
+    expect(JSON.stringify(r.history[0])).not.toMatch(/1\.84|1\.73/);
+    if (r.beatRate) expect(r.beatRate.total).toBe(3);
   });
 });

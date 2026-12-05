@@ -2006,6 +2006,9 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     if (top.epsA == null || top.basis || top.cur || !Number.isInteger(nqSeq.quarter) || !Number.isInteger(nqSeq.year)) return null;
     return { date: top.date, session: settledOn(top.date) ?? ov, quarter: nqSeq.quarter as number, year: nqSeq.year as number, eE: top.epsE, eA: top.epsA, ...(sameRows.has(top) ? { same: "nasdaq" as const } : {}) };
   })();
+  // 0144 review: a non-dollar report whose figures are pending isn't judged anywhere else on the sheet either: its Nasdaq
+  // dollar pair leaves the history row and the beat count, so the page never says "not in yet" beside a counted beat.
+  if (latest && latest.eA == null && !usd && history[0]?.date === latest.date && !history[0].cur) history[0] = { ...history[0], epsA: null, epsE: null, surprisePct: null };
   const judged = history.filter((h) => h.epsA != null && h.epsE != null && !h.basis);
   const beats = judged.filter((h) => (h.epsA as number) >= (h.epsE as number)).length;
   // 0121: a degraded build can't confirm the record (no Finnhub pairs): none, never a different count from a good read.
