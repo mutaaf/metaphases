@@ -38,7 +38,7 @@ import { activeOverrides, applyToEvents, applyToRows, carryEstimates, closedDay,
 import { dayShareText } from "../shared/dayShare";
 import { unconfirmedRow } from "../shared/closedRows";
 import { periodEndOf, periodWords } from "../shared/quarterLabel";
-import { alreadyReported, daysApart, isDated, lookbackDays, LOOKBACK_DAYS, tickerShareTitle, tradingDaysSince, nqDate, passedQuarter, skippedQuarter } from "../shared/pending";
+import { alreadyReported, daysApart, isDated, lookbackDays, LOOKBACK_DAYS, tickerShareTitle, tradingDaysSince, nqDate, passedQuarter, SAME_REPORT_AFTER, skippedQuarter } from "../shared/pending";
 import { JUST_DAYS, pendingLine, reportedCard, reportedLine, reportOutcome, surprisePct, tickerShareDesc, type DayRow, type Outcome } from "../shared/reported";
 import { holdUnchecked, shownSession } from "../shared/contestedTime";
 import { applyLeads, leadFor, LEAD_MEMO_DAYS, nasdaqSessionLeads, noteLead, type SessionLeads } from "../shared/sessionLead";
@@ -1982,16 +1982,34 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   // quarter yet: PVH, DG, ULTA the day after Dec 3), so nothing above says the report is out. Nasdaq's newest row, a few
   // trading days old, is that report: the sheet leads with it as it would from the feed, never with a blank. Only a
   // dollar pair judged on one basis, and only with the feed's own quarter number for it (never guessed).
-  const latest = (() => {
-    if (reported || duePending || checking || pending || upNext || skipContested) return null;
+  // 0144: the same when the feed already projects the following quarter (CRM Dec 2 → "around Feb 23"): that projection
+  // comes after the report just out, never instead of it. Only a later quarter, still ahead: a next row on or near the
+  // report's own day is that report (0039/0123's paths), and a contested or overdue quarter keeps its own story.
+  const latest = ((): { date: string; session: Session; quarter: number; year: number; eE: number | null; eA: number | null; same?: "nasdaq" } | null => {
+    // A filer whose results come in another currency from its dollar estimates (0140, VinFast) keeps the calendar's own path.
+    if (reported || duePending || checking || pending || skipContested || reportCur) return null;
     const top = history[0];
-    if (!top || top.date !== newestNq || top.date > today || top.epsA == null || top.basis || top.cur || !usd) return null;
-    if (tradingDaysSince(top.date, today) > JUST_DAYS || !Number.isInteger(nqSeq.quarter) || !Number.isInteger(nqSeq.year)) return null;
+    if (!top || top.date !== newestNq || top.date > today) return null;
+    if (upNext && (upNext.date <= today || daysApart(top.date, upNext.date) < SAME_REPORT_AFTER.max || (upNext.quarter === nqSeq.quarter && upNext.year === nqSeq.year))) return null;
+    if (tradingDaysSince(top.date, today) > JUST_DAYS) return null;
     // Review: the session only from the company's word (an 8-K settlement, or its dated notice for this report), never
     // the habit inferred from price moves or a contested memo, which `top.session` may be.
     const ov = lastE?.source && Math.abs(daysApart(lastE.date, top.date)) <= 3 ? ((lastE.hour || "") as Session) : "";
+    if (!usd) {
+      // 0144: a non-dollar filer's card is the company's settled figure against the settled consensus, in its currency,
+      // as on the calendar; without one, figures pending. Never Nasdaq's dollar pair (CIBC US$1.73 → 1.84).
+      const f = settledNearDay(symbol, top.date, today);
+      if (f && f.currency === currency) return { date: f.date, session: settledOn(f.date) ?? ov, quarter: f.quarter, year: f.year, eE: f.est as number | null, eA: f.eps as number | null };
+      // Review: an ADR's per-ADS dollar pair is its own basis (0100 keeps it in the history), so no "pending" card beside it.
+      if (symbol in ADS_SHARES || !Number.isInteger(nqSeq.quarter) || !Number.isInteger(nqSeq.year)) return null;
+      return { date: top.date, session: settledOn(top.date) ?? ov, quarter: nqSeq.quarter as number, year: nqSeq.year as number, eE: null, eA: null };
+    }
+    if (top.epsA == null || top.basis || top.cur || !Number.isInteger(nqSeq.quarter) || !Number.isInteger(nqSeq.year)) return null;
     return { date: top.date, session: settledOn(top.date) ?? ov, quarter: nqSeq.quarter as number, year: nqSeq.year as number, eE: top.epsE, eA: top.epsA, ...(sameRows.has(top) ? { same: "nasdaq" as const } : {}) };
   })();
+  // 0144 review: a non-dollar report whose figures are pending isn't judged anywhere else on the sheet either: its Nasdaq
+  // dollar pair leaves the history row and the beat count, so the page never says "not in yet" beside a counted beat.
+  if (latest && latest.eA == null && !usd && history[0]?.date === latest.date && !history[0].cur) history[0] = { ...history[0], epsA: null, epsE: null, surprisePct: null };
   const judged = history.filter((h) => h.epsA != null && h.epsE != null && !h.basis);
   const beats = judged.filter((h) => (h.epsA as number) >= (h.epsE as number)).length;
   // 0121: a degraded build can't confirm the record (no Finnhub pairs): none, never a different count from a good read.
@@ -2092,23 +2110,23 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     read.push(`${name}'s Q${upNext.quarter} report date is not confirmed yet: the data feed projects ${longDay(upNext.date)}, when the market is closed (${closed}).`);
   } else if (upNext && projected && !nqNext) {
     // 0007: the feed's projection, not the company's date: "expected around", and no session stated as fact.
-    read.push(`${name}${reported ? "'s next report" : `'s Q${upNext.quarter} report`} is expected around ${longDay(upNext.date)}, but we haven't found the company's announcement of the date yet.`);
+    read.push(`${name}${reported || latest ? "'s next report" : `'s Q${upNext.quarter} report`} is expected around ${longDay(upNext.date)}, but we haven't found the company's announcement of the date yet.`);
   } else if (upNext && leadNq) {
-    read.push(`Nasdaq's calendar lists ${name}${reported ? "'s next report" : `'s Q${upNext.quarter} report`} on ${longDay(leadNq.date)} ${WHEN_LONG[leadNq.session]}, but that's unconfirmed: our data feed projects ${longDay(upNext.date)}, and we haven't found a company announcement of the date.`);
+    read.push(`Nasdaq's calendar lists ${name}${reported || latest ? "'s next report" : `'s Q${upNext.quarter} report`} on ${longDay(leadNq.date)} ${WHEN_LONG[leadNq.session]}, but that's unconfirmed: our data feed projects ${longDay(upNext.date)}, and we haven't found a company announcement of the date.`);
   } else if (upNext && nqNext && nqNext.date !== upNext.date && upNext.date <= today) {
     // 0078: the feed's day has come, Nasdaq lists another, the company hasn't said: no "reports today", no "expected".
     read.push(`${name}'s Q${upNext.quarter} report date isn't confirmed: our data feed put it on ${longDay(upNext.date)}, but Nasdaq's calendar lists ${longDay(nqNext.date)}${nqNext.session ? ` ${WHEN_LONG[nqNext.session]}` : ""}, and no results are in our data yet.`);
   } else if (upNext && sessionLead) {
     // 0104: Nasdaq's session leads; the feed's is named as the disagreement, and nothing reads as the company's word.
-    read.push(`${name}${reported ? "'s next report is" : " reports"} Q${upNext.quarter} on ${longDay(upNext.date)} ${WHEN_LONG[sessionLead.h]} (expected; we haven't found a company announcement yet): that's when Nasdaq's calendar lists it, and the stock's moves after its recent reports all fit that time. Our data feed says ${WHEN_LONG[sessionLead.f]}.`);
+    read.push(`${name}${reported || latest ? "'s next report is" : " reports"} Q${upNext.quarter} on ${longDay(upNext.date)} ${WHEN_LONG[sessionLead.h]} (expected; we haven't found a company announcement yet): that's when Nasdaq's calendar lists it, and the stock's moves after its recent reports all fit that time. Our data feed says ${WHEN_LONG[sessionLead.f]}.`);
   } else if (upNext) {
     const when = upNext.hour ? `${WHEN_LONG[upNext.hour as Session] ?? ""}${upNext.hs === "n" && !nqNext ? " (expected; we haven't found a company announcement yet)" : ""}` : nqNext ? "" : usual ? `(time not announced; going by its last reports, it usually reports ${WHEN_LONG[usual]})` : timeUnchecked ? "(the time is still being checked against Nasdaq's calendar)" : "(time not yet confirmed)";
     // 0059: a date Nasdaq lists elsewhere is said to be unconfirmed, as on the calendar.
     const nqWhen = nqNext ? (nqNext.date === upNext.date ? (nqNext.session ? `it ${WHEN_LONG[nqNext.session]} that day` : "it at another time that day") : `${longDay(nqNext.date)}${nqNext.session ? ` ${WHEN_LONG[nqNext.session]}` : ""}`) : "";
     // 0062: same day, other session: lead with the day and call the time unconfirmed, as the sheet's headline does.
     if (nqNext && nqNext.date === upNext.date && nqNext.session && upNext.hour && nqNext.session !== upNext.hour)
-      read.push(`${name}${reported ? "'s next report is" : " reports"} Q${upNext.quarter} on ${longDay(upNext.date)}, time unconfirmed: our data feed says ${WHEN_LONG[upNext.hour as Session]}, Nasdaq's calendar ${WHEN_LONG[nqNext.session]}.`);
-    else read.push(`${name}${reported ? "'s next report is" : " reports"} Q${upNext.quarter} on ${longDay(upNext.date)} ${when}${nqNext ? `, but that's unconfirmed: Nasdaq's calendar lists ${nqWhen}` : ""}.`.replace(" .", ".").replace(" ,", ","));
+      read.push(`${name}${reported || latest ? "'s next report is" : " reports"} Q${upNext.quarter} on ${longDay(upNext.date)}, time unconfirmed: our data feed says ${WHEN_LONG[upNext.hour as Session]}, Nasdaq's calendar ${WHEN_LONG[nqNext.session]}.`);
+    else read.push(`${name}${reported || latest ? "'s next report is" : " reports"} Q${upNext.quarter} on ${longDay(upNext.date)} ${when}${nqNext ? `, but that's unconfirmed: Nasdaq's calendar lists ${nqWhen}` : ""}.`.replace(" .", ".").replace(" ,", ","));
   }
   // 0141: no next report anywhere (no feed row, no company date): said plainly, never left for the reader to infer.
   // Review: not when the feed never answered (`fhDown`: it may list one), nor beside a company date we hold for a report
