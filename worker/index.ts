@@ -2000,7 +2000,8 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
       // as on the calendar; without one, figures pending. Never Nasdaq's dollar pair (CIBC US$1.73 → 1.84).
       const f = settledNearDay(symbol, top.date, today);
       if (f && f.currency === currency) return { date: f.date, session: settledOn(f.date) ?? ov, quarter: f.quarter, year: f.year, eE: f.est as number | null, eA: f.eps as number | null };
-      if (!Number.isInteger(nqSeq.quarter) || !Number.isInteger(nqSeq.year)) return null;
+      // Review: an ADR's per-ADS dollar pair is its own basis (0100 keeps it in the history), so no "pending" card beside it.
+      if (symbol in ADS_SHARES || !Number.isInteger(nqSeq.quarter) || !Number.isInteger(nqSeq.year)) return null;
       return { date: top.date, session: settledOn(top.date) ?? ov, quarter: nqSeq.quarter as number, year: nqSeq.year as number, eE: null, eA: null };
     }
     if (top.epsA == null || top.basis || top.cur || !Number.isInteger(nqSeq.quarter) || !Number.isInteger(nqSeq.year)) return null;
