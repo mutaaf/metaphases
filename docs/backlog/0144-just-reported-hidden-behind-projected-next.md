@@ -1,11 +1,12 @@
 ---
 id: 0144
 title: Two days after a 19% beat, Salesforce's sheet leads with "Around Tuesday, February 23" and never mentions the Dec 2 report (CRM, SNOW, the six Canadian banks and 9 more)
-status: in-progress
+status: shipped
 priority: P1
 size: M
 lens: data-quality
 created: 2026-12-05
+pr: 275
 by: critic
 ---
 
@@ -37,3 +38,6 @@ Worker fixture modelled on CRM (future feed row Feb 23 projected, Nasdaq history
 
 ## Out of scope
 Finding the next quarter's real date (0117/0137's job). The "Beat 3 of its last 3" count on CRM when history has 4 rows (check it while you're there; file separately if it's wrong).
+
+## Builder notes (2026-12-05)
+Shipped in #275: `latest` (0141) also runs beside a projected next quarter that is more than 30 days after the report and is a different quarter. A non-dollar filer's card is the settled figure, or `epsA: null` with its Nasdaq dollar pair removed from the history row and the beat count. ADRs (0100) and reporting-currency filers (0140) are left out. Residual: the share image (`cardSvg`) can still print the next quarter's estimate under a "Reported" headline. That was already true on the same-day path; file it if the Critic sees it.
