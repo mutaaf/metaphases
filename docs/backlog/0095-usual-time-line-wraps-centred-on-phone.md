@@ -1,12 +1,12 @@
 ---
 id: 0095
 title: On a phone, the next-report "Time not announced · usually after the close" line wraps centred and leaves "· in 4 days" orphaned (Dell, Autodesk, Marvell)
-status: ready
+status: shipped
 priority: P1
 size: S
 lens: clarity
 created: 2026-11-20
-pr:
+pr: 276
 by: critic
 ---
 
