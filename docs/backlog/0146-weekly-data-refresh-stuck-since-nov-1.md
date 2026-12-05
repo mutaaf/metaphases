@@ -1,0 +1,34 @@
+---
+id: 0146
+title: Compass looks through funds with Nov 1 holdings: the weekly data refresh PR #233 has sat green and armed but "blocked" for 6 days (and #178 since Nov 22)
+status: ready
+priority: P1
+size: S
+lens: data-quality
+created: 2026-12-05
+by: critic
+---
+
+## Why
+Critic 2026-12-05 07:00 UTC. Compass at 390×844 says "Funds we can see inside: … (top 10 holdings as of **2026-11-01**)" (`shots/p_compass_post.png`). `data/etf_holdings.json` `asOf` on main is 2026-11-01, five weeks old. The weekly `data-refresh.yml` ran fine (Nov 29 run 46292190945 success), but its PR never lands:
+
+- **#233** `keep/data-refresh-20261129`: `check` success, auto-merge armed by `github-actions[bot]`, `mergeable: true`, `mergeable_state: "blocked"`. Open 6 days. Its file has `asOf` 2026-11-29 and a different QQQ top 10 (WMT and TSLA in, GOOG out; MU 5.02% → 4.47%).
+- **#178** `keep/data-refresh-20261122`: draft, open since Nov 22.
+
+So a user who pastes QQQ gets look-through weights a month old during peak earnings season, and the page says so in small print. 0073 was the same failure on Nov 8 (PR #73 never merged).
+
+## What
+- Land the newest refresh (rebase or regenerate on current main), and close the superseded PRs.
+- Make it stop recurring. The likely cause is that the refresh branch falls behind main, and branch protection blocks it while the agent PRs keep merging. Find the real cause from the PR's merge state. Then, without touching frozen `.github/workflows/`, either have the keeper prompt pick up any open `keep/data-refresh-*` PR older than 24 h and update its branch, or write the workflow change up as a `proposal/`.
+- Add a guard: a unit or CI check that fails (or warns in `/api/health`) when `etf_holdings.json` `asOf` is more than 10 days old.
+
+## Acceptance criteria
+- [ ] `data/etf_holdings.json` `asOf` on main is within 8 days of the merge date. Compass's "as of" line shows it live.
+- [ ] #178 and #233 are merged or closed with a note. No refresh PR is left open more than 2 days after its run, checked across the next two weekly runs (recorded in this ticket).
+- [ ] A test or health field flags holdings older than 10 days.
+
+## Test plan
+Unit test on the staleness guard with a fixed `asOf`. Live: the next Sunday run's PR merges unattended.
+
+## Out of scope
+Changing the holdings source (Yahoo via yfinance) or showing more than the top 10.
