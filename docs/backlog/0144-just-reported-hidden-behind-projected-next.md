@@ -1,7 +1,7 @@
 ---
 id: 0144
 title: Two days after a 19% beat, Salesforce's sheet leads with "Around Tuesday, February 23" and never mentions the Dec 2 report (CRM, SNOW, the six Canadian banks and 9 more)
-status: ready
+status: in-progress
 priority: P1
 size: M
 lens: data-quality
