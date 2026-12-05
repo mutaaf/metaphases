@@ -135,7 +135,9 @@ export function tickerShareDesc(name: string, d: Pick<TickerResponse, "next" | "
   // 0091: a date with no announced time, where the stock's past moves settle when the company usually reports.
   const n = d.next;
   const usual = !j && !nq && !fdu && !projected && n?.usual && !n.session && !n.status && !n.overdue && !n.closed ? ` — ${shortDay(n.date)}, time not announced (usually ${n.usual === "bmo" ? "before the open" : "after the close"}, going by its last reports)` : "";
-  if (usual) return `${name}${usual}${lead ? `;${lead.replace(/^ —/, "")}` : ""}. ${bits.join(" · ")}${bits.length ? "." : ""} The full read, phase by phase.`;
-  if (projected) return `${name}${projected}${lead ? `;${lead.replace(/^ —/, "")}` : ""}. ${bits.join(" · ")}${bits.length ? "." : ""} The full read, phase by phase.`;
-  return `${name}${unconfirmed}${unconfirmed && lead ? `;${lead.replace(/^ —/, "")}` : lead}. ${bits.join(" · ")}${bits.length ? "." : ""} The full read, phase by phase.`;
+  // 0141: a name that already ends in "." ("PVH Corp.") closes its own sentence, never "PVH Corp..".
+  const end = (t: string) => (t.endsWith(".") ? t : `${t}.`);
+  if (usual) return `${end(`${name}${usual}${lead ? `;${lead.replace(/^ —/, "")}` : ""}`)} ${bits.join(" · ")}${bits.length ? "." : ""} The full read, phase by phase.`;
+  if (projected) return `${end(`${name}${projected}${lead ? `;${lead.replace(/^ —/, "")}` : ""}`)} ${bits.join(" · ")}${bits.length ? "." : ""} The full read, phase by phase.`;
+  return `${end(`${name}${unconfirmed}${unconfirmed && lead ? `;${lead.replace(/^ —/, "")}` : lead}`)} ${bits.join(" · ")}${bits.length ? "." : ""} The full read, phase by phase.`;
 }
