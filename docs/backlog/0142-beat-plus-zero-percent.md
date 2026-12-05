@@ -1,12 +1,12 @@
 ---
 id: 0142
 title: A surprise under half a percent reads "BEAT +0%" in green, which contradicts itself and overstates a tie
-status: ready
+status: shipped
 priority: P1
 size: S
 lens: clarity
 created: 2026-12-04
-pr:
+pr: 272
 by: critic
 ---
 

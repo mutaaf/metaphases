@@ -8,7 +8,7 @@ import { GONE_DAY_COPY, goneDaysOf, isGoneWarning } from "../../shared/feedHoriz
 import { actCur, co, epsBasisDiffers, epsOf, heldVia, nameOf, popularity, resultOf, rowCur, SECTORS, surprise, UNIVERSE } from "../lib/data";
 import { revenueSkipped, revenueVerdict } from "../../shared/compare";
 import { figuresPending, noResultYet } from "../../shared/pending";
-import { NOT_GRADED_WHY } from "../../shared/reported";
+import { NOT_GRADED_WHY, resultChip } from "../../shared/reported";
 import { eventProjected } from "../../shared/projected";
 import { dateMark, disagreeWhy } from "../lib/dateMark";
 import { sessionText } from "../lib/sessionText";
@@ -127,16 +127,18 @@ export function useFiltered(events: EarningsEvent[]) {
 function TileButton({ e, size = 44 }: { e: EarningsEvent; size?: number }) {
   const { watch } = useStore();
   const r = resultOf(e);
+  const tone = toneOf(e);
+  const word = tone === "inline" ? "in line" : r;
   const starred = watch.some((w) => w.s === e.s);
   const proj = !r && eventProjected(e, todayISO());
   const due = !r && pendingNow(e);
   return (
     <button
-      className={`tbtn ${r ? `res-${r}` : ""}${proj ? " tbtn-projected" : ""}`}
+      className={`tbtn ${tone ? `res-${tone}` : ""}${proj ? " tbtn-projected" : ""}`}
       onClick={(ev) => { ev.stopPropagation(); setParam("t", e.s); }}
       onMouseEnter={() => prefetchTicker(e.s)}
-      title={`${nameOf(e.s)} (${e.s}) · ${sessionText(e.h, e.hs)}${e.eE != null ? ` · est. ${epsIn(e.eE, rowCur(e))}` : ""}${r ? ` · ${r.toUpperCase()}` : ""}${due ? " · figures pending" : e.fu ? " · figures didn't load" : proj ? " · date not confirmed" : ""}`}
-      aria-label={`${nameOf(e.s)}, ${sessionText(e.h, e.hs).toLowerCase()}, ${r ? r : due ? "figures pending" : e.fu ? "figures didn't load" : proj ? "date not confirmed" : "upcoming"}${starred ? ", on your watchlist" : ""}`}
+      title={`${nameOf(e.s)} (${e.s}) · ${sessionText(e.h, e.hs)}${e.eE != null ? ` · est. ${epsIn(e.eE, rowCur(e))}` : ""}${word ? ` · ${word.toUpperCase()}` : ""}${due ? " · figures pending" : e.fu ? " · figures didn't load" : proj ? " · date not confirmed" : ""}`}
+      aria-label={`${nameOf(e.s)}, ${sessionText(e.h, e.hs).toLowerCase()}, ${word ? word : due ? "figures pending" : e.fu ? "figures didn't load" : proj ? "date not confirmed" : "upcoming"}${starred ? ", on your watchlist" : ""}`}
     >
       <Tile s={e.s} size={size} />
       <span className="tbtn-phase"><Phase h={e.h} size={11} projected={proj} /></span>
@@ -197,6 +199,9 @@ function DayCell({ day, events, all = events, inMonth, today, next, macro, onOpe
   );
 }
 
+/** 0142: the colour a row's result gets: a surprise that rounds to 0% is in line, never green or red. */
+const toneOf = (e: EarningsEvent) => { const r = resultOf(e); return r ? resultChip(r, surprise(e)).tone : null; };
+
 function ResultStrip({ events }: { events: EarningsEvent[] }) {
   const rs = events.map(resultOf).filter(Boolean);
   if (!rs.length) return null;
@@ -233,7 +238,7 @@ export function EventRow({ e, showDate }: { e: EarningsEvent; showDate?: boolean
         ? <span className="erow-num" data-testid="nq-actual" title={`Our data feed's figure is ${epsIn(e.eA, cur)}. This is Nasdaq's figure on the same basis as the estimate, and the result is judged on that pair.`}><span className="eyebrow">Nasdaq actual</span>{epsIn(j.act, cur)}</span>
         : <span className="erow-num" data-testid="erow-actual"><span className="eyebrow">{e.eA != null ? "Actual" : "Rev est"}</span>{e.eA != null ? <span style={e.ac ? { whiteSpace: "nowrap" } : undefined}>{epsIn(e.eA, actCur(e))}</span> : moneyIn(e.rE, cur)}</span>; })()}
       <span className="erow-res">
-        {r ? <><span className={`chip res-${r}`}>{r}{s != null ? ` ${pct(s, 0)}` : ""}</span>{(() => { const rv = revenueVerdict(e, cur); return revenueSkipped(rv) && <span className="eps-only" title={rv === "revised" ? "Judged on EPS only: the revenue estimate was revised after the report, so we can't tell if it was a miss." : "Judged on EPS only: the reported revenue isn't counted the same way as the forecast."}>EPS only</span>; })()}</> : e.eA != null && epsOf(e).fx ? <span className="chip chip-nores" data-testid="eps-currency" title={`The actual is in ${currencyName(actCur(e))} and the estimate in ${currencyName(cur)}, so it isn't called a beat or a miss.`}>Other currency</span> : e.eA != null && epsBasisDiffers(e) ? <span className="chip chip-nores" data-testid="eps-basis" title="EPS basis differs from the estimate (e.g. FFO vs net income), so it isn't called a beat or a miss.">Basis differs</span> : e.eA != null && epsOf(e).pending ? <span className="chip chip-nores" data-testid="eps-pending" title={NOT_GRADED_WHY}>Not graded yet</span> : e.fu ? <span className="chip chip-nores" data-testid="figures-unread" title={UNREAD_WHY}>Figures didn't load</span> : pendingNow(e) ? <span className="chip chip-nores" data-testid="figures-pending" title={PENDING_WHY}>Figures pending</span> : !unconfirmedRow(e, todayISO()) && noResultYet(e, todayISO()) ? <span className="chip chip-nores" title="The data feed expected a report this day but has no figures for it yet. If the company has reported, they'll show here once the feed catches up.">No figures yet</span> : <span className="chip">{c?.sec ? c.sec.split(" ")[0] : unconfirmedRow(e, todayISO()) ? "Unconfirmed" : PHASE_LABEL[e.h]}</span>}
+        {r ? <>{(() => { const ch = resultChip(r, s); if (ch.tone !== "inline") return <span className={`chip res-${r}`}>{ch.text}</span>; const rv = revenueVerdict(e, cur); return <><span className="chip chip-inline" data-testid="res-inline" title={`EPS ${pct(s, 2)} against the estimate: within half a percent, so we call it in line, not a beat or a miss.${rv === "beat" ? " Revenue came in above its forecast." : rv === "miss" ? " Revenue came in below its forecast." : ""}`}>{ch.text}</span>{(rv === "beat" || rv === "miss") && <span className="eps-only" data-testid="inline-rev">Revenue {rv === "beat" ? "above" : "below"} forecast</span>}</>; })()}{(() => { const rv = revenueVerdict(e, cur); return revenueSkipped(rv) && <span className="eps-only" title={rv === "revised" ? "Judged on EPS only: the revenue estimate was revised after the report, so we can't tell if it was a miss." : "Judged on EPS only: the reported revenue isn't counted the same way as the forecast."}>EPS only</span>; })()}</> : e.eA != null && epsOf(e).fx ? <span className="chip chip-nores" data-testid="eps-currency" title={`The actual is in ${currencyName(actCur(e))} and the estimate in ${currencyName(cur)}, so it isn't called a beat or a miss.`}>Other currency</span> : e.eA != null && epsBasisDiffers(e) ? <span className="chip chip-nores" data-testid="eps-basis" title="EPS basis differs from the estimate (e.g. FFO vs net income), so it isn't called a beat or a miss.">Basis differs</span> : e.eA != null && epsOf(e).pending ? <span className="chip chip-nores" data-testid="eps-pending" title={NOT_GRADED_WHY}>Not graded yet</span> : e.fu ? <span className="chip chip-nores" data-testid="figures-unread" title={UNREAD_WHY}>Figures didn't load</span> : pendingNow(e) ? <span className="chip chip-nores" data-testid="figures-pending" title={PENDING_WHY}>Figures pending</span> : !unconfirmedRow(e, todayISO()) && noResultYet(e, todayISO()) ? <span className="chip chip-nores" title="The data feed expected a report this day but has no figures for it yet. If the company has reported, they'll show here once the feed catches up.">No figures yet</span> : <span className="chip">{c?.sec ? c.sec.split(" ")[0] : unconfirmedRow(e, todayISO()) ? "Unconfirmed" : PHASE_LABEL[e.h]}</span>}
       </span>
     </button>
   );
@@ -598,7 +603,7 @@ function WeekColumn({ day, events, all = events, next, macro, failed, loaded, ch
         <div key={g.h} className="wsess">
           <span className="eyebrow sess-mini"><Phase h={g.h} size={10} /> {sessionLabel(g.h, checking)}</span>
           {g.list.slice(0, 14).map((e) => (
-            <button key={e.s} className={`wrow ${resultOf(e) ? `res-${resultOf(e)}` : ""}${e.eA == null && e.x !== "differs" && eventProjected(e, todayISO()) ? " wrow-projected" : ""}`} title={pendingNow(e) ? `${nameOf(e.s)}: figures pending` : e.eA == null && e.x !== "differs" && eventProjected(e, todayISO()) ? `${nameOf(e.s)}: date not confirmed by the company yet` : undefined} onClick={() => setParam("t", e.s)} onMouseEnter={() => prefetchTicker(e.s)}>
+            <button key={e.s} className={`wrow ${toneOf(e) ? `res-${toneOf(e)}` : ""}${e.eA == null && e.x !== "differs" && eventProjected(e, todayISO()) ? " wrow-projected" : ""}`} title={pendingNow(e) ? `${nameOf(e.s)}: figures pending` : e.eA == null && e.x !== "differs" && eventProjected(e, todayISO()) ? `${nameOf(e.s)}: date not confirmed by the company yet` : undefined} onClick={() => setParam("t", e.s)} onMouseEnter={() => prefetchTicker(e.s)}>
               <Tile s={e.s} size={24} /><b>{e.s}</b><span className="muted">{e.eA != null ? epsIn(e.eA, actCur(e)) : epsIn(e.eE, rowCur(e))}</span>
             </button>
           ))}

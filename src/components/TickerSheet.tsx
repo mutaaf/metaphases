@@ -15,7 +15,7 @@ import { isEveryday, LensNote } from "./Everyday";
 import { navigate } from "../lib/router";
 import { track } from "../lib/insights";
 import { isDated } from "../../shared/pending";
-import { justResult } from "../../shared/reported";
+import { IN_LINE_PCT, justResult, surpriseCell } from "../../shared/reported";
 import { nextTimeContested, shownSession } from "../../shared/contestedTime";
 import { Bar, GradeBadge, Icon, Notice, Phase, PHASE_LABEL, share, Skeleton, Spark, Term, Tile } from "./bits";
 import { sessionText } from "../lib/sessionText";
@@ -98,7 +98,7 @@ function Reactions({ history, expected, usd, reit = false }: { history: Reaction
             <tr key={r.date}>
               <td><Phase h={r.session} size={10} /> {r.date.length === 10 ? `${new Date(r.date + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" })} ’${r.date.slice(2, 4)}` : periodText(r.period)}</td>
               <td>{rowEps(r, r.epsE)} → <b>{rowEps(r, r.epsA)}</b></td>
-              <td className={r.surprisePct != null ? (r.surprisePct >= 0 ? "pos" : "neg") : surpriseWords(r) ? (wordsBeat(r) ? "pos" : "neg") : ""}>{r.basis ? <span className="muted" title="The actual isn't on the same basis as the estimate">basis differs</span> : surpriseWords(r) ?? pct(r.surprisePct)}</td>
+              <td className={r.surprisePct != null ? (Math.abs(r.surprisePct) < IN_LINE_PCT ? "" : r.surprisePct > 0 ? "pos" : "neg") : surpriseWords(r) ? (wordsBeat(r) ? "pos" : "neg") : ""}>{r.basis ? <span className="muted" title="The actual isn't on the same basis as the estimate">basis differs</span> : surpriseWords(r) ?? surpriseCell(r.surprisePct)}</td>
               <td className={r.move == null ? "" : r.move >= 0 ? "pos" : "neg"}>{pct(r.move)}</td>
             </tr>
           ))}
