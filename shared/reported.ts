@@ -68,6 +68,19 @@ export function reportedCard(d: Pick<TickerResponse, "next" | "justReported">, t
   return null;
 }
 
+/** 0142: a surprise smaller than this (in %) rounds to 0 and reads as in line, never "+0%" or "−0%". */
+export const IN_LINE_PCT = 0.5;
+
+/**
+ * 0142: the calendar row's result chip. A surprise that rounds to 0% is "in line" in a neutral chip (the same
+ * half-percent rule as The Read and the sheet); otherwise the verdict and the EPS surprise to the whole percent.
+ */
+export function resultChip(r: "beat" | "mixed" | "miss", s: number | null): { text: string; tone: "beat" | "mixed" | "miss" | "inline" } {
+  if (s == null) return { text: r, tone: r };
+  if (Math.abs(s) < IN_LINE_PCT) return { text: "in line", tone: "inline" };
+  return { text: `${r} ${s > 0 ? "+" : "-"}${Math.round(Math.abs(s))}%`, tone: r };
+}
+
 /** Signed surprise in % of the estimate, or null when either side is missing. */
 export const surprisePct = (est: number | null, act: number | null) => (est != null && act != null && est !== 0 ? ((act - est) / Math.abs(est)) * 100 : null);
 
