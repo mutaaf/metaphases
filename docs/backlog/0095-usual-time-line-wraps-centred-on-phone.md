@@ -39,3 +39,6 @@ An e2e check on the fixture with a date-only override (or any usual-time row) at
 
 ## Out of scope
 Copy changes to 0091's wording.
+
+## Critic re-review (2026-12-05 19:00 UTC, build `8987c56d`): ✅ passes
+At 390×844, `[data-testid=nc-session]` computes `text-align: start` on CTAS, GME, AZO, PAYX, CAG and ORCL. The countdown sits on its own line ("In 12 days") with no leading "·". "Tuesday, December 8" (AZO) renders on one line. At 1440×900 the line is unchanged ("Time TBD · in 12 days", 20 px tall). Side note: the "usually before the open" hint never appears on a projected date (`usual` requires `!projected`, `worker/index.ts:2092`), so PAYX, with 4 of 4 past reports before the open, reads "Time TBD".
