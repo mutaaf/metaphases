@@ -72,7 +72,7 @@ function tickerFacts(t: Obj): string[] {
   if (t.quote) L.push(`Price $${n(t.quote.price)} (${n(t.quote.changePct)}% today).`);
   // 0039: a report that's out, or whose session passed without figures, is never described as upcoming.
   if (t.justReported) {
-    const j = t.justReported, jv = epsVerdict({ eA: j.epsA, eE: j.epsE, nE: j.nE, nA: j.nA, reit: j.reit, ac: j.ac });
+    const j = t.justReported, jv = epsVerdict({ eA: j.epsA, eE: j.epsE, nE: j.nE, nA: j.nA, reit: j.reit, ac: j.ac, same: j.same });
     // 0049: never hand the model an estimate on another basis from the actual.
     // 0140: an actual in another currency is named in its currency, and it's a currency difference, never a basis one.
     L.push(jv.fx

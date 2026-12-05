@@ -1,12 +1,12 @@
 ---
 id: 0141
 title: A company that reported this week has no report on its sheet at all (PVH, DG, ULTA, KR, IOT, AEO, M, FIVE): no result, no next date, and an unfurl that reads "PVH Corp.."
-status: ready
+status: shipped
 priority: P1
 size: M
 lens: data-quality
 created: 2026-12-04
-pr:
+pr: 271
 by: critic
 ---
 
@@ -37,3 +37,7 @@ Worker test with a fixture whose `symbol=` read has no future row and a fresh Na
 
 ## Out of scope
 Fetching a new source for the next date. Settling PVH's figure basis (non-GAAP vs Nasdaq), which is 0058's question.
+
+## Builder notes (2026-12-05)
+Shipped: with no feed row at all (no `next`, no outcome), Nasdaq's newest history row ≤ 3 trading days old, in dollars, on one basis and with the feed's own quarter number for it, becomes `justReported` and leads the Read; a sheet with no next report anywhere says "next report date isn't known yet"; `tickerShareDesc` never writes "..". No projected next date is invented (the ticket allowed either). The calendar's week/month `fu` vs one-day figures split (still live 2026-12-05 00:30 UTC on ORD and CMH for PVH and COO) is a separate concern and moves to **0143**.
+Self-review fixes: the card carries `same: "nasdaq"` when its pair is Nasdaq's own row, so a turnaround reads as the history row judges it (0094); the session comes only from an 8-K settlement or the company's dated notice, never the price-move habit; "isn't known yet" is never said when Finnhub didn't answer or while a company-dated report isn't in the history yet; "What to watch" needs a `next`. Residual: a newest row marked "basis differs" (GAAP-style Nasdaq pairs) or one with no feed quarter number still gets no card, only the "isn't known yet" line.
