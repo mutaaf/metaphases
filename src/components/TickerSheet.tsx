@@ -129,6 +129,9 @@ function Street({ s }: { s: NonNullable<TickerResponse["street"]> }) {
   );
 }
 
+
+/** 0095: "November 24" never splits into "November / 24" on a narrow phone; the heading breaks after the comma at worst. */
+const dayTogether = (d: string) => d.replace(/ (\d{1,2})$/, "\u00a0$1");
 export function TickerSheet({ symbol, onClose }: { symbol: string; onClose: () => void }) {
   const { data, loading, error, retry } = useTicker(symbol);
   const { watch, holdings, prefs } = useStore();
@@ -223,13 +226,13 @@ export function TickerSheet({ symbol, onClose }: { symbol: string; onClose: () =
                 <div className="nc-phase"><Phase h={shownSession(data.next)} size={44} projected={proj || !!data.next.feedDay} /></div>
                 <div>
                   <span className="eyebrow">{due || checking ? "This report" : "Next report"} · {quarterLabel(data.next.quarter, data.next.periodEnd)}</span>
-                  <h3>{checking ? "Date being checked" : data.next.closed || data.next.overdue || dayContested ? "Date not confirmed" : proj ? `Around ${fmtLong(data.next.date)}` : fmtLong(data.next.date)}</h3>
+                  <h3>{checking ? "Date being checked" : data.next.closed || data.next.overdue || dayContested ? "Date not confirmed" : proj ? `Around ${dayTogether(fmtLong(data.next.date))}` : dayTogether(fmtLong(data.next.date))}</h3>
                   {data.next.closed && <span className="muted nc-closed">The data feed projects {fmtLong(data.next.date)}, but markets are closed that day ({data.next.closed}).</span>}
                   {data.next.overdue && <span className="muted nc-closed">{data.next.date ? `The data feed expected it on ${fmtLong(data.next.date)}, and there are no results yet.` : "The data feed has no date for this quarter yet, and there are no results yet."} The new date isn't confirmed.</span>}
                   {due && <span className="muted nc-closed">Results were expected {shownSession(data.next) ? `${PHASE_LABEL[shownSession(data.next)].toLowerCase()} ` : ""}{data.next.date === today ? "today" : `on ${fmtLong(data.next.date)}`}. None are in our data yet.</span>}
                   {checking && <span className="muted nc-closed" data-testid="nc-checking">Our data feed put it on {fmtLong(data.next.date)}{data.next.session ? `, ${PHASE_LABEL[data.next.session].toLowerCase()}` : ""}, and no results are in our data yet. We're still comparing that date with <Term k="xcheck">Nasdaq's calendar</Term>, so it may not have been the report day.</span>}
                   {dayContested && <span className="muted nc-closed" data-testid="nc-contested">Our data feed put it on {fmtLong(data.next.date)}{data.next.session ? `, ${PHASE_LABEL[data.next.session].toLowerCase()}` : ""}, and no results are in our data yet.</span>}
-                  {!data.next.overdue && !due && !checking && !dayContested && <span className="muted" data-testid="nc-session">{contested ? <Term k="xcheck">Time unconfirmed</Term> : !data.next.session && data.next.usual ? <Term k="usualtime">Time not announced · usually {SESSION_WORDS[data.next.usual]}</Term> : <Term k={data.next.session || "bmo"}>{sessionText(data.next.session, data.next.feedDay ? undefined : data.next.hs)}</Term>}{proj && data.next.session && !contested && data.next.hs !== "h" ? " (projected)" : ""}{data.next.feedDay && data.next.session ? " (unconfirmed)" : ""}{nextIn != null && nextIn >= 0 && !dayContested && ` · ${nextIn === 0 ? "today" : nextIn === 1 ? "tomorrow" : `in ${nextIn} days`}`}</span>}
+                  {!data.next.overdue && !due && !checking && !dayContested && <span className="muted" data-testid="nc-session">{contested ? <Term k="xcheck">Time unconfirmed</Term> : !data.next.session && data.next.usual ? <Term k="usualtime">Time not announced · usually {SESSION_WORDS[data.next.usual]}</Term> : <Term k={data.next.session || "bmo"}>{sessionText(data.next.session, data.next.feedDay ? undefined : data.next.hs)}</Term>}{proj && data.next.session && !contested && data.next.hs !== "h" ? " (projected)" : ""}{data.next.feedDay && data.next.session ? " (unconfirmed)" : ""}{nextIn != null && nextIn >= 0 && !dayContested && <span className="nc-in"><span className="nc-sep"> · </span>{nextIn === 0 ? "today" : nextIn === 1 ? "tomorrow" : `in ${nextIn} days`}</span>}</span>}
                   {data.next.nasdaq && !data.next.overdue && !due && <span className="muted nc-xcheck small" data-testid="nc-xcheck"><Term k="xcheck">Two calendars disagree.</Term> {contested
                     ? `Our data feed lists it ${SESSION_WORDS[data.next.session]}; Nasdaq's calendar, ${SESSION_WORDS[data.next.nasdaq.session]}.${data.moveSession?.session === "bmo" || data.moveSession?.session === "amc" ? ` Past moves point to ${SESSION_WORDS[data.moveSession.session]}.` : ""}`
                     : data.next.nasdaq.date === data.next.date

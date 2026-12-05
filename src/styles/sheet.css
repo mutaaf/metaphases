@@ -39,6 +39,8 @@
 .just-reported .nc-stats dd.jr-word .term-btn { text-align: left; }
 .nc-cur { grid-column: 1 / -1; margin: 4px 0 0; line-height: 1.45; }
 .next-card .term-btn { color: inherit; text-decoration-color: color-mix(in srgb, var(--bg) 45%, transparent); }
+/* 0095: a long time line wraps left-aligned under the date, never as a centred button block. */
+.next-card .term-btn { text-align: start; }
 .read ul { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; }
 .read li { position: relative; padding-left: 22px; font-size: 15px; line-height: 1.5; }
 .read li::before { content: ""; position: absolute; left: 2px; top: 8px; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--accent); background: linear-gradient(90deg, var(--accent) 50%, transparent 50%); }
