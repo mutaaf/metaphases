@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker from "../../worker/index";
-import { tickerShareDesc } from "../../shared/reported";
+import { justResult, tickerShareDesc } from "../../shared/reported";
 import { tickerShareTitle } from "../../shared/pending";
 
 // 0141: PVH reported its Oct 2026 quarter before the open on Thu, Dec 3 (8-K, Nasdaq 12/3/2026 · 2.87). The day
@@ -20,6 +20,7 @@ let nqSurprise: any[] = [];
 let calRows: any[] = [];
 let fhSurprises: any[] = [];
 let profileName = "PVH Corp.";
+let fhDown = false;
 
 beforeEach(() => {
   waits = [];
@@ -31,6 +32,7 @@ beforeEach(() => {
     if (url.hostname === "api.nasdaq.com" && url.pathname.endsWith("/earnings-surprise")) return new Response(JSON.stringify({ data: { earningsSurpriseTable: { rows: nqSurprise } } }));
     if (url.hostname === "api.nasdaq.com") return new Response(JSON.stringify({ data: { rows: null } }));
     if (url.pathname.endsWith("/calendar/earnings")) {
+      if (fhDown) return new Response("{}", { status: 429 });
       const sym = url.searchParams.get("symbol");
       return new Response(JSON.stringify({ earningsCalendar: calRows.filter((r) => !sym || r.symbol === sym) }));
     }
@@ -52,7 +54,7 @@ const pvhNq = () => [row("Oct 2026", "12/3/2026", 2.87, "2.60"), row("Jul 2026",
 const pvhFh = () => [fh("2026-10-31", 3, 2027, 2.87, 2.6763), fh("2026-07-31", 2, 2027, 2.94, 2.6), fh("2026-04-30", 1, 2027, 2.3, 2.2), fh("2026-01-31", 4, 2026, 3.27, 3.05)];
 
 describe("worker /api/ticker: a report out this week with no next row on the feed (0141)", () => {
-  beforeEach(() => { calRows = []; nqSurprise = pvhNq(); fhSurprises = pvhFh(); profileName = "PVH Corp."; });
+  beforeEach(() => { calRows = []; nqSurprise = pvhNq(); fhSurprises = pvhFh(); profileName = "PVH Corp."; fhDown = false; });
 
   it("leads with the newest report from the history, as a just-reported card", async () => {
     const r = await get("/api/ticker/PVH");
@@ -98,5 +100,34 @@ describe("tickerShareDesc: a name that ends in '.' (0141)", () => {
   it("never writes '..'", () => {
     expect(tickerShareDesc("PVH Corp.", base as any)).toMatch(/^PVH Corp\. Beat 4 of its last 4/);
     expect(tickerShareDesc("Apple Inc", base as any)).toMatch(/^Apple Inc\. Beat 4/);
+  });
+});
+
+describe("0141 review: the latest report's session, verdict and the 'isn't known' line", () => {
+  beforeEach(() => { calRows = []; fhDown = false; profileName = "Gap Inc."; });
+
+  it("with no company date, the session isn't inferred: the card states no time (never the habit as fact)", async () => {
+    nqSurprise = pvhNq(); fhSurprises = pvhFh();
+    const r = await get("/api/ticker/GAP");
+    expect(r.justReported).toMatchObject({ date: "2026-12-03", quarter: 3, session: "" });
+    expect(r.read[0]).toMatch(/^Gap Inc\. reported Q3 (yesterday|on Thursday, Dec 3): \$2\.87 a share/);
+  });
+
+  it("a turnaround on Nasdaq's own pair reads as the history row judges it, never 'different basis' above a counted beat", async () => {
+    nqSurprise = [row("Oct 2026", "12/3/2026", 0.09, "-0.15"), row("Jul 2026", "8/27/2026", 0.5, "0.4"), row("Apr 2026", "6/4/2026", 0.3, "0.2"), row("Jan 2026", "3/31/2026", 1.2, "1.1")];
+    fhSurprises = [{ period: "2026-10-31", quarter: 3, year: 2027, actual: null, estimate: null, surprisePercent: null }];
+    const r = await get("/api/ticker/GAP");
+    expect(r.history[0].basis).toBeUndefined();
+    expect(r.beatRate?.beats).toBe(r.beatRate?.total);
+    expect(r.justReported).toMatchObject({ epsA: 0.09, epsE: -0.15, same: "nasdaq" });
+    expect(r.read[0]).not.toMatch(/same basis/);
+    expect(r.read[0]).toMatch(/above the estimate|beat/);
+    expect(justResult(r.justReported).text).not.toBe("Different basis");
+  });
+
+  it("never says the feed lists no next date when the feed didn't answer", async () => {
+    nqSurprise = pvhNq(); fhSurprises = pvhFh(); fhDown = true;
+    const r = await get("/api/ticker/GAP");
+    expect(r.read.some((l: string) => /isn't known yet/.test(l))).toBe(false);
   });
 });

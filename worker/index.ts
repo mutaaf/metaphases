@@ -1834,6 +1834,8 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   const fhQuarter = matchQuarters(recent.map((r: any) => ({ key: periodKey(r.fiscalQtrEnd), reported: reportedOn(r) })), surprises, anchor);
   // 0096: rows whose pair is Nasdaq's alone (no Finnhub figure for the quarter), for the basis check below.
   const nasdaqOnly = new Set<Reaction>();
+  // 0141: rows judged on Nasdaq's own pair (0094), so a card built from one is judged the same way.
+  const sameRows = new Set<Reaction>();
   // 0120: the calendar's last row is Nasdaq's report when it's within a few days (URBN: the feed's Nov 23, Nasdaq's
   // Nov 24), so a misdated feed row still lends its figures and never leaves Nasdaq's pair alone for 0096's test.
   // Review: only Nasdaq's newest row may match off-date (a late filer's two reports days apart never share one
@@ -1886,6 +1888,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     // Review: never across zero (an adjusted +$0.03 beside a GAAP −$0.01 is two bases, however close).
     const fE = typeof f?.estimate === "number" ? f.estimate : null, qE = Number.isFinite(nE) ? nE : null;
     const vouched = f != null && sameActual(fE, qE) && Math.sign(fE!) * Math.sign(qE!) >= 0;
+    if (sameSource) sameRows.add(h);
     if (sameSource && f?.actual == null && fhQuarter[i]?.actual == null && !vouched) nasdaqOnly.add(h);
     // 0138 fix: the company's release headlines this report's EPS on another basis from Nasdaq's pair (the override's
     // `basis: "differs"`, the calendar's `ob`), so the sheet never grades it either (CRDO: $1.03 → $0.86 read −16.5%).
@@ -1964,7 +1967,10 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     const top = history[0];
     if (!top || top.date !== newestNq || top.date > today || top.epsA == null || top.basis || top.cur || !usd) return null;
     if (tradingDaysSince(top.date, today) > JUST_DAYS || !Number.isInteger(nqSeq.quarter) || !Number.isInteger(nqSeq.year)) return null;
-    return { date: top.date, session: settledOn(top.date) ?? top.session, quarter: nqSeq.quarter as number, year: nqSeq.year as number, eE: top.epsE, eA: top.epsA };
+    // Review: the session only from the company's word (an 8-K settlement, or its dated notice for this report), never
+    // the habit inferred from price moves or a contested memo, which `top.session` may be.
+    const ov = lastE?.source && Math.abs(daysApart(lastE.date, top.date)) <= 3 ? ((lastE.hour || "") as Session) : "";
+    return { date: top.date, session: settledOn(top.date) ?? ov, quarter: nqSeq.quarter as number, year: nqSeq.year as number, eE: top.epsE, eA: top.epsA, ...(sameRows.has(top) ? { same: "nasdaq" as const } : {}) };
   })();
   const judged = history.filter((h) => h.epsA != null && h.epsE != null && !h.basis);
   const beats = judged.filter((h) => (h.epsA as number) >= (h.epsE as number)).length;
@@ -2049,7 +2055,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   // 0091: the company's call time, from its notice, under a company date (never turned into a session).
   const ovNext = upNext?.source ? activeOverrides(OVERRIDES, today)[symbol] : undefined;
   const call = ovNext && ovNext.date === upNext!.date ? ovNext.call : undefined;
-  if (latest) read.push(reportedLine(name, { date: latest.date, session: latest.session, quarter: latest.quarter, epsE: latest.eE, epsA: latest.eA, reit }, today, (v) => epsIn(v, currency)));
+  if (latest) read.push(reportedLine(name, { date: latest.date, session: latest.session, quarter: latest.quarter, epsE: latest.eE, epsA: latest.eA, reit, same: latest.same }, today, (v) => epsIn(v, currency)));
   if (reported) read.push(reportedLine(name, { date: reported.date, session: settledOn(reported.date) ?? reported.hour, quarter: reported.quarter, epsE: reported.eE, epsA: reported.eA, nE: reportedUsd ? reported.nE : undefined, nA: reportedUsd ? reported.nA : undefined, reit, ...(outAc !== undefined ? { ac: outAc } : {}) }, today, (v) => epsIn(v, currency), (v) => epsIn(v, outAc ?? currency)));
   // 0139: a figure settled from the release says where it came from.
   // Review: only for the adjusted figure, and only when it was judged (a basis or pending line must not be contradicted).
@@ -2085,7 +2091,9 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     else read.push(`${name}${reported ? "'s next report is" : " reports"} Q${upNext.quarter} on ${longDay(upNext.date)} ${when}${nqNext ? `, but that's unconfirmed: Nasdaq's calendar lists ${nqWhen}` : ""}.`.replace(" .", ".").replace(" ,", ","));
   }
   // 0141: no next report anywhere (no feed row, no company date): said plainly, never left for the reader to infer.
-  if (!upNext && !pending && !duePending && !checking && history.some((h) => h.date.length === 10))
+  // Review: not when the feed never answered (`fhDown`: it may list one), nor beside a company date we hold for a report
+  // whose figures aren't in yet (that notice *is* the company's announcement; the sheet says nothing new about it).
+  if (!upNext && !pending && !duePending && !checking && !fhDown && (latest || !(activeOverrides(OVERRIDES, today)[symbol]?.date > (history.find((h) => h.date.length === 10)?.date ?? ""))) && history.some((h) => h.date.length === 10))
     read.push(`${name}'s next report date isn't known yet: our data feed doesn't list one, and we haven't found the company's announcement.`);
   const estLine = duePending || checking ? null
     : ffo ? ((pending ? pending.eE : upNext?.epsEstimate) != null ? `${name} is a REIT whose recent results came in on a different measure from the feed's estimate (usually funds from operations against net income a share), so we don't quote the estimate as the bar.` : null)
@@ -2115,7 +2123,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
       : upNext && leadNq ? { date: leadNq.date, session: leadNq.session, quarter: upNext.quarter, year: upNext.year, epsE: upNext.epsEstimate, revE: upNext.revenueEstimate, currency, hs: "n", feedDay: upNext.date }
       : upNext && sessionLead ? { date: upNext.date, session: sessionLead.h, quarter: upNext.quarter, year: upNext.year, epsE: upNext.epsEstimate, revE: upNext.revenueEstimate, currency, hs: "n", feedSession: sessionLead.f }
       : upNext ? { date: upNext.date, session: (upNext.hour || "") as Session, quarter: upNext.quarter, year: upNext.year, epsE: upNext.epsEstimate, revE: upNext.revenueEstimate, currency, ...(upNext.source ? { confirmed: upNext.source } : {}), ...((upNext.hs === "n" || (upNext.hs === "h" && !upNext.source)) && upNext.hour ? { hs: upNext.hs as "n" | "h" } : {}), ...(closed ? { closed } : {}), ...(nqNext ? { nasdaq: nqNext } : {}), ...(projected ? { projected: true as const } : {}), ...(timeUnchecked ? { unchecked: true as const } : {}), ...(usual ? { usual } : {}), ...(call ? { call } : {}) } : null,
-    ...(latest ? { justReported: { date: latest.date, session: latest.session, quarter: latest.quarter, year: latest.year, epsE: latest.eE, epsA: latest.eA, currency, ...(reit ? { reit: true as const } : {}) } } : {}),
+    ...(latest ? { justReported: { date: latest.date, session: latest.session, quarter: latest.quarter, year: latest.year, epsE: latest.eE, epsA: latest.eA, currency, ...(reit ? { reit: true as const } : {}), ...(latest.same ? { same: latest.same } : {}) } } : {}),
     ...(reported && tradingDaysSince(reported.date, today) <= JUST_DAYS ? { justReported: { date: reported.date, session: (settledOn(reported.date) ?? reported.hour) as Session, quarter: reported.quarter, year: reported.year, epsE: reported.eE, epsA: reported.eA, currency, ...(outAc !== undefined ? { ac: outAc } : {}), ...(reportedUsd && reported.nE != null ? { nE: reported.nE } : {}), ...(reportedUsd && reported.nA !== undefined ? { nA: reported.nA } : {}), ...(reit ? { reit: true as const } : {}) } } : {}),
     compass, setup, history, expectedMove, beatRate, street,
     ...(contest && chart ? { moveSession: { feed: contest.feed, nasdaq: contest.nasdaq, session: habit } } : {}),

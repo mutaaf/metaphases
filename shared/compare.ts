@@ -358,8 +358,8 @@ export interface EpsJudgment {
 }
 
 /** 0058: " vs $X expected" for a title or share line, on one basis: the judged pair's actual is named, a pending pair says nothing. */
-export function vsExpected(r: { epsA: number | null; epsE: number | null; nE?: number | null; nA?: number | null; reit?: boolean; ac?: string }, fmt: (v: number) => string): string {
-  const j = epsVerdict({ eA: r.epsA, eE: r.epsE, nE: r.nE, nA: r.nA, reit: r.reit, ac: r.ac });
+export function vsExpected(r: { epsA: number | null; epsE: number | null; nE?: number | null; nA?: number | null; reit?: boolean; ac?: string; same?: "nasdaq" }, fmt: (v: number) => string): string {
+  const j = epsVerdict({ eA: r.epsA, eE: r.epsE, nE: r.nE, nA: r.nA, reit: r.reit, ac: r.ac, same: r.same });
   // 0140: an actual in another currency is never set beside the estimate.
   if (j.pending || j.fx || j.est == null || r.epsA == null) return "";
   return j.act != null ? ` (${fmt(j.act)} on the estimate's basis) vs ${fmt(j.est)} expected` : ` vs ${fmt(j.via ? j.est : (r.epsE as number))} expected`;
