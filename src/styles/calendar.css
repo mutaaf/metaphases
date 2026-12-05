@@ -32,6 +32,7 @@ button.chip:hover { border-color: var(--ink); }
 .chip.res-mixed { color: var(--mixed); background: var(--mixed-bg); border-color: transparent; }
 .chip.res-miss { color: var(--miss); background: var(--miss-bg); border-color: transparent; }
 .chip.chip-nores { border-style: dashed; }
+.chip.chip-inline { color: var(--ink); background: var(--paper-2); border-color: var(--line-2); } /* 0142: a result, but neither a beat nor a miss */
 
 /* ── Calendar grid ── */
 .grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border: 1px solid var(--line-2); background: var(--paper); box-shadow: var(--shadow); }
@@ -81,6 +82,7 @@ button.chip:hover { border-color: var(--ink); }
 .tile-mono b { font: 600 11px var(--mono); letter-spacing: -.02em; color: var(--ink); }
 .tbtn { position: relative; border-radius: 11px; transition: transform .18s cubic-bezier(.2,.8,.2,1); }
 .tbtn:hover { transform: translateY(-2px) scale(1.04); z-index: 2; }
+.tbtn.res-inline .tile { box-shadow: 0 0 0 2px var(--ink-2); }
 .tbtn.res-beat .tile { box-shadow: 0 0 0 2px var(--beat); }
 .tbtn.res-mixed .tile { box-shadow: 0 0 0 2px var(--mixed); }
 .tbtn.res-miss .tile { box-shadow: 0 0 0 2px var(--miss); }
@@ -99,7 +101,7 @@ button.chip:hover { border-color: var(--ink); }
 .wrow:hover { background: var(--paper-2); }
 .wrow .tile { border-radius: 6px; }
 .wrow .muted { font: 400 10.5px var(--mono); }
-.wrow.res-beat { border-left-color: var(--beat); } .wrow.res-mixed { border-left-color: var(--mixed); } .wrow.res-miss { border-left-color: var(--miss); }
+.wrow.res-inline { border-left-color: var(--ink-2); } .wrow.res-beat { border-left-color: var(--beat); } .wrow.res-mixed { border-left-color: var(--mixed); } .wrow.res-miss { border-left-color: var(--miss); }
 
 /* day view + drawers */
 .dayview { display: grid; gap: 10px; max-width: 980px; }

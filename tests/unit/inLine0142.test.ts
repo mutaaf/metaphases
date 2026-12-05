@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { justResult, reportedLine, resultChip } from "../../shared/reported";
+import { justResult, reportedLine, resultChip, surpriseCell } from "../../shared/reported";
 
 // 0142: a surprise that rounds to 0% read "BEAT +0%" in green. Under half a percent is "in line", neutral.
 const usd = (v: number) => `$${v.toFixed(2)}`;
@@ -35,5 +35,16 @@ describe("the Read and the sheet say 'in line' for the same pairs (0142)", () =>
     expect(m).toContain("in line with the estimate");
     expect(justResult({ epsA: 2.95, epsE: 2.94 })).toEqual({ text: "In line with the estimate", tone: "" });
     expect(justResult({ epsA: 2.49, epsE: 2.5 })).toEqual({ text: "In line with the estimate", tone: "" });
+  });
+});
+
+describe("surpriseCell (0142 review)", () => {
+  it("history rows never read +0.0% or -0.0%", () => {
+    expect(surpriseCell(0.03)).toBe("in line");
+    expect(surpriseCell(-0.04)).toBe("in line");
+    expect(surpriseCell(0)).toBe("in line");
+    expect(surpriseCell(0.34)).toBe("+0.3%");
+    expect(surpriseCell(-2.34)).toBe("-2.3%");
+    expect(surpriseCell(null)).toBe("—");
   });
 });

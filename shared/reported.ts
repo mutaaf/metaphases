@@ -81,6 +81,9 @@ export function resultChip(r: "beat" | "mixed" | "miss", s: number | null): { te
   return { text: `${r} ${s > 0 ? "+" : "-"}${Math.round(Math.abs(s))}%`, tone: r };
 }
 
+/** 0142: a history row's surprise to one decimal, or "in line" when it would print "+0.0%"; "—" when unknown. */
+export const surpriseCell = (s: number | null | undefined) => (s == null ? "—" : Math.abs(s) < 0.05 ? "in line" : `${s > 0 ? "+" : "-"}${Math.abs(s).toFixed(1)}%`);
+
 /** Signed surprise in % of the estimate, or null when either side is missing. */
 export const surprisePct = (est: number | null, act: number | null) => (est != null && act != null && est !== 0 ? ((act - est) / Math.abs(est)) * 100 : null);
 
