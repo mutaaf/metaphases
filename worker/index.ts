@@ -377,9 +377,11 @@ const dollarFigures = (s: string) => !(s in U) || isUsd(U[s].ec ?? "USD");
  */
 const MOVED_DAYS_MAX = 10;
 const NQ_MOVED_FAIL = (day: string) => CAL(`nq:cal:fail:v1:${day}`);
-/** 0143: the past days a company-dated row in [from, to] can sit on, newest first: the days `preReportMoved` reads. */
+/** 0143: the past trading days a company-dated row in [from, to] can sit on, newest first: the days `preReportMoved`
+ *  reads (a weekend or holiday date makes no row there, so it costs no read). */
+const tradingDay = (d: string) => ![0, 6].includes(new Date(d + "T12:00:00Z").getUTCDay()) && !HOLIDAYS.some((h) => h.date === d);
 const movedDaysIn = (from: string, to: string, today: string): string[] =>
-  [...new Set(Object.values(activeOverrides(OVERRIDES, today)).map((o) => o.date).filter((d) => d >= from && d <= to && d < today && d >= addDays(today, -14)))]
+  [...new Set(Object.values(activeOverrides(OVERRIDES, today)).map((o) => o.date).filter((d) => d >= from && d <= to && d < today && d >= addDays(today, -14) && tradingDay(d)))]
     .sort().reverse().slice(0, MOVED_DAYS_MAX);
 type NqDayCopy = { e: Record<string, number>; a: Record<string, number> | null };
 /** 0143: this colo's cached Nasdaq copies of those days, read before the week reads spend the invocation's subrequests

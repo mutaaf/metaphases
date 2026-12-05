@@ -77,7 +77,9 @@ const run = async (c: string, path: string) => {
 };
 const pick = (r: any, s: string) => r.events.filter((e: any) => e.s === s && e.d === DAY);
 
-const WIDE = [["2026-11-30", "2026-12-06"], ["2026-12-01", "2026-12-31"], ["2026-11-29", "2026-12-12"], ["2026-12-02", "2026-12-20"]];
+// The client asks in 7-day chunks (`CAL_CHUNK_DAYS`), so the first two are what the week and month views send; the
+// wider ones are curl readers and the ticket's live check.
+const WIDE = [["2026-11-30", "2026-12-06"], ["2026-12-01", "2026-12-07"], ["2026-12-01", "2026-12-31"], ["2026-11-29", "2026-12-12"], ["2026-12-02", "2026-12-20"]];
 
 describe("0143: a past day's figures the one-day read has read the same on every range shape", () => {
   for (const [from, to] of WIDE) {
