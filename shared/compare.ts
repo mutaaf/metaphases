@@ -109,6 +109,17 @@ export const sameActual = (a: number | null | undefined, b: number | null | unde
   a != null && b != null && Number.isFinite(a) && Number.isFinite(b) && (a === b || sameEpsBasis(a, b) || Math.abs(a - b) < EPS_NEAR_ZERO / 2);
 
 /**
+ * 0147: two feeds' actuals for one quarter that are two figures, though inside sameActual's 20% band: more than two
+ * cents **and** more than 5% apart (CHWY's Nasdaq $0.16 against Finnhub's $0.20, the company's GAAP $0.20). A cent or
+ * two of rounding, or a few cents on a large figure, is still one figure.
+ */
+export const EPS_SPLIT_CENTS = 0.02;
+export const EPS_SPLIT_RATIO = 0.05;
+export const feedActualsSplit = (a: number | null | undefined, b: number | null | undefined) =>
+  typeof a === "number" && typeof b === "number" && Number.isFinite(a) && Number.isFinite(b)
+  && Math.abs(a - b) > EPS_SPLIT_CENTS + 1e-9 && Math.abs(a - b) / Math.max(Math.abs(a), Math.abs(b)) > EPS_SPLIT_RATIO;
+
+/**
  * 0125: the feed's estimate for a report and Nasdaq's consensus aren't one measure (Finnhub's adjusted $1.1944 against
  * Nasdaq's GAAP-style $0.12 for ZS; $0.3176 against $0.00 for CRWD), so Nasdaq's pair replacing the feed's estimate
  * isn't judged against the bar the Street set. Same basis: a cent apart near zero (KSS −$0.0017 vs −$0.01, 0120), or

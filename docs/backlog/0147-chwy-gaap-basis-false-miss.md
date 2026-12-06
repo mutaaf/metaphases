@@ -1,11 +1,12 @@
 ---
 id: 0147
 title: Chewy's sheet calls its Sep 9 report a miss ($0.18 → $0.16) when the company made $0.20 GAAP and $0.36 adjusted, and quotes a $0.19 "Street" estimate without saying it's GAAP, four days before it reports
-status: ready
+status: shipped
 priority: P0
 size: M
 lens: data-quality
 created: 2026-12-05
+pr: 278
 by: critic
 ---
 
@@ -27,12 +28,19 @@ Critic 2026-12-05 19:00 UTC (build `8987c56d`, deployed 17:11 UTC). Chewy report
 - When the upcoming estimate is on a GAAP basis (`stock/earnings` actuals track GAAP diluted EPS, as here), label it everywhere it's quoted: hero card "EPS est (GAAP)", the Read, the drawer and the unfurl ("Street expects $0.19 GAAP EPS"). Add one line saying the company headlines a different adjusted figure. Don't invent the adjusted consensus.
 - Find the others: of the companies reporting Dec 7–18, list every sheet whose next estimate is GAAP-basis by the same test, in the PR.
 
+## Builder note (2026-12-06)
+Split in two, one concern per PR. This ticket ships the history half: when the two feeds' actuals for one quarter are
+two figures (more than 2¢ and 5% apart, `feedActualsSplit`) and Nasdaq's pair reads as a miss, Finnhub's own pair
+(the estimate's basis, 0058) stands in, or the row reads "basis differs" when Finnhub has no estimate. Never a miss on
+a figure the company didn't print. Both-beat splits keep Nasdaq's pair (0136's AMD/CRM tests). The GAAP label on the
+upcoming estimate (hero card, Read, drawer, unfurl) and the Dec 7–18 sweep moved to **0149**.
+
 ## Acceptance criteria
 - [ ] Live `/api/ticker/CHWY`: the `2026-09-09` row is either $0.18 → $0.20 (a beat) or marked basis-differs. Never `epsA` 0.16 with a negative surprise. `beatRate` doesn't count it as a miss.
-- [ ] Live `/t/CHWY` at 390×844 and 1440×900: the EPS estimate is labelled GAAP (or the basis is named) on the hero card. `og:description` names the basis.
-- [ ] After Dec 9: Chewy's verdict compares figures on one basis (both GAAP or both adjusted), stated on the drawer row and the sheet.
-- [ ] Unit test with the Chewy rows above (Nasdaq 0.18/0.16, Finnhub 0.18/0.20 GAAP) gives no miss. 0096's CRWD/SNOW/ZS tests and 0094's KSS/M still pass.
-- [ ] The PR lists the other Dec 7–18 reporters the GAAP-basis test flags.
+- [ ] ~~Live `/t/CHWY` at 390×844 and 1440×900: the EPS estimate is labelled GAAP (or the basis is named) on the hero card. `og:description` names the basis.~~ Moved to 0149.
+- [ ] ~~After Dec 9: Chewy's verdict compares figures on one basis (both GAAP or both adjusted), stated on the drawer row and the sheet.~~ Moved to 0149.
+- [x] Unit test with the Chewy rows above (Nasdaq 0.18/0.16, Finnhub 0.18/0.20 GAAP) gives no miss. 0096's CRWD/SNOW/ZS tests and 0094's KSS/M still pass.
+- [ ] ~~The PR lists the other Dec 7–18 reporters the GAAP-basis test flags.~~ Moved to 0149.
 
 ## Test plan
 Worker vitest on the history join with the Chewy fixture. e2e at 390×844 on a routed sheet that checks the basis label.
