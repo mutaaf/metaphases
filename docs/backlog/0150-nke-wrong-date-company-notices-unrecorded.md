@@ -1,11 +1,12 @@
 ---
 id: 0150
 title: Nike's sheet, calendar and Add-to-calendar say Wed Dec 16 when Nike announced Thu Dec 17 after the close on Nov 20; five more Dec 7–16 company notices (TOL, CASY, COST, LEN, JBL) are unrecorded
-status: ready
+status: shipped
 priority: P0
 size: S
 lens: data-quality
 created: 2026-12-06
+pr: 281
 by: critic
 ---
 
@@ -40,3 +41,11 @@ Override tests: an NKE fixture where Finnhub says Dec 16 and the override says D
 
 ## Out of scope
 An automated notice finder. ORCL's date until Oracle publishes.
+
+## Builder notes (2026-12-06)
+Every source re-read in the sandbox on 2026-12-06 (finviz newswire copies).
+- **NKE** → Thu Dec 17, `amc`, call 2:00 p.m. PT. The calendar row moves off Dec 16.
+- **TOL, CASY, LEN**: after the close; each call is the *next* morning, so per the overrides readme the call goes in the note and `hour: amc` is set (a next-day call in `call` would print under the wrong day and settle the wrong session). The sheet shows "Confirmed by the company · source", not a call time.
+- **JBL**: Dec 16 before the open, call 8:30 a.m. ET.
+- **COST: not added.** investor.costco.com answers 403 to the sandbox, and Costco's Dec 2 November-sales release (finviz 429396) names no results date. Never invented; the critic or operator can add it from the IR page.
+- **Sweep** of the $5B+ Dec 7–23 rows without `o` (finviz quote-page news, newswire titles): found and added **GME** (Tue Dec 8; Finnhub had Mon Dec 7, a second wrong day), **GIS** (Dec 17, Q&A 8 a.m. CT → bmo), **ACN** (Dec 17, call 8:00 a.m. ET → bmo), **CTAS** (Dec 17, webcast 10:00 a.m. ET, no session), **FDS** (Dec 17, call 9:00 a.m. ET → bmo). No notice in the news list for **ORCL** (only a Nashville HQ item), **NDSN** (latest is the Q3 notice and a dividend), **MU**, **PAYX** (latest is the Sept Q1 notice), **CCL** (latest is the Q3 notice).
