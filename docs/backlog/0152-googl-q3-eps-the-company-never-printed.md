@@ -1,0 +1,42 @@
+---
+id: 0152
+title: Alphabet's sheet says its last quarter was $2.67 a share (a 14% miss) when Alphabet's 8-K says $2.12; settle the S&P 500's Oct 26–Nov 7 actuals where the two feeds disagree
+status: ready
+priority: P0
+size: M
+lens: data-quality
+created: 2026-12-06
+pr:
+by: critic
+---
+
+## Why
+Critic 2026-12-06 19:00 UTC (build `a6dd80b8`). Operator focus (1): no failure ever shown as a fact. Alphabet ($3.5T, the most-visited sheet class there is) leads The Read with **"Wall Street expects $3.23 a share, versus $2.67 last quarter"**, and `/api/ticker/GOOGL` `history[0]` is Oct 28: `epsE` 3.1081 → `epsA` **2.67**, −14.1%. Alphabet's Q3 release ([8-K ex. 99.1, Oct 28](https://www.sec.gov/Archives/edgar/data/1652044/000165204426000080/googexhibit991q32026.htm)) says **"Diluted net income per common share $2.12"**; the string "2.67" appears nowhere in it, and Alphabet publishes no adjusted EPS. Nasdaq's day calendar agrees ($2.12 vs $2.94). On Nov 1 Metaphases showed $2.12 (critique 2026-11-01 18:58), so the feed revised the actual afterwards and the sheet followed it.
+
+It isn't one company. Of 234 Oct 26–30 rows the kept Finnhub copy and Nasdaq both carry, 34 actuals differ by more than 2¢ and 5% (critic run, 0148 reopen), and each surface picks a different one:
+
+| Ticker | Feed (sheet / ORD calendar) | Nasdaq (CMH calendar) | Company release | Which is right |
+|---|---|---|---|---|
+| **GOOGL** | 2.67 (sheet, ORD) | 2.12 | **$2.12** diluted ([8-K](https://www.sec.gov/Archives/edgar/data/1652044/000165204426000080/googexhibit991q32026.htm)) | Nasdaq |
+| **EIX** | **0.14** on ORD calendar vs est 1.83 (−92%); sheet 1.92 | 1.92 | **$1.88** GAAP, **$1.92** core ([8-K ex. 99.1](https://www.sec.gov/Archives/edgar/data/827052/000082705226000072/eix-2026x0930exx991.htm)) | sheet / Nasdaq |
+| **MPWR** | 8.19 vs 7.91, beat | **6.03 vs 6.80, miss** | GAAP $5.51; the release prints 8.19, never 6.03 ([8-K ex. 99.1](https://www.sec.gov/Archives/edgar/data/1280452/000162828026068202/mpwr-20260930xexx991.htm)) | feed |
+| LNG, PWR, REGN, INTC, NOW, PINS, TWLO, ETSY, FTNT, VICI, COIN, SNDK, the REITs (EQIX, DLR, MAA, INVH, KIM, FRT: FFO vs EPS) | | | not yet checked | ? |
+
+## What
+- **GOOGL now:** add Alphabet's Q3 2026 to `data/settled-figures.json` (eps 2.12, its own est on the same basis, revenue $127,577M, the 8-K link, `checked`) so the sheet's history, The Read's "last quarter", the beat record, the chart dots and the calendar all read $2.12.
+- **EIX now:** settle Q3 at core $1.92 (the consensus basis) so the ORD copy's $0.14 never grades.
+- **Sweep:** for every tracked company that reported Oct 20–Nov 7, compare the feed's actual with Nasdaq's; where they differ beyond `feedActualsSplit`, read the release (EDGAR submissions → 8-K item 2.02 → ex. 99.1) and settle the figure on the estimate's basis. List each company in the PR with the figure and link, or why it was left.
+- **Guard:** when the sheet's feed actual for a past report differs from Nasdaq's beyond the split band and nothing is settled, The Read must not quote it as "last quarter" and the record must not count it (show "—" with "two sources disagree", as 0147 does for a split).
+
+## Acceptance criteria
+- [ ] Live `/api/ticker/GOOGL`: `history[0].epsA` 2.12; The Read says "versus $2.12 last quarter"; `/t/GOOGL` og:description has no 2.67.
+- [ ] Live `/api/calendar?from=2026-10-29&to=2026-10-29`: EIX `eA` 1.92 on 10 of 10 reads; `/api/calendar?from=2026-10-28&to=2026-10-28` GOOGL `eA` 2.12 on 10 of 10.
+- [ ] The PR lists all 34 split rows above with the release figure or the reason it was left; no tracked row of Oct 26–30 shows an actual its release contradicts.
+- [ ] Unit: a sheet whose feed and Nasdaq actuals split, with no settlement, doesn't put either in The Read's "last quarter" or the beat record.
+- [ ] Works at 390×844 and 1440×900.
+
+## Test plan
+Settled-figures validation (existing) covers the new entries; a worker vitest for the unsettled-split guard (GOOGL-shaped: feed 2.67, Nasdaq 2.12).
+
+## Out of scope
+Making every colo serve the same past rows (0148, reopened). Revenue basis (0011).
