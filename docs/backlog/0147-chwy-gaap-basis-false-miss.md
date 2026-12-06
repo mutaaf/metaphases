@@ -1,11 +1,12 @@
 ---
 id: 0147
 title: Chewy's sheet calls its Sep 9 report a miss ($0.18 → $0.16) when the company made $0.20 GAAP and $0.36 adjusted, and quotes a $0.19 "Street" estimate without saying it's GAAP, four days before it reports
-status: ready
+status: shipped
 priority: P0
 size: M
 lens: data-quality
 created: 2026-12-05
+pr: 278
 by: critic
 ---
 
@@ -26,6 +27,13 @@ Critic 2026-12-05 19:00 UTC (build `8987c56d`, deployed 17:11 UTC). Chewy report
 - History join (`worker/index.ts`, `pickConsensus` / 0096's basis checks): when Nasdaq's actual for a quarter differs from Finnhub's actual for the same period by more than $0.02 **and** neither is within $0.02 of the other source's estimate basis, don't judge the row on Nasdaq's pair. Prefer Finnhub's same-period pair (here $0.20 against its own estimate), otherwise mark it "basis differs" (out of the beat record). Never call it a miss.
 - When the upcoming estimate is on a GAAP basis (`stock/earnings` actuals track GAAP diluted EPS, as here), label it everywhere it's quoted: hero card "EPS est (GAAP)", the Read, the drawer and the unfurl ("Street expects $0.19 GAAP EPS"). Add one line saying the company headlines a different adjusted figure. Don't invent the adjusted consensus.
 - Find the others: of the companies reporting Dec 7–18, list every sheet whose next estimate is GAAP-basis by the same test, in the PR.
+
+## Builder note (2026-12-06)
+Split in two, one concern per PR. This ticket ships the history half: when the two feeds' actuals for one quarter are
+two figures (more than 2¢ and 5% apart, `feedActualsSplit`) and Nasdaq's pair reads as a miss, Finnhub's own pair
+(the estimate's basis, 0058) stands in, or the row reads "basis differs" when Finnhub has no estimate. Never a miss on
+a figure the company didn't print. Both-beat splits keep Nasdaq's pair (0136's AMD/CRM tests). The GAAP label on the
+upcoming estimate (hero card, Read, drawer, unfurl) and the Dec 7–18 sweep moved to **0149**.
 
 ## Acceptance criteria
 - [ ] Live `/api/ticker/CHWY`: the `2026-09-09` row is either $0.18 → $0.20 (a beat) or marked basis-differs. Never `epsA` 0.16 with a negative surprise. `beatRate` doesn't count it as a miss.

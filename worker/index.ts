@@ -25,7 +25,7 @@ import { ADS_SHARES, adsMemoEntry, adsMemoKey, fromAdsMemo, mergeAdsMemo, onAdsB
 import { isProjected } from "../shared/projected";
 import { buildIcs, cardSvg, quartersFrom, shapeChart, nyDate, type IcsItem } from "../shared/depth";
 import { contestedSession, isContested, pastSession, projectedSession, reactionMove, sessionHabit, typicalMove, usualSession } from "../shared/reaction";
-import { applyPreReport, snapIsBar, epsVerdict, epsJudged, fillMovedFigures, isReit, judgeReaction, matchQuarters, nasdaqHistoryOffBasis, reitEstimateOffBasis, sameActual, nasdaqDayActuals, nasdaqDayEps, needsEpsBasis, periodKey, pickConsensus, sameEpsUnit, type EstSnapshot } from "../shared/compare";
+import { applyPreReport, feedActualsSplit, snapIsBar, epsVerdict, epsJudged, fillMovedFigures, isReit, judgeReaction, matchQuarters, nasdaqHistoryOffBasis, reitEstimateOffBasis, sameActual, nasdaqDayActuals, nasdaqDayEps, needsEpsBasis, periodKey, pickConsensus, sameEpsUnit, type EstSnapshot } from "../shared/compare";
 import { shareEps, yahooSymbol } from "../shared/shareClass";
 import overridesFile from "../data/date-overrides.json" with { type: "json" };
 import settledFile from "../data/settled-sessions.json" with { type: "json" };
@@ -1899,6 +1899,19 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     // Nasdaq's actual, a mix of feeds: Nasdaq's own pair stands then too.
     if (pick.source === "finnhub" && (f?.actual == null || sameActual(parseFloat(String(r.eps)), typeof f.actual === "number" ? f.actual : null))
       && epsVerdict({ eA: pick.epsA, eE: pick.epsE, nE: Number.isFinite(nE) ? nE : null, reit }).v === "not-comparable") pick = pickConsensus(nq, undefined);
+    // 0147: the feeds' actuals for this report are two figures, though inside sameActual's band (CHWY: Nasdaq $0.16,
+    // Finnhub $0.20 = the company's GAAP diluted). Nasdaq's pair is then only judged when it isn't a miss: a miss on a
+    // figure the company never printed is out. Finnhub's actual is on its own estimate's basis (0058), so its whole pair
+    // stands in ($0.18 → $0.20); with no Finnhub estimate the report reads "basis differs". Both-beat splits keep
+    // Nasdaq's pair (0136: the history stays one source and the Read names both actuals).
+    const fq = f ?? fhQuarter[i];
+    const fqA = typeof fq?.actual === "number" ? fq.actual : null;
+    let splitOut = false;
+    if (fq && pick.epsA != null && pick.epsA === parseFloat(String(r.eps)) && feedActualsSplit(pick.epsA, fqA) && pick.surprisePct != null && pick.surprisePct < 0) {
+      const fh = pickConsensus({ estimate: null, actual: null, surprisePct: null }, fq, isLast(date) ? lastSnap : null);
+      if (fh.epsE != null && fh.epsA === fqA) pick = fh;
+      else splitOut = true;
+    }
     // 0094: Nasdaq's estimate with Nasdaq's own actual is one table's pair: a turnaround is judged, not "basis differs".
     const sameSource = pick.source === "nasdaq" && pick.epsA != null && pick.epsA === parseFloat(String(r.eps));
     const h = keep(judgeReaction({ date, session, period: r.fiscalQtrEnd, epsE: pick.epsE, epsA: pick.epsA, surprisePct: pick.surprisePct, move } as Reaction, Number.isFinite(nE) ? nE : null, reit, undefined, sameSource), f ? f.actual : fhQuarter[i]?.actual);
@@ -1913,6 +1926,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     // 0138 fix: the company's release headlines this report's EPS on another basis from Nasdaq's pair (the override's
     // `basis: "differs"`, the calendar's `ob`), so the sheet never grades it either (CRDO: $1.03 → $0.86 read −16.5%).
     if (isLast(date) && lastE.offBasis && h.epsA != null) Object.assign(h, { surprisePct: null, basis: "differs" as const });
+    if (splitOut && h.epsA != null) Object.assign(h, { surprisePct: null, basis: "differs" as const });
     history.push(h);
   });
   // 0096: Nasdaq's own pairs on a GAAP-style basis (SNOW, ZS, CRWD, ASAN) beside an adjusted next estimate: not a
