@@ -8,6 +8,9 @@ import { surpriseWords } from "../../shared/basisWords";
 import type { Reaction } from "../../shared/types";
 import { nextTimeContested } from "../../shared/contestedTime";
 import { quarterLabel } from "../../shared/quarterLabel";
+import basisFile from "../../data/eps-basis.json" with { type: "json" };
+import { estimateBasis, type EpsBasisList } from "../../shared/epsBasis";
+const EPS_BASIS = basisFile as unknown as EpsBasisList;
 
 export type AiTask = "ticker" | "week" | "exposure" | "retrace" | "ask" | "hype" | "kids";
 export const TASKS: AiTask[] = ["ticker", "week", "exposure", "retrace", "ask", "hype", "kids"];
@@ -89,6 +92,10 @@ function tickerFacts(t: Obj): string[] {
   else if (t.next?.status === "results-pending") L.push(`${quarterLabel(t.next.quarter, t.next.periodEnd)} results were expected on ${clip(t.next.date, 10)} and are not in the data yet; do not describe this report as upcoming and do not guess the results.`);
   else if (t.next) L.push(`Next report: ${quarterLabel(t.next.quarter, t.next.periodEnd)} ${t.next.closed || t.next.overdue ? "(date not confirmed yet)" : `on ${clip(t.next.date, 10)} ${typeof t.next.feedDay === "string" ? `${clip(t.next.session || "time TBD", 4)}, date unconfirmed (Nasdaq's calendar lists this day and time; our feed projects ${clip(t.next.feedDay, 10)} with no time, and no company announcement has been found; don't state either date as fact, don't say results were expected on either day, and don't guess the results)` : t.next.nasdaq && t.next.nasdaq.date !== t.next.date ? `date unconfirmed (our feed says ${clip(t.next.date, 10)}, Nasdaq's calendar lists ${clip(t.next.nasdaq.date, 10)}, and no company announcement has been found; don't state either date as fact, don't say results were expected on either day, and don't guess the results)` : nextTimeContested(t.next) ? "time unconfirmed (our feed and Nasdaq list different sessions that day; don't state either as fact)" : `${clip(t.next.session || "time TBD", 4)}${t.next.hs === "n" && t.next.session ? " (expected: the time is from Nasdaq's calendar, no company announcement found yet; don't state it as fact)" : ""}`}`}; consensus EPS ${t.next.epsBasis ? "not quoted (this REIT's recent results were on a different measure from the feed's estimate, usually FFO vs net income; don't state an EPS estimate)" : epsIn(t.next.epsE, cur3(t.next.currency))}, revenue estimate ${moneyIn(t.next.revE, cur3(t.next.currency))}${isUsd(cur3(t.next.currency)) ? "" : ` (estimates in ${cur3(t.next.currency) || "local currency"}, not USD; never compare them with USD figures)`}.`);
   else L.push("Next report date: not available.");
+  // 0149: the consensus is on another basis from the figure the company headlines. Checked against our own list by
+  // symbol (never trusted from the client's context), for the next report and the one just out.
+  const eb = typeof t.symbol === "string" && !t.next?.epsBasis ? estimateBasis(EPS_BASIS, t.symbol) : undefined;
+  if (eb) L.push(`Every EPS estimate for this company in these facts is on ${eb.estimate === "gaap" ? "GAAP (official)" : "adjusted"} earnings a share. The company headlines ${eb.headline === "adjusted" ? "adjusted" : "GAAP"} EPS, a different figure, and no ${eb.headline === "adjusted" ? "adjusted" : "GAAP"} consensus is in the facts: call the estimate ${eb.estimate === "gaap" ? "GAAP" : "adjusted"}, never compare the company's headline figure with it, and never state a ${eb.headline === "adjusted" ? "adjusted" : "GAAP"} estimate.`);
   // 0136: one quarter, two named actuals, and a wide gap is never a trend.
   const h0 = (t.history ?? [])[0] as Obj | undefined, nE = t.next?.epsE, lastA = t.next?.lastA;
   if (t.next && !t.next.epsBasis && typeof nE === "number" && isUsd(cur3(t.next.currency)) && h0 && !h0.cur && typeof h0.epsA === "number") {
@@ -125,6 +132,9 @@ const unconfirmedNote = (e: Obj) => e.cx ? ` (date not confirmed: our data feed 
   : e.xd ? ` (date unconfirmed: Nasdaq's calendar lists ${clip(e.xd, 10)}; no company announcement has been found, so don't state either date as fact or say results were expected)` : "";
 
 function eventLine(e: Obj): string {
+  return eventLineRaw(e) + (typeof e.s === "string" && e.eE != null && estimateBasis(EPS_BASIS, e.s) ? " (the EPS estimate is GAAP; the company headlines adjusted EPS, a different figure: don't compare them)" : "");
+}
+function eventLineRaw(e: Obj): string {
   const c = cur3(e.cur);
   if (!isUsd(c)) return `${e.cx ? "date-unconfirmed" : clip(e.d, 10)} ${clip(e.h || "tbd", 4)} ${clip(e.s, 8)} ${clip(e.n ?? "", 40)}${e.sec ? ` [${clip(e.sec, 24)}]` : ""} EPS est ${epsIn(e.eE, c)}${e.eA != null ? ` actual ${epsIn(e.eA, c)}` : ""}${e.rE ? ` rev est ${moneyIn(e.rE, c)}` : ""}${e.rA && !e.revNC ? ` rev actual ${moneyIn(e.rA, c)}` : ""}${e.epsNC ? " (reported EPS is on a different basis from the estimate; don't call it an EPS beat or miss)" : ""} (figures in ${c || "local currency"}, not USD)${e.res ? ` → ${clip(e.res, 6).toUpperCase()}` : ""}${unconfirmedNote(e)}`;
   return `${e.cx ? "date-unconfirmed" : clip(e.d, 10)} ${clip(e.h || "tbd", 4)} ${clip(e.s, 8)} ${clip(e.n ?? "", 40)}${e.sec ? ` [${clip(e.sec, 24)}]` : ""}${e.mc ? ` mcap ${money(e.mc * 1e6)}` : ""} EPS est ${n(e.eE)}${e.eA != null ? ` actual ${n(e.eA)}` : ""}${e.rE ? ` rev est ${money(e.rE)}` : ""}${e.rA && !e.revNC ? ` rev actual ${money(e.rA)}` : ""}${e.revNC && !e.fx ? " (reported revenue is on a different basis from the estimate; don't call it a revenue beat or miss)" : ""}${e.fx ? " (the reported EPS is in another currency from the dollar estimate, so it isn't given; don't call it a beat or miss)" : e.epsNC ? " (reported EPS is on a different basis from the estimate, e.g. FFO vs net income; don't call it an EPS beat or miss)" : ""}${e.res ? ` → ${clip(e.res, 6).toUpperCase()}` : ""}${e.hx ? " (time expected, from Nasdaq's calendar; no company announcement found yet)" : ""}${unconfirmedNote(e)}`;

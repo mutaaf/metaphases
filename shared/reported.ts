@@ -59,12 +59,16 @@ export function justResult(j: { epsA: number | null; epsE: number | null; nE?: n
 }
 
 /** Card headline and stat for a reported or due report (share card and story card), or null for a normal one. */
+/** 0149: "GAAP " before "EPS" when the estimate is on another basis from the company's headline figure. */
+export const estWord = (n: { estBasis?: { est: "gaap" | "adjusted" } } | null | undefined): string => (n?.estBasis ? `${n.estBasis.est === "gaap" ? "GAAP" : "adjusted"} ` : "");
+/** 0149: ", not the adjusted figure it headlines" beside such an estimate. */
+const otherHeadline = (n: { estBasis?: { headline: "gaap" | "adjusted" } } | null | undefined): string => (n?.estBasis ? `, not the ${n.estBasis.headline === "gaap" ? "GAAP" : "adjusted"} figure it headlines` : "");
 export function reportedCard(d: Pick<TickerResponse, "next" | "justReported">, today: string): { headline: string; stat: { label: string; value: string } } | null {
   const j = d.justReported;
   if (j) return { headline: `Reported Q${j.quarter} ${j.date === today ? "today" : shortDay(j.date)}`, stat: { label: "EPS ACTUAL", value: j.epsA != null ? epsIn(j.epsA, j.ac ?? j.currency) : "—" } };
-  if (d.next?.status === "results-pending") return { headline: `Q${d.next.quarter} results expected, none in yet`, stat: { label: "EPS EST GOING IN", value: d.next.epsE != null && !d.next.epsBasis ? epsIn(d.next.epsE, d.next.currency) : "—" } };
+  if (d.next?.status === "results-pending") return { headline: `Q${d.next.quarter} results expected, none in yet`, stat: { label: `${estWord(d.next).toUpperCase()}EPS EST GOING IN`, value: d.next.epsE != null && !d.next.epsBasis ? epsIn(d.next.epsE, d.next.currency) : "—" } };
   // 0083: neither a report day nor an upcoming one: say only what's known.
-  if (d.next?.status === "checking") return { headline: `Q${d.next.quarter}: no figures yet, date being checked`, stat: { label: "EPS ESTIMATE", value: d.next.epsE != null && !d.next.epsBasis ? epsIn(d.next.epsE, d.next.currency) : "—" } };
+  if (d.next?.status === "checking") return { headline: `Q${d.next.quarter}: no figures yet, date being checked`, stat: { label: `${estWord(d.next).toUpperCase()}EPS ESTIMATE`, value: d.next.epsE != null && !d.next.epsBasis ? epsIn(d.next.epsE, d.next.currency) : "—" } };
   return null;
 }
 
@@ -126,6 +130,7 @@ export function pendingLine(name: string, r: { date: string; session: string; qu
 }
 
 
+
 /** The `/t/:sym` share description: the reported or pending line first, never "Street expects" once it's out. */
 export function tickerShareDesc(name: string, d: Pick<TickerResponse, "next" | "justReported" | "beatRate" | "expectedMove" | "setup" | "compass">): string {
   const bits = [
@@ -136,10 +141,10 @@ export function tickerShareDesc(name: string, d: Pick<TickerResponse, "next" | "
   ].filter(Boolean);
   const j = d.justReported;
   const lead = j
-    ? ` — Reported Q${j.quarter} on ${shortDay(j.date)}${j.epsA != null ? `: ${epsIn(j.epsA, j.ac ?? j.currency)} EPS${(() => { const v = epsVerdict({ eA: j.epsA, eE: j.epsE, nE: j.nE, nA: j.nA, reit: j.reit, ac: j.ac, same: j.same }); return v.v === "not-comparable" ? "" : v.pending ? ", not graded yet" : vsExpected(j, (x) => epsIn(x, j.currency)); })()}` : ""}`
-    : d.next?.status === "results-pending" ? ` — Q${d.next.quarter} results expected, none in our data yet${d.next.epsE != null && !d.next.epsBasis ? ` (estimate going in ${epsIn(d.next.epsE, d.next.currency)} EPS)` : ""}`
+    ? ` — Reported Q${j.quarter} on ${shortDay(j.date)}${j.epsA != null ? `: ${epsIn(j.epsA, j.ac ?? j.currency)} EPS${(() => { const v = epsVerdict({ eA: j.epsA, eE: j.epsE, nE: j.nE, nA: j.nA, reit: j.reit, ac: j.ac, same: j.same }); return v.v === "not-comparable" ? "" : v.pending ? ", not graded yet" : vsExpected(j, (x) => epsIn(x, j.currency), (x) => `${epsIn(x, j.currency)}${j.estBasis ? ` ${estWord(j).trim()}` : ""}`); })()}` : ""}`
+    : d.next?.status === "results-pending" ? ` — Q${d.next.quarter} results expected, none in our data yet${d.next.epsE != null && !d.next.epsBasis ? ` (estimate going in ${epsIn(d.next.epsE, d.next.currency)} ${estWord(d.next)}EPS${otherHeadline(d.next)})` : ""}`
     : d.next?.status === "checking" ? ` — no Q${d.next.quarter} figures in our data yet; the report date is still being compared with Nasdaq's calendar`
-    : d.next?.epsE != null && !d.next.epsBasis ? ` — Street expects ${epsIn(d.next.epsE, d.next.currency)} EPS` : "";
+    : d.next?.epsE != null && !d.next.epsBasis ? ` — Street expects ${epsIn(d.next.epsE, d.next.currency)} ${estWord(d.next)}EPS${otherHeadline(d.next)}` : "";
   // 0059: a date the two calendars disagree on is said to be unconfirmed (overdue / closed rows never carry one).
   const nq = !j && d.next?.nasdaq && !d.next.status && !d.next.overdue && !d.next.closed ? d.next.nasdaq : null;
   // 0099: Nasdaq's day leads; the feed's projected day is named.

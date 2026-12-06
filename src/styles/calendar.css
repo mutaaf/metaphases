@@ -173,3 +173,5 @@ button.chip:hover { border-color: var(--ink); }
 .more-rows > summary::after { content: "+"; margin-left: auto; font-size: 16px; transition: transform .2s; }
 .more-rows[open] > summary::after { transform: rotate(45deg); }
 .more-rows .sess-note { margin: 0 0 4px; }
+/* 0149: the basis label beside an estimate on a week row ("$0.19 GAAP"). */
+.est-tag { font-size: .72em; letter-spacing: .04em; }

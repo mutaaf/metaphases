@@ -21,6 +21,7 @@ import { Bar, GradeBadge, Icon, Notice, Phase, PHASE_LABEL, share, Skeleton, Spa
 import { sessionText } from "../lib/sessionText";
 import { basisFootnote, surpriseWords, wordsBeat } from "../../shared/basisWords";
 import { periodText, quarterLabel } from "../../shared/quarterLabel";
+import { basisNote } from "../../shared/epsBasis";
 const SESSION_WORDS: Record<string, string> = { bmo: "before the open", amc: "after the close", dmh: "during market hours", "": "at another time" };
 
 /** 0039: a report that's out, said plainly before the next one. */
@@ -35,7 +36,7 @@ function JustReported({ j, today }: { j: NonNullable<TickerResponse["justReporte
       <h3>{j.date === today ? "Today" : fmtLong(j.date)}{j.session && <>, <Term k={j.session}>{PHASE_LABEL[j.session].toLowerCase()}</Term></>}</h3>
       <dl className="nc-stats">
         <div><dt>EPS</dt><dd data-testid="jr-eps">{epsIn(j.epsA, j.ac ?? j.currency)}</dd></div>
-        <div><dt><Term k="consensus">{jv.via ? "Expected (Nasdaq)" : "Expected"}</Term></dt><dd>{epsIn(jv.via ? jv.est : j.epsE, j.currency)}</dd></div>
+        <div><dt><Term k="consensus">{jv.via ? "Expected (Nasdaq)" : "Expected"}</Term>{!jv.via && j.estBasis && <> <Term k="gaapeps">({j.estBasis.est === "gaap" ? "GAAP" : "adjusted"})</Term></>}</dt><dd>{epsIn(jv.via ? jv.est : j.epsE, j.currency)}</dd></div>
         <div><dt><Term k="surprise">Result</Term></dt><dd className={`${res.tone}${/\d/.test(res.text) ? "" : " jr-word"}`} data-testid="jr-result">{res.why ? <Term k="notgraded">{res.text}</Term> : res.text}</dd></div>
       </dl>
       {jv.act != null && <p className="muted small rx-basis" data-testid="jr-pair">{epsIn(j.epsA, j.currency)} is our data feed's figure. On the estimate's basis (Nasdaq's figures) it was {epsIn(jv.act, j.currency)} against {epsIn(jv.est, j.currency)}, and that's the result shown.</p>}
@@ -172,7 +173,7 @@ export function TickerSheet({ symbol, onClose }: { symbol: string; onClose: () =
   // 0078: the feed's day has come but Nasdaq lists another and we have no company announcement: not a report day.
   const dayContested = !!data?.next?.nasdaq && data.next.nasdaq.date !== data.next.date && !due && !data.next.overdue && !data.next.closed && data.next.date <= today;
   const shareText = just
-    ? `${name} reported Q${just.quarter}${just.epsA != null ? `: ${epsIn(just.epsA, just.ac ?? just.currency)} a share${just.epsE != null ? vsExpected(just, (v) => epsIn(v, just.currency)) : ""}` : ""}.`
+    ? `${name} reported Q${just.quarter}${just.epsA != null ? `: ${epsIn(just.epsA, just.ac ?? just.currency)} a share${just.epsE != null ? vsExpected(just, (v) => epsIn(v, just.currency), (v) => `${epsIn(v, just.currency)}${just.estBasis ? (just.estBasis.est === "gaap" ? " GAAP" : " adjusted") : ""}`) : ""}` : ""}.`
     : due ? `${name}'s Q${data!.next!.quarter} results were expected; none are in yet.`
     : checking ? `${name}: no Q${data!.next!.quarter} figures yet, and the report date is still being checked.`
     : data?.next?.closed || data?.next?.overdue
@@ -247,13 +248,14 @@ export function TickerSheet({ symbol, onClose }: { symbol: string; onClose: () =
                   {data.next.confirmed && <span className="nc-confirmed small"><Term k="companydate">Confirmed by the company</Term> · <a href={data.next.confirmed} target="_blank" rel="noopener noreferrer">source</a></span>}
                 </div>
                 <dl className="nc-stats">
-                  <div><dt><Term k="consensus">EPS est</Term></dt><dd>{data.next.epsBasis ? "—" : epsIn(data.next.epsE, estCur)}</dd></div>
+                  <div><dt><Term k="consensus">EPS est</Term>{data.next.estBasis && !data.next.epsBasis && <> <Term k="gaapeps">({data.next.estBasis.est === "gaap" ? "GAAP" : "adjusted"})</Term></>}</dt><dd>{data.next.epsBasis ? "—" : epsIn(data.next.epsE, estCur)}</dd></div>
                   <div><dt><Term k="revenue">Revenue est</Term></dt><dd>{moneyIn(data.next.revE, estCur)}</dd></div>
                   <div><dt><Term k="expectedmove">Typical move</Term></dt><dd>{data.expectedMove != null ? `±${data.expectedMove.toFixed(1)}%` : "—"}</dd></div>
                 </dl>
                 {data.moveSession && data.history.length > 0 && <p className="nc-cur muted small" data-testid="nc-movesession">{data.moveSession.session
                   ? `Because the two calendars disagree on the time, the typical move is measured on the day this stock has usually moved after a report: ${data.moveSession.session === "bmo" ? "the report day itself (as for a report before the open)" : "the day after (as for a report after the close)"}.`
                   : "Because the two calendars disagree on the time, and the stock's past moves don't settle it, we can't tell which day the market reacted, so past moves show “—”."}</p>}
+                {data.next.estBasis && !data.next.epsBasis && data.next.epsE != null && <p className="nc-cur muted small" data-testid="nc-est-basis">{basisNote(name, { estimate: data.next.estBasis.est, headline: data.next.estBasis.headline })}</p>}
                 {data.next.epsBasis && <p className="nc-cur muted small" data-testid="nc-ffo">This <Term k="reit">REIT</Term>'s recent results came in on a different measure from the feed's estimate (usually funds from operations, FFO, against net income a share), so we don't show the estimate as the bar.</p>}
                 {!isUsd(estCur) && <p className="nc-cur muted small" data-testid="nc-currency">Estimates are in <Term k="reportingcurrency">{currencyName(estCur)}</Term>, not US dollars, and so are the quarterly figures from its filings. {data.history.some((h) => h.cur)
                   ? <>In the reaction table below, the latest report is in {currencyName(estCur)}, the same figures as the calendar; older reports and every price move are in US dollars.</>
