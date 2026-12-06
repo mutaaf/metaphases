@@ -98,7 +98,7 @@ export function yearAgoOf<T extends { period: string }>(rows: T[], last: T): T |
 }
 
 // ── ICS (RFC 5545) ─────────────────────────────────────────────────────
-export interface IcsItem { symbol: string; name: string; date: string; session: Session; quarter: number; year: number; epsE: number | null; cur?: string; url: string; /** Projected onto a market holiday (0045): the entry says the date isn't confirmed. */ closed?: string; /** 0007: the feed's projection, not the company's date: STATUS:TENTATIVE. */ projected?: boolean; /** 0104: the session is Nasdaq's, not the company's word ("expected"). */ expected?: boolean }
+export interface IcsItem { symbol: string; name: string; date: string; session: Session; quarter: number; year: number; epsE: number | null; cur?: string; /** 0149: the estimate's basis label ("GAAP") when it isn't the company's headline basis. */ estTag?: string; url: string; /** Projected onto a market holiday (0045): the entry says the date isn't confirmed. */ closed?: string; /** 0007: the feed's projection, not the company's date: STATUS:TENTATIVE. */ projected?: boolean; /** 0104: the session is Nasdaq's, not the company's word ("expected"). */ expected?: boolean }
 const SESSION_TEXT: Record<Session, string> = { bmo: "before the open", amc: "after the close", dmh: "during market hours", "": "time not yet confirmed" };
 const escText = (s: string) => s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
 
@@ -120,7 +120,7 @@ export function buildIcs(items: IcsItem[], stamp: Date): string {
   const dt = stamp.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
   const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Metaphases//Earnings//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", "X-WR-CALNAME:Metaphases · earnings", "X-PUBLISHED-TTL:PT6H", "REFRESH-INTERVAL;VALUE=DURATION:PT6H"];
   for (const it of items) {
-    const est = it.epsE != null ? ` Street expects ${epsIn(it.epsE, it.cur)} EPS.` : "";
+    const est = it.epsE != null ? ` Street expects ${epsIn(it.epsE, it.cur)} ${it.estTag ? `${it.estTag} ` : ""}EPS${it.estTag ? ", not the figure the company headlines" : ""}.` : "";
     lines.push(
       "BEGIN:VEVENT",
       `UID:${it.symbol}-${it.year}Q${it.quarter}@metaphases`,
@@ -170,7 +170,7 @@ export function seasonScore(events: EarningsEvent[], isMember: (s: string) => bo
 }
 
 // ── Share card (SVG; the worker rasterizes it to PNG) ──────────────────
-export interface CardData { symbol: string; name: string; when: string | null; session: Session; move: number | null; beats: number | null; total: number | null; epsE: number | null; cur?: string; /** 0039: replaces the "Reports …" line once the report is out or due. */ headline?: string; /** Replaces the estimate stat (e.g. the actual). */ stat?: { label: string; value: string } }
+export interface CardData { symbol: string; name: string; when: string | null; session: Session; move: number | null; beats: number | null; total: number | null; epsE: number | null; cur?: string; /** 0149: the estimate's basis label ("GAAP") when it isn't the company's headline basis. */ estTag?: string; /** 0039: replaces the "Reports …" line once the report is out or due. */ headline?: string; /** Replaces the estimate stat (e.g. the actual). */ stat?: { label: string; value: string } }
 const xml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 function phaseGlyph(h: Session, cx: number, cy: number, r: number, fill: string) {
@@ -197,7 +197,7 @@ export function cardSvg(d: CardData): string {
 <text x="80" y="312" font-family="Schibsted Grotesk" font-weight="700" font-size="38" fill="#3b3a37">${xml(name)}</text>
 <text x="80" y="392" font-family="Instrument Serif" font-style="italic" font-size="54" fill="#2346d8">${xml(d.headline ?? (d.when ? `Reports ${d.when}, ${sess}` : "No report date yet"))}</text>
 <line x1="76" y1="440" x2="1124" y2="440" stroke="#c6c0b1" stroke-width="2"/>
-${d.stat ? stat(80, d.stat.label, d.stat.value) : stat(80, "STREET EPS EST", d.epsE != null ? epsIn(d.epsE, d.cur) : "—")}
+${d.stat ? stat(80, d.stat.label, d.stat.value) : stat(80, d.estTag && d.epsE != null ? `STREET ${d.estTag.toUpperCase()} EPS EST` : "STREET EPS EST", d.epsE != null ? epsIn(d.epsE, d.cur) : "—")}
 ${stat(440, "TYPICAL MOVE", d.move != null ? `±${d.move.toFixed(1)}%` : "—")}
 ${stat(780, "BEAT RECORD", d.beats != null && d.total ? `${d.beats} of ${d.total}` : "—")}
 ${phaseGlyph(d.session, 1030, 205, 80, "#2346d8")}
