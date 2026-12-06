@@ -36,9 +36,11 @@ const ctx = { waitUntil: (p: Promise<unknown>) => { waits.push(p); }, passThroug
 let nqSurprise: any[] = [];
 let surprises: any[] = [];
 let calRows: any[] = [];
+let profCur = "USD";
 
 beforeEach(() => {
   waits = [];
+  profCur = "USD";
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-05T15:00:00Z"));
   (globalThis as any).caches = { default: new MemCache() };
@@ -50,6 +52,7 @@ beforeEach(() => {
       const sym = url.searchParams.get("symbol");
       return new Response(JSON.stringify({ earningsCalendar: calRows.filter((r) => !sym || r.symbol === sym) }));
     }
+    if (url.pathname.endsWith("/stock/profile2")) return new Response(JSON.stringify({ name: "Chewy, Inc.", country: "US", currency: profCur, estimateCurrency: profCur, ticker: "CHWY" }));
     if (url.pathname.endsWith("/stock/earnings")) return new Response(JSON.stringify(surprises));
     return new Response("{}", { status: 404 });
   }));
@@ -108,5 +111,24 @@ describe("worker /api/ticker/CHWY (0147)", () => {
     nqSurprise = chwyNq;
     const r = await get("/api/ticker/CHWY");
     expect(r.history.find((h: any) => h.date === "2026-09-09")).toMatchObject({ epsE: 0.18, epsA: 0.16 });
+  });
+
+  it("Finnhub's own pair is a miss too: the report stays a miss (both feeds agree on the verdict)", async () => {
+    calRows = chwyNext;
+    surprises = [{ period: "2026-09-30", quarter: 2, year: 2027, estimate: 0.22, actual: 0.2 }];
+    nqSurprise = chwyNq;
+    const r = await get("/api/ticker/CHWY");
+    const sep = r.history.find((h: any) => h.date === "2026-09-09");
+    expect(sep).toMatchObject({ epsE: 0.22, epsA: 0.2 });
+    expect(sep.surprisePct).toBeLessThan(0);
+  });
+
+  it("review: a non-dollar filer never gets Finnhub's home-currency pair in place of Nasdaq's dollars", async () => {
+    profCur = "TWD";
+    calRows = chwyNext;
+    surprises = [{ period: "2026-09-30", quarter: 2, year: 2027, estimate: 14, actual: 15 }];
+    nqSurprise = chwyNq;
+    const r = await get("/api/ticker/CHWY");
+    expect(r.history.some((h: any) => h.epsA === 15 || h.epsE === 14)).toBe(false);
   });
 });

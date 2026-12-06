@@ -1904,7 +1904,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     // figure the company never printed is out. Finnhub's actual is on its own estimate's basis (0058), so its whole pair
     // stands in ($0.18 → $0.20); with no Finnhub estimate the report reads "basis differs". Both-beat splits keep
     // Nasdaq's pair (0136: the history stays one source and the Read names both actuals).
-    const fq = f ?? fhQuarter[i];
+    const fq = usd ? f ?? fhQuarter[i] : undefined; // review: never a home-currency pair for a dollar row
     const fqA = typeof fq?.actual === "number" ? fq.actual : null;
     let splitOut = false;
     if (fq && pick.epsA != null && pick.epsA === parseFloat(String(r.eps)) && feedActualsSplit(pick.epsA, fqA) && pick.surprisePct != null && pick.surprisePct < 0) {
