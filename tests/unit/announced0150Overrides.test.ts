@@ -103,10 +103,12 @@ describe("0150 through the worker, with Nasdaq unread", () => {
   });
   afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
-  for (const range of [["2026-12-07", "2026-12-11"], ["2026-12-14", "2026-12-18"], ["2026-12-16", "2026-12-16"], ["2026-12-17", "2026-12-17"], ["2026-12-07", "2026-12-08"], ["2026-12-01", "2026-12-23"]]) {
+  for (const range of [["2026-12-07", "2026-12-11"], ["2026-12-14", "2026-12-18"], ["2026-12-16", "2026-12-16"], ["2026-12-17", "2026-12-17"], ["2026-12-07", "2026-12-08"], ["2026-12-07", "2026-12-07"], ["2026-12-01", "2026-12-23"]]) {
     it(`/api/calendar ${range[0]}..${range[1]}: each company's date, session and link`, async () => {
       const r = await get(`/api/calendar?from=${range[0]}&to=${range[1]}`);
       for (const c of CASES) {
+        // NKE and GME: the feed's old day never keeps a row, whether or not the company's day is in the read.
+        if (c.feedD !== c.date && c.feedD >= range[0] && c.feedD <= range[1]) expect(r.events.filter((e: any) => e.s === c.s && e.d === c.feedD), c.s).toHaveLength(0);
         if (c.date < range[0] || c.date > range[1]) continue;
         const rows = r.events.filter((e: any) => e.s === c.s);
         expect(rows, c.s).toHaveLength(1);
