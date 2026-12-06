@@ -41,7 +41,7 @@ import { dayShareText } from "../shared/dayShare";
 import { unconfirmedRow } from "../shared/closedRows";
 import { periodEndOf, periodWords } from "../shared/quarterLabel";
 import { alreadyReported, daysApart, isDated, lookbackDays, LOOKBACK_DAYS, tickerShareTitle, tradingDaysSince, nqDate, passedQuarter, SAME_REPORT_AFTER, skippedQuarter } from "../shared/pending";
-import { estWord, JUST_DAYS, pendingLine, reportedCard, reportedLine, reportOutcome, surprisePct, tickerShareDesc, type DayRow, type Outcome } from "../shared/reported";
+import { beatRecord, estWord, JUST_DAYS, pendingLine, reportedCard, reportedLine, recordLine, reportOutcome, surprisePct, tickerShareDesc, type DayRow, type Outcome } from "../shared/reported";
 import { holdUnchecked, shownSession } from "../shared/contestedTime";
 import { applyLeads, leadFor, LEAD_MEMO_DAYS, nasdaqSessionLeads, noteLead, type SessionLeads } from "../shared/sessionLead";
 import { applyMemos, contestsIn, dayStanding, memoCross, noteContests, windowCovered, XMEMO_DAYS, type XMemos } from "../shared/contestMemo";
@@ -1550,11 +1550,11 @@ const MIN_BEAT_RECORD = 2;
 /**
  * The finished sheet, edge-cached for 5 minutes: sheets, share pages and OG cards all read one small JSON.
  * 0043: a sheet that lost its date or history to a rate limit is cached for 30 s only, and the last good copy
- * (`tk:stale:v16:SYM`, 24 h) stands in for it, marked as an earlier read. `ttl` is what both cache layers use. Bumped for 0139 (copies from before it carry BMO/BNS feed actuals as a beat; v14: RY/TD/CM and any unsettled non-dollar feed actual; v15: Nasdaq's dollar pair as CM/RY's beat; v16: 0149, copies from before it quote CHWY's GAAP estimate unlabelled), 0106 (copies from before it carry Finnhub's raw cap label) and 0073 (the cap scaled to the last close, with `capAt`).
+ * (`tk:stale:v17:SYM`, 24 h) stands in for it, marked as an earlier read. `ttl` is what both cache layers use. Bumped for 0139 (copies from before it carry BMO/BNS feed actuals as a beat; v14: RY/TD/CM and any unsettled non-dollar feed actual; v15: Nasdaq's dollar pair as CM/RY's beat; v16: 0149, copies from before it quote CHWY's GAAP estimate unlabelled; v17: 0151, copies from before it count in-line reports as beats or misses), 0106 (copies from before it carry Finnhub's raw cap label) and 0073 (the cap scaled to the last close, with `capAt`).
  */
 async function tickerEntry(symbol: string, env: Env, ctx: ExecutionContext): Promise<{ data: TickerResponse; ttl: number }> {
-  const key = new Request(`https://cache.metaphases.internal/${encodeURIComponent(`tk:v11:${symbol}`)}`);
-  const staleKey = new Request(`https://cache.metaphases.internal/${encodeURIComponent(`tk:stale:v16:${symbol}`)}`);
+  const key = new Request(`https://cache.metaphases.internal/${encodeURIComponent(`tk:v12:${symbol}`)}`);
+  const staleKey = new Request(`https://cache.metaphases.internal/${encodeURIComponent(`tk:stale:v17:${symbol}`)}`);
   const hit = await caches.default.match(key);
   if (hit) { const data = (await hit.json()) as TickerResponse; return { data, ttl: sheetTtl(data) }; }
   const built = await buildTicker(symbol, env, ctx);
@@ -2087,10 +2087,13 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   // 0144 review: a non-dollar report whose figures are pending isn't judged anywhere else on the sheet either: its Nasdaq
   // dollar pair leaves the history row and the beat count, so the page never says "not in yet" beside a counted beat.
   if (latest && latest.eA == null && !usd && history[0]?.date === latest.date && !history[0].cur) history[0] = { ...history[0], epsA: null, epsE: null, surprisePct: null };
-  const judged = history.filter((h) => h.epsA != null && h.epsE != null && !h.basis);
-  const beats = judged.filter((h) => (h.epsA as number) >= (h.epsE as number)).length;
+  // 0151: counted by the chips' half-percent rule (`historyTone`): an in-line report is neither a beat nor a miss.
+  const record = beatRecord(history);
   // 0121: a degraded build can't confirm the record (no Finnhub pairs): none, never a different count from a good read.
-  const beatRate = judged.length && !fhDown && surprises != null ? { beats, total: judged.length } : null;
+  const beatRate = record.total && !fhDown && surprises != null ? { beats: record.beats, total: record.total, ...(record.inLine ? { inLine: record.inLine } : {}) } : null;
+  // 0151: the setup grade's track record is beats over the reports that were a beat or a miss; in-line reports are
+  // left out of it (neither), and it waits for MIN_BEAT_RECORD such reports.
+  const decided = record.beats + record.misses;
   // 0096: one judged quarter (CRWD once its GAAP-style rows are set aside) isn't a habit: the setup grade's track
   // record factor waits for two.
   const moves = history.map((h) => h.move).filter((m): m is number => m != null);
@@ -2105,8 +2108,15 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   if (brk.off.length) warnings.push(`${brk.off.length === 1 ? "One quarter" : `${brk.off.length} quarters`} the data feed reported in another currency ${brk.off.length === 1 ? "is" : "are"} left out of the quarterly figures${ungraded.length ? `, and ${ungraded.join(" and ")} ${ungraded.length > 1 ? "aren't" : "isn't"} graded` : ""}.`);
   const compass = metric?.metric ? compassGrade(sanitizeMetric(metric.metric, brk)) : { score: null, grade: null, factors: [] };
   const setup = chart && chart.c.length > 60
-    ? setupGrade({ close: chart.c, high: chart.h, low: chart.l, beatRate: beatRate && beatRate.total >= MIN_BEAT_RECORD ? beatRate.beats / beatRate.total : null })
+    ? setupGrade({ close: chart.c, high: chart.h, low: chart.l, beatRate: beatRate && decided >= MIN_BEAT_RECORD ? record.beats / decided : null })
     : { score: null, grade: null, factors: [], trend: "—", rsi: null, atrPct: null, from52wHigh: null };
+  // 0151 review: the grade (frozen) labels its input "Beat rate"; when in-line reports are left out of it, say so on
+  // the sheet, so "50%" beside "1/4 beats · 2 in line" reads as beats over beats and misses.
+  if (record.inLine) setup.factors = setup.factors.map((f) => f.key !== "track" ? f : {
+    ...f,
+    ...(decided < MIN_BEAT_RECORD ? { why: "Its recent reports mostly came in line with the estimate, so there's no beat-or-miss habit to judge." } : {}),
+    inputs: f.inputs.map((i) => (i.label === "Beat rate" ? { ...i, label: "Beat rate (in line left out)" } : i)),
+  });
 
   let street: TickerResponse["street"] = null;
   if (recs?.length) {
@@ -2222,7 +2232,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   const estOfBasis = pending ? pending.eE : upNext?.epsEstimate;
   if (estBasisOf && estOfBasis != null && Number.isFinite(estOfBasis)) read.push(readBasis(name, estLine, epsIn(estOfBasis, currency), estBasisOf));
   else if (estLine) read.push(estLine);
-  if (beatRate) read.push(`It has beaten the estimate in ${beats} of its last ${judged.length} reports.`);
+  if (beatRate) read.push(recordLine(beatRate));
   // 0060: say how past moves were measured when the two calendars disagree on the time.
   if (contested && chart && history.length) read.push(habit
     ? `The two calendars disagree on the time, so past moves are measured on the day the stock has usually moved: ${habit === "bmo" ? "the report day, as for a report before the open" : "the day after, as for a report after the close"}.`
@@ -2774,19 +2784,19 @@ function cardFromSheet(sym: string, d: TickerResponse): string {
     : !rc && when && d.next?.projected ? { headline: `Around ${when} · unconfirmed`, session: "" as Session }
     // 0050: a time only Nasdaq's calendar gives is expected, not the company's.
     : !rc && !d.justReported && when && d.next?.hs === "n" && d.next.session ? { headline: `Reports ${when}, expected ${SESSION_PLAIN[d.next.session]}` } : {};
-  return cardSvg({ symbol: sym, name: d.profile?.name ?? U[sym]?.n ?? sym, when, session: d.justReported?.session ?? d.next?.session ?? "", ...contested, move: d.expectedMove, beats: d.beatRate?.beats ?? null, total: d.beatRate?.total ?? null, epsE: d.next?.epsBasis ? null : d.next?.epsE ?? null, cur: d.next?.currency, ...(d.next?.estBasis ? { estTag: estWord(d.next).trim() } : {}), ...(rc ?? {}) });
+  return cardSvg({ symbol: sym, name: d.profile?.name ?? U[sym]?.n ?? sym, when, session: d.justReported?.session ?? d.next?.session ?? "", ...contested, move: d.expectedMove, beats: d.beatRate?.beats ?? null, total: d.beatRate?.total ?? null, inLine: d.beatRate?.inLine ?? 0, epsE: d.next?.epsBasis ? null : d.next?.epsE ?? null, cur: d.next?.currency, ...(d.next?.estBasis ? { estTag: estWord(d.next).trim() } : {}), ...(rc ?? {}) });
 }
 
 async function ogCard(sym: string, fmt: "svg" | "png", req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const fallback = () => env.ASSETS.fetch(new Request(new URL(`${BASE}/og.png`, req.url), req));
   try {
     const day = iso(todayNY());
-    const key = new Request(`https://cache.metaphases.internal/og-png-v12-${sym}-${day}`);
+    const key = new Request(`https://cache.metaphases.internal/og-png-v13-${sym}-${day}`);
     // A card drawn while degraded is kept 30 s under its own key, so an unfurl burst renders it once, not per request.
-    const shortKey = new Request(`https://cache.metaphases.internal/og-png-v12-${sym}-${day}-d`);
+    const shortKey = new Request(`https://cache.metaphases.internal/og-png-v13-${sym}-${day}-d`);
     if (fmt === "png") { const hit = (await caches.default.match(key)) ?? (await caches.default.match(shortKey)); if (hit) return hit; }
     // 0043: a card drawn while the sheet's date or history failed to load is served briefly and never cached.
-    const svgKey = new Request(`https://cache.metaphases.internal/${encodeURIComponent(`og:svg:v12:${sym}:${day}`)}`);
+    const svgKey = new Request(`https://cache.metaphases.internal/${encodeURIComponent(`og:svg:v13:${sym}:${day}`)}`);
     const svgHit = await caches.default.match(svgKey);
     const { svg, degraded } = svgHit ? { svg: await svgHit.text(), degraded: false } : await cardFor(sym, env, ctx);
     const age = degraded ? SHEET_DEGRADED_TTL : 21600;
@@ -2807,7 +2817,7 @@ async function storyCard(kind: string, req: Request, env: Env, ctx: ExecutionCon
   const fallback = () => env.ASSETS.fetch(new Request(new URL(`${BASE}/og.png`, req.url), req));
   try {
     const day = iso(todayNY());
-    const svg = await cached(`story:svg:v9:${kind}:${day}`, 21600, ctx, async () => {
+    const svg = await cached(`story:svg:v10:${kind}:${day}`, 21600, ctx, async () => {
       if (kind === "kids") return storyKidsSvg();
       const rc = kind.match(/^kids-recap:(\d+)\.(\d+)\.(\d+)\.(n|-?[\d.]+)\.(\d)$/);
       if (rc) {
@@ -2826,7 +2836,7 @@ async function storyCard(kind: string, req: Request, env: Env, ctx: ExecutionCon
           when: isDated(d.next) ? (d.next.feedDay ? `${new Date(d.next.date + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" })} (date not confirmed)` : d.next.projected && !d.next.nasdaq ? `expected around ${new Date(d.next.date + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" })} (not yet confirmed)` : `${whenPlain(d.next.date, shownSession(d.next), day)}${d.next.hs === "n" && shownSession(d.next) ? " (expected)" : ""}`) : d.next ? "date not confirmed yet" : "date not announced yet",
           // 0062: a session the two calendars contest is drawn as unknown.
           session: isDated(d.next) && ((d.next.projected && !d.next.nasdaq) || d.next.feedDay) ? "" : shownSession(d.next), epsE: d.next?.epsBasis ? null : d.next?.epsE ?? null, cur: d.next?.currency, ...(d.next?.estBasis ? { estTag: estWord(d.next).trim() } : {}), move: d.expectedMove, grade: d.compass.grade,
-          beats: d.beatRate?.beats ?? null, total: d.beatRate?.total ?? null, ...(reportedCard(d, day) ?? {}),
+          beats: d.beatRate?.beats ?? null, total: d.beatRate?.total ?? null, inLine: d.beatRate?.inLine ?? 0, ...(reportedCard(d, day) ?? {}),
         });
       }
       const m = (await (await macro(env, ctx)).json()) as MacroResponse;
@@ -2838,7 +2848,7 @@ async function storyCard(kind: string, req: Request, env: Env, ctx: ExecutionCon
       }
       throw new Error("no story");
     });
-    const key = new Request(`https://cache.metaphases.internal/story-png-v4-${encodeURIComponent(kind)}-${day}`);
+    const key = new Request(`https://cache.metaphases.internal/story-png-v5-${encodeURIComponent(kind)}-${day}`);
     const hit = await caches.default.match(key);
     if (hit) return hit;
     const { renderPng } = await import("./og");

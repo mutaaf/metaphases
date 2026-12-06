@@ -74,7 +74,7 @@ const chwyNq = [
 ];
 
 describe("worker /api/ticker/CHWY (0147)", () => {
-  it("the Sep 9 row is Finnhub's $0.18 → $0.20 (the estimate's basis), never Nasdaq's $0.16 miss; beat record 4 of 4", async () => {
+  it("the Sep 9 row is Finnhub's $0.18 → $0.20 (the estimate's basis), never Nasdaq's $0.16 miss; beat record 3 of 4, 1 in line (0151)", async () => {
     calRows = chwyNext;
     surprises = [
       { period: "2026-09-30", quarter: 2, year: 2027, estimate: 0.18, actual: 0.2 },
@@ -88,7 +88,7 @@ describe("worker /api/ticker/CHWY (0147)", () => {
     expect(sep).toMatchObject({ epsE: 0.18, epsA: 0.2 });
     expect(sep.surprisePct).toBeGreaterThan(0);
     expect(r.history.some((h: any) => h.epsA === 0.16)).toBe(false);
-    expect(r.beatRate).toEqual({ beats: 4, total: 4 }); // was 3 of 4 with the false Sep 9 miss
+    expect(r.beatRate).toEqual({ beats: 3, total: 4, inLine: 1 }); // was 3 of 4 with the false Sep 9 miss; 0151: Mar 25 $0.09 → $0.09 is in line, not a beat
   });
 
   it("Finnhub has the actual but no estimate for the quarter: 'basis differs', out of the record, never a miss", async () => {

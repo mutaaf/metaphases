@@ -15,11 +15,11 @@ import { isEveryday, LensNote } from "./Everyday";
 import { navigate } from "../lib/router";
 import { track } from "../lib/insights";
 import { isDated } from "../../shared/pending";
-import { IN_LINE_PCT, justResult, surpriseCell } from "../../shared/reported";
+import { historyTone, justResult, recordShort, surpriseCell } from "../../shared/reported";
 import { nextTimeContested, shownSession } from "../../shared/contestedTime";
 import { Bar, GradeBadge, Icon, Notice, Phase, PHASE_LABEL, share, Skeleton, Spark, Term, Tile } from "./bits";
 import { sessionText } from "../lib/sessionText";
-import { basisFootnote, surpriseWords, wordsBeat } from "../../shared/basisWords";
+import { basisFootnote, surpriseWords } from "../../shared/basisWords";
 import { periodText, quarterLabel } from "../../shared/quarterLabel";
 import { basisNote } from "../../shared/epsBasis";
 const SESSION_WORDS: Record<string, string> = { bmo: "before the open", amc: "after the close", dmh: "during market hours", "": "at another time" };
@@ -80,13 +80,13 @@ function Reactions({ history, expected, usd, reit = false }: { history: Reaction
       <div className="rx-chart" role="img" aria-label="Stock price reaction to recent reports">
         {expected != null && <><span className="rx-band" style={{ height: `${(expected / max) * 50}%`, bottom: "50%" }} /><span className="rx-band" style={{ height: `${(expected / max) * 50}%`, top: "50%" }} /></>}
         {rows.map((r) => {
-          const beat = r.epsA != null && r.epsE != null && !r.basis ? r.epsA >= r.epsE : null;
+          const tone = historyTone(r); // 0151: the same rule as the table and the record
           const h = r.move == null ? 0 : (Math.abs(r.move) / max) * 50;
           return (
             <div key={r.date} className="rx-col" title={`${periodText(r.period)}: ${r.move == null ? (r.session ? "no price data" : "report time unknown, so no move") : pct(r.move)} · EPS ${rowEps(r, r.epsA)} vs ${rowEps(r, r.epsE)}`}>
               <span className={`rx-bar ${r.move != null && r.move >= 0 ? "up" : "down"}`} style={{ height: `${h}%`, [r.move != null && r.move >= 0 ? "bottom" : "top"]: "50%" }} />
               <span className="rx-val">{r.move == null ? "—" : pct(r.move, 1)}</span>
-              <span className={`rx-dot ${beat == null ? "" : beat ? "res-beat" : "res-miss"}`} />
+              <span className={`rx-dot ${tone ? `res-${tone}` : ""}`} data-tone={tone ?? undefined} />
               <span className="rx-q">{periodText(r.period).replace(/(\w{3}) (\d{2})(\d{2})/, "$1 ’$3")}</span>
             </div>
           );
@@ -99,7 +99,7 @@ function Reactions({ history, expected, usd, reit = false }: { history: Reaction
             <tr key={r.date}>
               <td><Phase h={r.session} size={10} /> {r.date.length === 10 ? `${new Date(r.date + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" })} ’${r.date.slice(2, 4)}` : periodText(r.period)}</td>
               <td>{rowEps(r, r.epsE)} → <b>{rowEps(r, r.epsA)}</b></td>
-              <td className={r.surprisePct != null ? (Math.abs(r.surprisePct) < IN_LINE_PCT ? "" : r.surprisePct > 0 ? "pos" : "neg") : surpriseWords(r) ? (wordsBeat(r) ? "pos" : "neg") : ""}>{r.basis ? <span className="muted" title="The actual isn't on the same basis as the estimate">basis differs</span> : surpriseWords(r) ?? surpriseCell(r.surprisePct)}</td>
+              <td data-tone={historyTone(r) ?? undefined} className={{ beat: "pos", miss: "neg", inline: "", none: "" }[historyTone(r) ?? "none"]}>{r.basis ? <span className="muted" title="The actual isn't on the same basis as the estimate">basis differs</span> : surpriseWords(r) ?? surpriseCell(r.surprisePct)}</td>
               <td className={r.move == null ? "" : r.move >= 0 ? "pos" : "neg"}>{pct(r.move)}</td>
             </tr>
           ))}
@@ -179,9 +179,9 @@ export function TickerSheet({ symbol, onClose }: { symbol: string; onClose: () =
     : data?.next?.closed || data?.next?.overdue
     ? `${name}: report date not confirmed yet — earnings track record, quality grade and setup.`
     : dayContested
-    ? `${name}: report date unconfirmed (our data feed said ${fmtDay(data!.next!.date)}; Nasdaq lists ${fmtDay(data!.next!.nasdaq!.date)}) — ${data!.beatRate ? `beat ${data!.beatRate.beats} of its last ${data!.beatRate.total}` : "see the setup"}.`
+    ? `${name}: report date unconfirmed (our data feed said ${fmtDay(data!.next!.date)}; Nasdaq lists ${fmtDay(data!.next!.nasdaq!.date)}) — ${data!.beatRate ? `beat ${recordShort(data!.beatRate)}` : "see the setup"}.`
     : data?.next
-    ? `${name} reports ${nextIn === 0 ? "today" : nextIn === 1 ? "tomorrow" : `in ${nextIn} days`}${data.next.feedDay ? " (date unconfirmed)" : data.next.nasdaq ? (data.next.nasdaq.date === data.next.date ? " (time unconfirmed)" : " (date unconfirmed)") : ""} — ${data.beatRate ? `beat ${data.beatRate.beats} of its last ${data.beatRate.total}` : "see the setup"}${data.expectedMove ? `, typical move ±${data.expectedMove.toFixed(1)}%` : ""}.`
+    ? `${name} reports ${nextIn === 0 ? "today" : nextIn === 1 ? "tomorrow" : `in ${nextIn} days`}${data.next.feedDay ? " (date unconfirmed)" : data.next.nasdaq ? (data.next.nasdaq.date === data.next.date ? " (time unconfirmed)" : " (date unconfirmed)") : ""} — ${data.beatRate ? `beat ${recordShort(data.beatRate)}` : "see the setup"}${data.expectedMove ? `, typical move ±${data.expectedMove.toFixed(1)}%` : ""}.`
     : `${name}: earnings track record, quality grade and setup.`;
   // 0073: the worker's figure once the sheet loads (a tracked cap scaled to the last close); the universe's until then.
   const capText = data?.profile ? (data.profile.marketCap ? moneyIn(data.profile.marketCap * 1e6, data.profile.currency) : "") : c && c.mc > 0 ? mcap(c.mc) : "";
@@ -326,7 +326,7 @@ export function TickerSheet({ symbol, onClose }: { symbol: string; onClose: () =
 
             {data.history.length > 0 && (
               <section className="card">
-                <h4 className="eyebrow">How it's reacted · {data.beatRate ? `${data.beatRate.beats}/${data.beatRate.total} beats` : "recent reports"}</h4>
+                <h4 className="eyebrow">How it's reacted · {data.beatRate ? `${data.beatRate.beats}/${data.beatRate.total} beats${data.beatRate.inLine ? ` · ${data.beatRate.inLine} in line` : ""}` : "recent reports"}</h4>
                 <Reactions history={data.history} expected={data.expectedMove} usd={isUsd(estCur)} reit={reitOf(data.symbol) || data.next?.epsBasis === "ffo"} />
               </section>
             )}

@@ -17,6 +17,7 @@
 .pc-mark path { fill: var(--accent); }
 .pc-mark.beat circle { stroke: var(--beat); } .pc-mark.beat path { fill: var(--beat); }
 .pc-mark.miss circle { stroke: var(--miss); } .pc-mark.miss path { fill: var(--miss); }
+.pc-mark.inline circle { stroke: var(--ink-2); } .pc-mark.inline path { fill: var(--ink-2); }
 .pc-mark:hover circle, .pc-mark.on circle, .pc-mark:focus-visible circle { r: 9; stroke-width: 2.2; }
 .pc-mark.on line { stroke: var(--ink); stroke-dasharray: none; }
 .pc-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; font: 400 10px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
@@ -29,6 +30,7 @@
 .pc-detail { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 10px; padding: 10px 12px; border-left: 3px solid var(--accent); background: var(--paper-2); font-size: 13px; animation: drop .2s; }
 .pc-detail.res-beat { border-left-color: var(--beat); }
 .pc-detail.res-miss { border-left-color: var(--miss); }
+.pc-detail.res-inline { border-left-color: var(--ink-2); }
 
 /* ── Peers ── */
 .peers p { margin: 2px 0 10px; }

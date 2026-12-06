@@ -115,7 +115,8 @@ export interface TickerResponse {
   expectedMove: number | null; // mean |move| across recent prints
   /** 0060: the two calendars give the next report different sessions, so past moves aren't measured on either feed's word. `session` is the one the stock's own moves point to ("" = no clear answer: every move reads "—"). */
   moveSession?: { feed: Session; nasdaq: Session; session: Session };
-  beatRate: { beats: number; total: number } | null;
+  /** 0151: `inLine` = reports within half a percent of the estimate (the chips' rule), counted in `total` but neither a beat nor a miss. */
+  beatRate: { beats: number; total: number; inLine?: number } | null;
   street: { buy: number; hold: number; sell: number; period: string; buyPctChange3m: number | null } | null;
   spark: number[]; // ~6 months of closes
   /** ~1 year of daily closes, downsampled to ≤ 260 points, with 50/200-day averages aligned to the same points. */

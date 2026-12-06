@@ -11,11 +11,10 @@ export function surpriseWords(r: Pick<Reaction, "epsE" | "epsA" | "surprisePct" 
   if (e < 0 && a === 0) return "broke even";
   if (e < 0 && a < 0 && a !== e) return a > e ? "smaller loss" : "bigger loss";
   if (e >= 0 && a < 0) return "posted a loss";
-  return a >= e ? "beat" : "missed";
+  // 0151: equal figures are in line, as the chips say, never a beat.
+  return a === e ? "in line" : a > e ? "beat" : "missed";
 }
 
-/** 0094: a judged row without a percentage is still a beat or a miss (colour it as one). */
-export const wordsBeat = (r: Pick<Reaction, "epsE" | "epsA">) => (r.epsA as number) >= (r.epsE as number);
 
 /** 0094: why a quarter reads "basis differs". FFO is named only for a REIT; no other company is told it reported FFO or per ADR. */
 export function basisFootnote(reit: boolean): string {
