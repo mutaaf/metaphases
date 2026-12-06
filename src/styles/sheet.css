@@ -75,7 +75,7 @@
 .rx-bar.up { background: var(--beat); transform-origin: bottom; } .rx-bar.down { background: var(--miss); transform-origin: top; }
 .rx-val { position: absolute; top: 4px; left: 0; right: 0; text-align: center; font: 500 10.5px var(--mono); }
 .rx-dot { position: absolute; bottom: 22px; left: 50%; width: 7px; height: 7px; border-radius: 50%; transform: translateX(-50%); background: var(--line-2); }
-.rx-dot.res-beat { background: var(--beat); } .rx-dot.res-miss { background: var(--miss); }
+.rx-dot.res-beat { background: var(--beat); } .rx-dot.res-miss { background: var(--miss); } .rx-dot.res-inline { background: var(--ink-2); }
 .rx-q { position: absolute; bottom: 4px; left: 0; right: 0; text-align: center; font: 400 9.5px var(--mono); color: var(--muted); letter-spacing: .06em; white-space: nowrap; }
 .rx-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .rx-table th { text-align: left; font: 400 10px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); padding: 6px 4px; border-bottom: 1px solid var(--line-2); }

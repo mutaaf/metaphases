@@ -170,7 +170,7 @@ export function seasonScore(events: EarningsEvent[], isMember: (s: string) => bo
 }
 
 // ── Share card (SVG; the worker rasterizes it to PNG) ──────────────────
-export interface CardData { symbol: string; name: string; when: string | null; session: Session; move: number | null; beats: number | null; total: number | null; epsE: number | null; cur?: string; /** 0149: the estimate's basis label ("GAAP") when it isn't the company's headline basis. */ estTag?: string; /** 0039: replaces the "Reports …" line once the report is out or due. */ headline?: string; /** Replaces the estimate stat (e.g. the actual). */ stat?: { label: string; value: string } }
+export interface CardData { symbol: string; name: string; when: string | null; session: Session; move: number | null; beats: number | null; total: number | null; /** 0151: reports in line with the estimate (in `total`, neither a beat nor a miss). */ inLine?: number; epsE: number | null; cur?: string; /** 0149: the estimate's basis label ("GAAP") when it isn't the company's headline basis. */ estTag?: string; /** 0039: replaces the "Reports …" line once the report is out or due. */ headline?: string; /** Replaces the estimate stat (e.g. the actual). */ stat?: { label: string; value: string } }
 const xml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 function phaseGlyph(h: Session, cx: number, cy: number, r: number, fill: string) {
@@ -199,7 +199,7 @@ export function cardSvg(d: CardData): string {
 <line x1="76" y1="440" x2="1124" y2="440" stroke="#c6c0b1" stroke-width="2"/>
 ${d.stat ? stat(80, d.stat.label, d.stat.value) : stat(80, d.estTag && d.epsE != null ? `STREET ${d.estTag.toUpperCase()} EPS EST` : "STREET EPS EST", d.epsE != null ? epsIn(d.epsE, d.cur) : "—")}
 ${stat(440, "TYPICAL MOVE", d.move != null ? `±${d.move.toFixed(1)}%` : "—")}
-${stat(780, "BEAT RECORD", d.beats != null && d.total ? `${d.beats} of ${d.total}` : "—")}
+${stat(780, d.inLine && d.beats != null && d.total ? `BEATS · ${d.inLine} IN LINE` : "BEAT RECORD", d.beats != null && d.total ? `${d.beats} of ${d.total}` : "—")}
 ${phaseGlyph(d.session, 1030, 205, 80, "#2346d8")}
 <text x="1124" y="588" text-anchor="end" font-family="Martian Mono" font-size="16" letter-spacing="3" fill="#2346d8">MUTAAFAZIZ.COM/METAPHASES</text>
 </svg>`;

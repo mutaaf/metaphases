@@ -1,6 +1,6 @@
 import { currencyName, epsIn } from "./currency";
 import { epsVerdict, vsExpected } from "./compare";
-import type { TickerResponse } from "./types";
+import type { Reaction, TickerResponse } from "./types";
 
 /**
  * 0039: once a company has reported, the sheet, The Read and the share card say so the same day.
@@ -85,6 +85,37 @@ export function resultChip(r: "beat" | "mixed" | "miss", s: number | null): { te
   return { text: `${r} ${s > 0 ? "+" : "-"}${Math.round(Math.abs(s))}%`, tone: r };
 }
 
+/**
+ * 0151: a history row's verdict by the same half-percent rule as the chips: a surprise within `IN_LINE_PCT` (or
+ * equal figures with no percentage) is "inline", neither a beat nor a miss. null when the row isn't judged
+ * (basis differs, or a figure is missing). The beat record, the sheet's colours and the setup grade's input all
+ * count through this, so no count can disagree with the chips on the same page.
+ */
+export function historyTone(r: Pick<Reaction, "epsE" | "epsA" | "surprisePct" | "basis">): "beat" | "miss" | "inline" | null {
+  if (r.basis || r.epsE == null || r.epsA == null) return null;
+  if (r.surprisePct != null) return Math.abs(r.surprisePct) < IN_LINE_PCT ? "inline" : r.surprisePct > 0 ? "beat" : "miss";
+  return r.epsA === r.epsE ? "inline" : r.epsA > r.epsE ? "beat" : "miss";
+}
+
+/** 0151: the beat record over judged history rows: beats, in-line reports and misses, by `historyTone`. */
+export function beatRecord(history: Pick<Reaction, "epsE" | "epsA" | "surprisePct" | "basis">[]): { beats: number; inLine: number; misses: number; total: number } {
+  const r = { beats: 0, inLine: 0, misses: 0, total: 0 };
+  for (const h of history) {
+    const t = historyTone(h);
+    if (!t) continue;
+    r.total++;
+    if (t === "beat") r.beats++; else if (t === "miss") r.misses++; else r.inLine++;
+  }
+  return r;
+}
+
+/** 0151: the record in a few words for the unfurl, the sheet's share line and the AI facts: "1 of its last 4, 2 in line". */
+export const recordShort = (b: { beats: number; total: number; inLine?: number }) => `${b.beats} of its last ${b.total}${b.inLine ? `, ${b.inLine} in line` : ""}`;
+
+/** 0151: The Read's sentence for the record. */
+export const recordLine = (b: { beats: number; total: number; inLine?: number }) =>
+  `It has beaten the estimate in ${b.beats} of its last ${b.total} reports${b.inLine ? `, and come in line with it in ${b.inLine}` : ""}.`;
+
 /** 0142: a history row's surprise to one decimal, or "in line" when it would print "+0.0%"; "—" when unknown. */
 export const surpriseCell = (s: number | null | undefined) => (s == null ? "—" : Math.abs(s) < 0.05 ? "in line" : `${s > 0 ? "+" : "-"}${Math.abs(s).toFixed(1)}%`);
 
@@ -134,7 +165,7 @@ export function pendingLine(name: string, r: { date: string; session: string; qu
 /** The `/t/:sym` share description: the reported or pending line first, never "Street expects" once it's out. */
 export function tickerShareDesc(name: string, d: Pick<TickerResponse, "next" | "justReported" | "beatRate" | "expectedMove" | "setup" | "compass">): string {
   const bits = [
-    d.beatRate ? `Beat ${d.beatRate.beats} of its last ${d.beatRate.total}` : null,
+    d.beatRate ? `Beat ${recordShort(d.beatRate)}` : null,
     d.expectedMove != null ? `typical move ±${d.expectedMove.toFixed(1)}%` : null,
     d.setup.grade ? `setup ${d.setup.grade}` : null,
     d.compass.grade ? `Compass quality ${d.compass.grade}` : null,

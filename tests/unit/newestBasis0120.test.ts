@@ -212,7 +212,7 @@ describe("worker /api/ticker: the sheet and the calendar judge one report with o
     expect(nov).toMatchObject({ epsE: 1.53, epsA: 1.54 });
     expect(nov.surprisePct).toBeCloseTo(0.65, 1);
     expect(nov.basis).toBeUndefined();
-    expect(r.beatRate).toEqual({ beats: 4, total: 4 });
+    expect(r.beatRate).toEqual({ beats: 3, total: 4, inLine: 1 }); // 0151: Jul $1.72 → $1.72 is in line, not a beat
   });
 
   // 0119 bounce 1: URBN now has its company date (Nov 24, 8-K), so this 0035 vector runs on a symbol without one.

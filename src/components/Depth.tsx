@@ -13,7 +13,7 @@ import { eps, epsIn, money, moneyIn, pct, rowEps } from "../lib/format";
 import { BASE, setParam } from "../lib/router";
 import { Icon, Phase, PHASE_LABEL, Skeleton, Term, Tile } from "./bits";
 import { isDated } from "../../shared/pending";
-import { surpriseCell } from "../../shared/reported";
+import { historyTone, surpriseCell } from "../../shared/reported";
 
 // ── Price chart with earnings markers ──────────────────────────────────
 export function PriceChart({ data }: { data: TickerResponse }) {
@@ -56,10 +56,10 @@ export function PriceChart({ data }: { data: TickerResponse }) {
         <path d={g.s50} className="pc-s50" />
         <path d={g.close} className={`pc-close ${g.up ? "up" : "down"}`} />
         {g.markers.map((mk, k) => {
-          const beat = mk.r.epsA != null && mk.r.epsE != null && !mk.r.basis ? mk.r.epsA >= mk.r.epsE : null;
+          const tone = historyTone(mk.r); // 0151: in line is neither a beat nor a miss
           const cx = g.x(mk.i), cy = g.y(ch.c[mk.i]);
           return (
-            <g key={mk.r.date} className={`pc-mark ${beat == null ? "" : beat ? "beat" : "miss"} ${sel === k ? "on" : ""}`} onClick={() => setSel(sel === k ? null : k)} role="button" tabIndex={0} aria-label={`Report ${mk.r.date}`} onKeyDown={(e) => e.key === "Enter" && setSel(sel === k ? null : k)}>
+            <g key={mk.r.date} className={`pc-mark ${tone ?? ""} ${sel === k ? "on" : ""}`} onClick={() => setSel(sel === k ? null : k)} role="button" tabIndex={0} aria-label={`Report ${mk.r.date}`} onKeyDown={(e) => e.key === "Enter" && setSel(sel === k ? null : k)}>
               <line x1={cx} x2={cx} y1={PADT} y2={H - PADB} />
               <circle cx={cx} cy={cy} r="7" />
               <path d={`M${cx} ${cy - 5}a5 5 0 0 1 0 10a2.6 5 0 0 0 0-10z`} />
@@ -78,9 +78,9 @@ export function PriceChart({ data }: { data: TickerResponse }) {
 }
 
 function MarkerDetail({ r }: { r: Reaction }) {
-  const beat = r.epsA != null && r.epsE != null && !r.basis ? r.epsA >= r.epsE : null;
+  const tone = historyTone(r);
   return (
-    <div className={`pc-detail ${beat == null ? "" : beat ? "res-beat" : "res-miss"}`}>
+    <div className={`pc-detail ${tone ? `res-${tone}` : ""}`}>
       <Phase h={r.session} size={14} />
       <b>{r.period}</b>
       <span>reported {new Date(r.date + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</span>

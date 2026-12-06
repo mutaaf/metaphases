@@ -1,7 +1,7 @@
 ---
 id: 0151
 title: The beat record counts $1.11 vs a $1.1133 estimate as a miss and $0.09 vs $0.09 as a beat, while every chip on the same page says "in line" (Marvell "beaten 1 of its last 4")
-status: ready
+status: in-progress
 priority: P1
 size: S
 lens: clarity

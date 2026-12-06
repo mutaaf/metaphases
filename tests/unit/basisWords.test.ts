@@ -15,7 +15,7 @@ describe("surpriseWords (0094)", () => {
   it("a small same-sign base: beat or missed, never a blank", () => {
     expect(surpriseWords({ epsE: 0.02, epsA: 0.13, surprisePct: null })).toBe("beat");
     expect(surpriseWords({ epsE: 0.25, epsA: 0.05, surprisePct: null })).toBe("missed");
-    expect(surpriseWords({ epsE: -0.1, epsA: -0.1, surprisePct: null })).toBe("beat");
+    expect(surpriseWords({ epsE: -0.1, epsA: -0.1, surprisePct: null })).toBe("in line"); // 0151: equal figures are in line
   });
   it("nothing when a percentage exists, the basis differs, or a figure is missing", () => {
     expect(surpriseWords({ epsE: 0.55, epsA: 1.28, surprisePct: 132.7 })).toBeNull();
