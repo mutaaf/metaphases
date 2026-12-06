@@ -55,6 +55,7 @@ import { oneReportOneRow, SAME_REPORT_DAYS } from "../shared/oneRow";
 import { INSIGHTS_TAG, isKidsPath } from "../shared/insights";
 import { borrowHistory, CALENDAR_NEXT, isDegraded, sheetTtl, staleUsable, standIn, SHEET_DEGRADED_TTL, SHEET_STALE_TTL, SHEET_TTL, type StaleSheet } from "../shared/sheetCache";
 import { feedGoneDays, goneWarning, isGoneWarning, mustHaveRows } from "../shared/feedHorizon";
+import { nasdaqFillRows, nasdaqListsDay } from "../shared/nasdaqFill";
 import { rsiLine, trendLine } from "../shared/trend";
 
 interface Env {
@@ -307,7 +308,41 @@ class FeedGone extends Error {}
 /** 0133: an empty finished day this read couldn't confirm (the week's confirming calls are spent). Not an upstream failure. */
 class Unconfirmed extends Error {}
 function putGone(day: string, today: string, ctx: ExecutionContext) {
-  ctx.waitUntil(caches.default.put(CAL_DAY(day), new Response("[]", { headers: { "Cache-Control": `public, max-age=${calTtl(day, today)}`, "Content-Type": "application/json", [GONE_HEADER]: "1" } })).catch(() => {}));
+  ctx.waitUntil(caches.default.put(CAL_DAY(day), new Response("[]", { headers: { "Cache-Control": `public, max-age=${calTtl(day, today)}`, "Content-Type": "application/json", [GONE_HEADER]: "1", [NQ_GONE_HEADER]: "1" } })).catch(() => {}));
+}
+
+// ── 0148: a dropped day filled from Nasdaq's per-date calendar ──────────
+/** On a "dropped" verdict: Nasdaq couldn't give the day either. A verdict without it (an older build's) is re-checked. */
+const NQ_GONE_HEADER = "X-Nasdaq-Gone";
+/** Fresh Nasdaq fills per colo per minute (each is one call; once filled, the day is kept for a season). */
+const NQFILL_PER_MIN = 2;
+/** A day this colo couldn't fill yet (the minute's calls are spent, or Nasdaq failed): retryable, never "dropped". */
+class FillDeferred extends Error {}
+/** `budget.fills` counts this request's calls, claimed synchronously (a range's days are filled in parallel, and a cache
+ *  counter read by each of them at once would let all of them through); the cache counter covers other requests on
+ *  this colo (approximate: the Cache API has no atomic increment). */
+async function nasdaqFill(day: string, today: string, budget: { fills?: number }): Promise<EarningsEvent[] | null> {
+  if ((budget.fills ?? 0) >= NQFILL_PER_MIN) throw new FillDeferred(day);
+  budget.fills = (budget.fills ?? 0) + 1;
+  const minute = new Date().toISOString().slice(0, 16);
+  const slot = CAL(`nqfill:n:v1:${minute}`);
+  const n = (await readJson<number>(slot)) ?? 0;
+  if (n >= NQFILL_PER_MIN) throw new FillDeferred(day);
+  await putJson(slot, n + 1, 120);
+  let body: any;
+  try {
+    const r = await fetch(`https://api.nasdaq.com/api/calendar/earnings?date=${day}`, { headers: UA, signal: AbortSignal.timeout(4000) } as RequestInit);
+    if (!r.ok) throw new Error(`api.nasdaq.com ${r.status}`);
+    body = await r.json();
+  } catch { throw new FillDeferred(day); }
+  if (!body?.data || typeof body.data !== "object") throw new FillDeferred(day); // malformed: not an answer
+  if (!nasdaqListsDay(body)) return null;
+  const ov = activeOverrides(OVERRIDES, today);
+  return nasdaqFillRows(body, day, {
+    tracked: (s) => s in U,
+    admit: (s, cap) => admitUntracked(0, cap, s in ov),
+    nonUsd: (s) => !isUsd(U[s]?.ec ?? "USD"),
+  });
 }
 
 // ── 0035: estimates as they stood before the print ─────────────────────
@@ -913,13 +948,19 @@ function offerCaps(env: Env, ctx: ExecutionContext, shared: CapDoc | null, local
  * per-day calls is what left months past February empty. A truncated range falls back to per-day calls,
  * and any failure falls back to the last good copy (kept 7 days).
  */
-async function calendarWeek(days: string[], env: Env, ctx: ExecutionContext, health: { failed: boolean } = { failed: false }): Promise<PromiseSettledResult<EarningsEvent[]>[]> {
+async function calendarWeek(days: string[], env: Env, ctx: ExecutionContext, health: { failed: boolean; fills?: number } = { failed: false }): Promise<PromiseSettledResult<EarningsEvent[]>[]> {
   const today = iso(todayNY());
   const out: PromiseSettledResult<EarningsEvent[]>[] = new Array(days.length);
   const missing: number[] = [];
+  const unasked: number[] = [];
   await Promise.all(days.map(async (d, i) => {
     const hit = await caches.default.match(CAL_DAY(d));
-    if (hit?.headers.get(GONE_HEADER)) { out[i] = { status: "rejected", reason: new FeedGone(d) }; return; }
+    if (hit?.headers.get(GONE_HEADER)) {
+      // 0148: an older build's verdict never asked Nasdaq; this one goes through the fill (no Finnhub call).
+      if (hit.headers.get(NQ_GONE_HEADER)) out[i] = { status: "rejected", reason: new FeedGone(d) };
+      else unasked.push(i);
+      return;
+    }
     if (!hit) { missing.push(i); return; }
     const value = (await hit.json()) as EarningsEvent[];
     // 0133: an empty finished day nobody confirmed (an older build cached a short answer) is not a quiet day: its last
@@ -932,6 +973,7 @@ async function calendarWeek(days: string[], env: Env, ctx: ExecutionContext, hea
     }
     out[i] = { status: "fulfilled", value };
   }));
+  if (unasked.length) await Promise.all(unasked.map((i) => fillGone(days[i], today, ctx, calTtl(days[i], today), health).then((v) => { out[i] = v; })));
   if (!missing.length) return out;
   const from = days[Math.min(...missing)], to = days[Math.max(...missing)];
   const sized = await nasdaqCaps(missing.map((i) => days[i]), today, env, ctx).catch(() => ({ caps: {} as NqCaps, complete: false }));
@@ -993,15 +1035,7 @@ async function calendarWeek(days: string[], env: Env, ctx: ExecutionContext, hea
       out[i] = kept && (kept.length || !mustHaveRows(d, today)) ? { status: "fulfilled", value: kept } : { status: "rejected", reason };
     }
   };
-  // 0118: a dropped day is served from its last good copy if this colo has one, never as an empty (quiet) day.
-  const settleGone = async (i: number) => {
-    const d = days[i];
-    const stale = await caches.default.match(CAL(`cal:stale:v3:${d}`)).catch(() => undefined);
-    const rows = stale ? ((await stale.json().catch(() => [])) as EarningsEvent[]) : [];
-    if (rows.length) { putDay(d, rows, today, ctx, ttl(d)); out[i] = { status: "fulfilled", value: rows }; return; }
-    putGone(d, today, ctx);
-    out[i] = { status: "rejected", reason: new FeedGone(d) };
-  };
+  const settleGone = async (i: number) => { out[i] = await fillGone(days[i], today, ctx, ttl(days[i]), health); };
   if (rangeError) {
     await Promise.all(missing.map((i) => settle(i, () => Promise.reject(rangeError))));
   } else if (byDay) {
@@ -1013,6 +1047,24 @@ async function calendarWeek(days: string[], env: Env, ctx: ExecutionContext, hea
     await pool(missing, 2, (i) => settle(i, () => fetchCalendarDayListed(days[i], env, sized.caps, today)));
   }
   return out;
+}
+
+/**
+ * 0118: a dropped day is served from its last good copy if this colo has one, never as an empty (quiet) day.
+ * 0148: else from Nasdaq's per-date calendar (kept like the last good copy, so every colo converges on the same rows).
+ * "Dropped" only when Nasdaq can't give the day either; a fill this colo couldn't make yet is a retryable failure.
+ */
+async function fillGone(d: string, today: string, ctx: ExecutionContext, ttl: number, budget: { fills?: number }): Promise<PromiseSettledResult<EarningsEvent[]>> {
+  const rows = await staleRows(d);
+  if (rows.length) { putDay(d, rows, today, ctx, ttl); return { status: "fulfilled", value: rows }; }
+  try {
+    const filled = await nasdaqFill(d, today, budget);
+    if (filled) { putDay(d, filled, today, ctx, ttl); return { status: "fulfilled", value: filled }; }
+  } catch (reason) {
+    return { status: "rejected", reason };
+  }
+  putGone(d, today, ctx);
+  return { status: "rejected", reason: new FeedGone(d) };
 }
 
 /** A single day (the share-card and brief paths), through the same cache and fallbacks. */
@@ -2240,7 +2292,7 @@ async function calendarRowNear(symbol: string, day: string): Promise<CalRowNear 
   for (const d of [day, addDays(day, -1), addDays(day, 1)]) {
     try {
       const hit = (await caches.default.match(CAL_DAY(d))) ?? (d === day ? await caches.default.match(CAL(`cal:stale:v3:${d}`)) : undefined);
-      const e = hit ? ((await hit.json()) as EarningsEvent[]).find((x) => x.s === symbol && (x.eA != null || filedEps(d, x) != null)) : undefined;
+      const e = hit ? ((await hit.json()) as EarningsEvent[]).find((x) => x.s === symbol && !x.ns && (x.eA != null || filedEps(d, x) != null)) : undefined;
       if (e) return near(d, e);
     } catch { /* an unreadable day says nothing */ }
   }
@@ -2266,7 +2318,7 @@ async function newestRow(symbol: string, days: string[]): Promise<EarningsEvent 
   const found = await Promise.all(days.map(async (d) => {
     try {
       const hit = (await caches.default.match(CAL_DAY(d))) ?? (await caches.default.match(CAL(`cal:stale:v3:${d}`)));
-      return hit ? ((await hit.json()) as EarningsEvent[]).find((x) => x.s === symbol) ?? null : null;
+      return hit ? ((await hit.json()) as EarningsEvent[]).find((x) => x.s === symbol && !x.ns) ?? null : null;
     } catch { return null; } // an unreadable day says nothing
   }));
   return found.find((e) => e != null) ?? null;
@@ -2330,7 +2382,7 @@ async function lastReportedHour(symbol: string, lastE: any, today: string, pastD
   const found = await Promise.all(days.map(async (d) => {
     try {
       const hit = (await caches.default.match(CAL_DAY(d))) ?? (await caches.default.match(CAL(`cal:stale:v3:${d}`)));
-      return hit ? ((await hit.json()) as EarningsEvent[]).find((x) => x.s === symbol && (x.eA != null || x.rA != null)) ?? null : null;
+      return hit ? ((await hit.json()) as EarningsEvent[]).find((x) => x.s === symbol && !x.ns && (x.eA != null || x.rA != null)) ?? null : null;
     } catch { return null; }
   }));
   // 0127: the cached day rows are the raw feed's; a report day the company's 8-K settled reads the filing's session.
@@ -2362,7 +2414,7 @@ async function passedRow(symbol: string, q: { quarter: number; year: number }, d
     try {
       const hit = (await caches.default.match(CAL_DAY(d))) ?? (await caches.default.match(CAL(`cal:stale:v3:${d}`)));
       const evs = hit ? ((await hit.json()) as EarningsEvent[]) : [];
-      return evs.find((e) => e.s === symbol && e.q === q.quarter && e.y === q.year) ?? null;
+      return evs.find((e) => e.s === symbol && !e.ns && e.q === q.quarter && e.y === q.year) ?? null;
     } catch { return null; }
   }));
   return found.find((e) => e != null) ?? null;
