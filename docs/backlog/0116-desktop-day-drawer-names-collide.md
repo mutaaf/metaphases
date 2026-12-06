@@ -1,7 +1,7 @@
 ---
 id: 0116
 title: On desktop the day drawer cuts company names to one letter ("R…", "D…") and runs "Kroger Co" into "EPS EST"
-status: ready
+status: in-progress
 priority: P1
 size: S
 lens: clarity
