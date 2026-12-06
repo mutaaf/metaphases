@@ -63,6 +63,13 @@ const call = async (path: string) => {
   return r.json() as Promise<any>;
 };
 const later = (s: number) => vi.setSystemTime(new Date(Date.now() + s * 1000));
+/** 0148: a dropped day is asked of Nasdaq first, at most 2 days a minute; the rest say "Couldn't load" (retryable)
+ *  until a later minute. Read until every day has its verdict (Nasdaq's stub here can't give these days either). */
+const settled = async (path: string) => {
+  let r = await call(path);
+  for (let n = 0; n < 5 && (r.warnings as string[]).some((w) => !isGoneWarning(w)); n++) { later(61); r = await call(path); }
+  return r;
+};
 
 beforeEach(() => {
   waits = []; fhCalls = 0; horizon = "2026-10-28"; extra = [];
@@ -88,14 +95,20 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe("0118: /api/calendar before the feed's horizon", () => {
   it("flags every dropped day instead of answering 0 events with no warning", async () => {
-    const r = await call("/api/calendar?from=2026-10-19&to=2026-10-23");
+    // 0148: the first read asks Nasdaq about two of the days; the other three are retryable, never quiet.
+    const first = await call("/api/calendar?from=2026-10-19&to=2026-10-23");
+    expect(first.events).toEqual([]);
+    expect(goneDaysOf(first.warnings)).toHaveLength(2);
+    expect(missingDays(first.warnings, "2026-10-19", "2026-10-23")).toHaveLength(5);
+    expect(needsRetry(first)).toBe(true);
+    const r = await settled("/api/calendar?from=2026-10-19&to=2026-10-23");
     expect(r.events).toEqual([]);
     expect(goneDaysOf(r.warnings)).toEqual(["2026-10-19", "2026-10-20", "2026-10-21", "2026-10-22", "2026-10-23"]);
     expect(missingDays(r.warnings, "2026-10-19", "2026-10-23")).toHaveLength(5);
   });
 
   it("remembers the verdict for the day's cache life: a re-read costs no Finnhub call", async () => {
-    await call("/api/calendar?from=2026-10-19&to=2026-10-23");
+    await settled("/api/calendar?from=2026-10-19&to=2026-10-23");
     const before = fhCalls;
     const r = await call("/api/calendar?from=2026-10-19&to=2026-10-23");
     expect(fhCalls).toBe(before);
@@ -103,7 +116,7 @@ describe("0118: /api/calendar before the feed's horizon", () => {
   });
 
   it("a covered week is unchanged: a day with only tiny companies is empty, not dropped", async () => {
-    const r = await call("/api/calendar?from=2026-10-26&to=2026-10-30");
+    const r = await settled("/api/calendar?from=2026-10-26&to=2026-10-30");
     expect((r.events as any[]).map((e) => e.s)).toEqual(["QQVI"]);
     // Oct 26/27/29 have no feed rows at all in this stub, so they are flagged; Oct 30 has a (hidden) row.
     expect(goneDaysOf(r.warnings)).toEqual(["2026-10-26", "2026-10-27", "2026-10-29"]);
@@ -112,7 +125,7 @@ describe("0118: /api/calendar before the feed's horizon", () => {
   it("a week too busy for one range call (day-by-day path) flags its dropped days too (review)", async () => {
     horizon = "2026-10-22";
     extra = Array.from({ length: 1500 }, (_, i) => fh(`QZ${i}`, i % 2 ? "2026-10-22" : "2026-10-23", 1e6));
-    const r = await call("/api/calendar?from=2026-10-19&to=2026-10-23");
+    const r = await settled("/api/calendar?from=2026-10-19&to=2026-10-23");
     expect(goneDaysOf(r.warnings)).toEqual(["2026-10-19", "2026-10-20", "2026-10-21"]);
     expect(r.warnings.every(isGoneWarning)).toBe(true);
   });

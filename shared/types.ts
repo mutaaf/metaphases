@@ -34,6 +34,8 @@ export interface EarningsEvent {
   ac?: string;
   /** 0125: `eE`/`eA` are Nasdaq's pair (`pr: "n"`), which replaced a feed estimate on another basis (ZS: Finnhub's adjusted $1.19 against Nasdaq's $0.12 GAAP-style consensus), so the pair isn't the bar the Street set: never a Beat or a Miss ("basis differs", as the sheet says). */
   ob?: 1;
+  /** 0148: the row came from Nasdaq's per-date calendar because the feed had dropped this past day: Nasdaq's estimate and judged actual (`pr: "n"`), no revenue, session unknown unless Nasdaq gives one. */
+  ns?: 1;
   /** 0049: Nasdaq's pre-report EPS consensus when `eE` is on another basis from `eA` (REIT FFO vs GAAP EPS) and Nasdaq's is on the actual's. Judge with `epsVerdict`. */
   nE?: number;
   /** 0058: Nasdaq's actual for the quarter when `eE` is Nasdaq's (`pr: "n"`) and its actual differs from `eA`; null = Nasdaq has none, so the pair isn't judged. Judge with `epsVerdict`. */

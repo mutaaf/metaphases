@@ -248,8 +248,12 @@ describe("/api/calendar cross-check (0015)", () => {
 
   it("doesn't call Nasdaq for ranges far from the next two weeks", async () => {
     await call("/api/calendar?from=2027-03-01&to=2027-03-05");
-    await call("/api/calendar?from=2026-10-05&to=2026-10-09");
     expect(nqCalls).toEqual([]);
+    // 0148: a past week the feed has dropped asks Nasdaq's per-date calendar for its rows (at most 2 calls a minute).
+    // That is the fill, not the cross-check: no window day is read.
+    await call("/api/calendar?from=2026-10-05&to=2026-10-09");
+    expect(nqCalls.length).toBeLessThanOrEqual(2);
+    expect(nqCalls.every((d) => d >= "2026-10-05" && d <= "2026-10-09")).toBe(true);
   });
 });
 
