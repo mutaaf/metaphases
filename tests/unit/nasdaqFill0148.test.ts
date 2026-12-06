@@ -171,3 +171,26 @@ describe("0148: a day the feed dropped, on a machine with no kept copy", () => {
     expect(r.warnings).toEqual([]);
   });
 });
+
+describe("0148 review: a fill put off costs no Finnhub call on the retries", () => {
+  it("reads after the first ask Nasdaq only, until every day has its answer", async () => {
+    const path = "/api/calendar?from=2026-10-26&to=2026-10-30";
+    const fhCalls = () => (fetch as any).mock.calls.filter(([u]: [string]) => new URL(u).pathname.endsWith("/calendar/earnings") && new URL(u).hostname !== "api.nasdaq.com").length;
+    await call(path);
+    const after = fhCalls();
+    expect(after).toBeGreaterThan(0);
+    for (let n = 0; n < 3; n++) { later(61); await call(path); }
+    expect(fhCalls()).toBe(after);
+    const r = await call(path);
+    expect(goneDaysOf(r.warnings)).toEqual(["2026-10-30"]);
+    expect(r.warnings).toHaveLength(1);
+  });
+
+  it("a Nasdaq list with only companies too small to show is a quiet day, not dropped", async () => {
+    NQ_DAYS["2026-10-23"] = [nqRow("QQTN", { marketCap: "$2,000,000" })];
+    const r = await call("/api/calendar?from=2026-10-23&to=2026-10-23");
+    expect(r.events).toEqual([]);
+    expect(r.warnings).toEqual([]);
+    delete NQ_DAYS["2026-10-23"];
+  });
+});

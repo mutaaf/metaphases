@@ -307,9 +307,15 @@ const GONE_HEADER = "X-Feed-Gone";
 class FeedGone extends Error {}
 /** 0133: an empty finished day this read couldn't confirm (the week's confirming calls are spent). Not an upstream failure. */
 class Unconfirmed extends Error {}
-function putGone(day: string, today: string, ctx: ExecutionContext) {
-  ctx.waitUntil(caches.default.put(CAL_DAY(day), new Response("[]", { headers: { "Cache-Control": `public, max-age=${calTtl(day, today)}`, "Content-Type": "application/json", [GONE_HEADER]: "1", [NQ_GONE_HEADER]: "1" } })).catch(() => {}));
+/** 0148: `nqAsked` false: the feed dropped the day but Nasdaq hasn't been asked yet (a fill put off); a re-read goes
+ *  straight to the fill, with no Finnhub call. True: Nasdaq can't give the day either (re-checked within the half hour:
+ *  an empty answer can be Nasdaq throttling). */
+function putGone(day: string, today: string, ctx: ExecutionContext, nqAsked = true) {
+  const ttl = nqAsked ? Math.min(calTtl(day, today), CAL_TTL_RECHECK) : NQFILL_WAIT_S;
+  ctx.waitUntil(caches.default.put(CAL_DAY(day), new Response("[]", { headers: { "Cache-Control": `public, max-age=${ttl}`, "Content-Type": "application/json", [GONE_HEADER]: "1", ...(nqAsked ? { [NQ_GONE_HEADER]: "1" } : {}) } })).catch(() => {}));
 }
+/** 0148 review: how long a put-off fill's "dropped, not asked yet" mark keeps retries off Finnhub. */
+const NQFILL_WAIT_S = 120;
 
 // ── 0148: a dropped day filled from Nasdaq's per-date calendar ──────────
 /** On a "dropped" verdict: Nasdaq couldn't give the day either. A verdict without it (an older build's) is re-checked. */
@@ -1061,6 +1067,7 @@ async function fillGone(d: string, today: string, ctx: ExecutionContext, ttl: nu
     const filled = await nasdaqFill(d, today, budget);
     if (filled) { putDay(d, filled, today, ctx, ttl); return { status: "fulfilled", value: filled }; }
   } catch (reason) {
+    putGone(d, today, ctx, false);
     return { status: "rejected", reason };
   }
   putGone(d, today, ctx);
