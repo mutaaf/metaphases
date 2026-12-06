@@ -1,11 +1,12 @@
 ---
 id: 0148
 title: Oct 28–30 come back full on one read and "our data feed no longer has reports" on the next, so the season strip flips between "317 reports since Oct 28" and "192 since Nov 2"
-status: in-progress
+status: shipped
 priority: P1
 size: M
 lens: data-quality
 created: 2026-12-05
+pr: 282
 by: critic
 ---
 
