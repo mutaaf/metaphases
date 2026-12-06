@@ -14,7 +14,7 @@ const measure = (page: import("@playwright/test").Page) =>
     const id = row.querySelector(".erow-id") as HTMLElement;
     const name = id.querySelector(".muted") as HTMLElement;
     const drawer = row.closest(".drawer") as HTMLElement;
-    const edge = drawer.getBoundingClientRect().right - parseFloat(getComputedStyle(drawer).paddingLeft);
+    const edge = drawer.getBoundingClientRect().left + drawer.clientLeft + drawer.clientWidth - parseFloat(getComputedStyle(drawer).paddingRight);
     // Right edge of what a cell actually paints: its glyphs (clipped where the cell clips) and its chips' boxes.
     const paints = (cell: HTMLElement) => {
       let right = -Infinity;
@@ -62,12 +62,17 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1024, height: 768
           // A few rows get the "Time expected" status line, so the long-line case is on screen.
           let n = 0;
           for (const e of cal.events) if (e.d === "2026-11-09" && e.eA == null && n++ < 4) Object.assign(e, { h: e.h || "amc", hs: "n", x: "agree", xh: e.h || "amc" });
+          // The longest status chips ("Figures didn't load", "Figures pending") must wrap inside the drawer too.
+          const late = cal.events.filter((e: { s: string; d: string; eA: unknown }) => e.d === "2026-10-22" && e.eA != null && e.s !== "AMD").slice(-2);
+          if (late[0]) Object.assign(late[0], { eA: null, fu: 1 });
+          if (late[1]) Object.assign(late[1], { eA: null, h: "bmo" });
           r.fulfill({ contentType: "application/json", body: JSON.stringify(cal) });
         });
         await page.goto(`./?d=${day}&day=${day}`);
         const drawer = page.locator(".drawer[role=dialog]");
         if (day === "2026-11-09") await expect(drawer.getByTestId("erow-expected").first()).toBeVisible();
-        else await expect(drawer.getByTestId("nq-actual").first()).toBeVisible();
+        else { await expect(drawer.getByTestId("nq-actual").first()).toBeVisible(); await expect(drawer.getByTestId("figures-unread").first()).toBeVisible(); }
+        await page.evaluate(() => document.fonts.ready); // measure the real faces, not the fallbacks
         const rows = await measure(page);
         expect(rows.length).toBeGreaterThan(10);
         for (const r of rows) {

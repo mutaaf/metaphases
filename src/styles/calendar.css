@@ -110,11 +110,14 @@ button.chip:hover { border-color: var(--ink); }
 .sess-note { margin: -2px 0 8px; line-height: 1.45; }
 .erow { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto 92px 92px 120px; align-items: center; gap: 14px; width: 100%; text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--line); }
 .erow:hover { background: var(--paper-2); }
-/* 0116: the 560 px day drawer has five cells, not the day view's six; on the shared grid the name got ~40 px ("R…")
-   and its status line ran over the EPS column. Its own columns give the name what's left (~20 characters). */
-@media (min-width: 761px) {
-  .drawer .erow { grid-template-columns: 34px minmax(0, 1fr) 84px 84px 124px; gap: 12px; }
-  .drawer .erow .eps-only { white-space: normal; }
+/* 0116: day and week rows have five cells but the shared grid has six (Retrace's dated rows fill the sixth), so every
+   cell sits one track left. Fine in the wide day view; in the 560 px day drawer the name got ~40 px ("R…") and its
+   status line ran over the EPS column. The drawer gets its own five tracks (name ≈ 120 px, 14+ characters). Status
+   chips and notes wrap inside the last track instead of past the drawer's edge. */
+@media (width > 760px) {
+  .day-drawer .erow { grid-template-columns: 34px minmax(0, 1fr) 84px 84px 124px; gap: 12px; }
+  .day-drawer .erow .eps-only { white-space: normal; }
+  .day-drawer .erow-res .chip { white-space: normal; text-align: right; justify-content: flex-end; }
 }
 .erow-id { display: grid; min-width: 0; }
 .erow-id b { font-size: 14px; }
