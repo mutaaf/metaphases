@@ -321,7 +321,7 @@ export function DayDrawer({ day, events, all = events, macro, onClose, unknown, 
   const empty = dated.length ? null : drawerEmpty(day, unknown, !["popular", "everything"].includes(prefs.filter) || !!prefs.sector, events.length > 0, events.some((e) => !e.c && !e.od && contestedDay(e, todayISO())), count.more.length, filterKind(prefs.filter, prefs.sector));
   return (
     <div className="drawer-scrim" onClick={onClose}>
-      <aside className="drawer" ref={ref} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={`Earnings on ${fmtLong(day)}`}>
+      <aside className="drawer day-drawer" ref={ref} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={`Earnings on ${fmtLong(day)}`}>
         <header className="drawer-head">
           <div>
             <span className="eyebrow" data-testid="day-count">{empty ? empty.eyebrow : dayCountLabel(count.shown, count.total, filterKind(prefs.filter, prefs.sector))}</span>
