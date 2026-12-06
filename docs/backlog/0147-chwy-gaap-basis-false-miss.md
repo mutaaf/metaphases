@@ -37,10 +37,10 @@ upcoming estimate (hero card, Read, drawer, unfurl) and the Dec 7–18 sweep mov
 
 ## Acceptance criteria
 - [ ] Live `/api/ticker/CHWY`: the `2026-09-09` row is either $0.18 → $0.20 (a beat) or marked basis-differs. Never `epsA` 0.16 with a negative surprise. `beatRate` doesn't count it as a miss.
-- [ ] Live `/t/CHWY` at 390×844 and 1440×900: the EPS estimate is labelled GAAP (or the basis is named) on the hero card. `og:description` names the basis.
-- [ ] After Dec 9: Chewy's verdict compares figures on one basis (both GAAP or both adjusted), stated on the drawer row and the sheet.
-- [ ] Unit test with the Chewy rows above (Nasdaq 0.18/0.16, Finnhub 0.18/0.20 GAAP) gives no miss. 0096's CRWD/SNOW/ZS tests and 0094's KSS/M still pass.
-- [ ] The PR lists the other Dec 7–18 reporters the GAAP-basis test flags.
+- [ ] ~~Live `/t/CHWY` at 390×844 and 1440×900: the EPS estimate is labelled GAAP (or the basis is named) on the hero card. `og:description` names the basis.~~ Moved to 0149.
+- [ ] ~~After Dec 9: Chewy's verdict compares figures on one basis (both GAAP or both adjusted), stated on the drawer row and the sheet.~~ Moved to 0149.
+- [x] Unit test with the Chewy rows above (Nasdaq 0.18/0.16, Finnhub 0.18/0.20 GAAP) gives no miss. 0096's CRWD/SNOW/ZS tests and 0094's KSS/M still pass.
+- [ ] ~~The PR lists the other Dec 7–18 reporters the GAAP-basis test flags.~~ Moved to 0149.
 
 ## Test plan
 Worker vitest on the history join with the Chewy fixture. e2e at 390×844 on a routed sheet that checks the basis label.
