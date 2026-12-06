@@ -1,5 +1,6 @@
 import universeRaw from "../../data/universe.json";
 import etfRaw from "../../data/etf_holdings.json";
+import { EST_TAGS } from "../../shared/epsBasisTags";
 import type { EarningsEvent } from "../../shared/types";
 import { epsVerdict, isReit, revenueVerdict } from "../../shared/compare";
 
@@ -31,6 +32,8 @@ export const nameOf = (s: string) => UNIVERSE[s]?.n ?? s;
 export const curOf = (s: string): string => UNIVERSE[s]?.ec ?? "USD";
 /** 0097: a calendar row's currency: its own (`ec`, Nasdaq's dollar pair on a yuan reporter) before the company's. */
 export const rowCur = (e: Pick<EarningsEvent, "s" | "ec">): string => e.ec ?? curOf(e.s);
+/** 0149: "GAAP" when `sym`'s EPS estimate is on another basis from the figure the company headlines (`data/eps-basis.json`). */
+export const estTagOf = (sym: string): string | null => (Object.prototype.hasOwnProperty.call(EST_TAGS, sym) ? EST_TAGS[sym] : null);
 /** 0140: the currency a row's actuals are in: their own (`ac`, VinFast's dong) before the estimates'. */
 export const actCur = (e: Pick<EarningsEvent, "s" | "ec" | "ac">): string => e.ac ?? rowCur(e);
 /** Popularity proxy: market cap (millions). Untracked large reporters fall in after the universe. */

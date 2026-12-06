@@ -5,7 +5,7 @@ import { EARLY_CLOSE, HOLIDAYS } from "../../shared/market";
 import { useCalendar, useMacro, prefetchTicker } from "../lib/api";
 import { checkingOf, failedDays as failedDaysOf } from "../lib/partial";
 import { GONE_DAY_COPY, goneDaysOf, isGoneWarning } from "../../shared/feedHorizon";
-import { actCur, co, epsBasisDiffers, epsOf, heldVia, nameOf, popularity, resultOf, rowCur, SECTORS, surprise, UNIVERSE } from "../lib/data";
+import { actCur, co, epsBasisDiffers, epsOf, estTagOf, heldVia, nameOf, popularity, resultOf, rowCur, SECTORS, surprise, UNIVERSE } from "../lib/data";
 import { revenueSkipped, revenueVerdict } from "../../shared/compare";
 import { figuresPending, noResultYet } from "../../shared/pending";
 import { NOT_GRADED_WHY, resultChip } from "../../shared/reported";
@@ -232,7 +232,7 @@ export function EventRow({ e, showDate }: { e: EarningsEvent; showDate?: boolean
         {mark?.kind === "overdue" && <span className="erow-proj" data-testid="erow-overdue" title={e.pf ? "Our data feed listed results for this day, but the company's own report history has no report then, so we don't show them. It isn't counted as reporting." : "Our data feed expected a report this day, but no results came out then. It isn't counted as reporting."}>No report that day</span>}
       </span>
       {showDate && <span className="eyebrow">{fmtLong(e.d).split(",")[0]}</span>}
-      {(() => { const j = e.eA != null ? epsOf(e) : null; return j?.via ? <span className="erow-num" title="The data feed's estimate is on another basis from the actual (e.g. net income vs FFO), so this is Nasdaq's forecast on the actual's basis."><span className="eyebrow">Nasdaq est</span>{epsIn(j.est, cur)}</span> : <span className="erow-num"><span className="eyebrow">EPS est</span>{epsIn(e.eE, cur)}</span>; })()}
+      {(() => { const j = e.eA != null ? epsOf(e) : null; return j?.via ? <span className="erow-num" title="The data feed's estimate is on another basis from the actual (e.g. net income vs FFO), so this is Nasdaq's forecast on the actual's basis."><span className="eyebrow">Nasdaq est</span>{epsIn(j.est, cur)}</span> : (() => { const tag = estTagOf(e.s); return tag ? <span className="erow-num" data-testid="erow-est-basis" title={`This estimate is on ${tag} earnings a share. ${nameOf(e.s)} headlines a different (${tag === "GAAP" ? "adjusted" : "GAAP"}) figure, so its headline number won't line up with this estimate.`}><span className="eyebrow">{tag} EPS est</span>{epsIn(e.eE, cur)}</span> : <span className="erow-num"><span className="eyebrow">EPS est</span>{epsIn(e.eE, cur)}</span>; })(); })()}
       {(() => { const j = e.eA != null ? epsOf(e) : null; return j?.act != null
         // 0058: judged on Nasdaq's pair, so show that pair; the company's own figure is in the title.
         ? <span className="erow-num" data-testid="nq-actual" title={`Our data feed's figure is ${epsIn(e.eA, cur)}. This is Nasdaq's figure on the same basis as the estimate, and the result is judged on that pair.`}><span className="eyebrow">Nasdaq actual</span>{epsIn(j.act, cur)}</span>
