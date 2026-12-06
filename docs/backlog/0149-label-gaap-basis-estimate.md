@@ -37,6 +37,10 @@ EPS, a different figure), The Read ("Wall Street expects $0.19 a share on a GAAP
 ("GAAP EPS est"), Today and Hype Check ("Wall Street expects"), the unfurl ("Street expects $0.19 GAAP EPS, not the
 adjusted figure it headlines"), the OG card ("STREET GAAP EPS EST"), the story card, the .ics and the AI preview facts.
 No adjusted figure is ever named for the estimate. Share-image and last-good-sheet cache keys bumped.
+Review round: on report day the label stays with the estimate the quarter was judged against (`justReported.estBasis`:
+the just-reported card "Expected (GAAP)", title and unfurl "vs $0.19 GAAP expected", The Read, the share card's "GAAP EPS
+EST GOING IN"); week-grid rows and month-tile titles carry it too; the AI facts (sheet, week, ask) check the list by
+symbol on the server and never trust a basis flag from the client's context.
 
 Sweep of the Dec 7–18 reporters we follow (25, from live `/api/calendar` weeks of Dec 7 and Dec 14), screened by next
 estimate against the last four actuals and checked against the release where the screen flagged one:

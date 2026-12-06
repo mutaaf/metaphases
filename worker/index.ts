@@ -2113,6 +2113,8 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   const call = ovNext && ovNext.date === upNext!.date ? ovNext.call : undefined;
   if (latest) read.push(reportedLine(name, { date: latest.date, session: latest.session, quarter: latest.quarter, epsE: latest.eE, epsA: latest.eA, reit, same: latest.same }, today, (v) => epsIn(v, currency)));
   if (reported) read.push(reportedLine(name, { date: reported.date, session: settledOn(reported.date) ?? reported.hour, quarter: reported.quarter, epsE: reported.eE, epsA: reported.eA, nE: reportedUsd ? reported.nE : undefined, nA: reportedUsd ? reported.nA : undefined, reit, ...(outAc !== undefined ? { ac: outAc } : {}) }, today, (v) => epsIn(v, currency), (v) => epsIn(v, outAc ?? currency)));
+  // 0149: the estimate a just-reported quarter was judged against was on another basis from the company's headline EPS.
+  { const eb = ffo ? undefined : estimateBasis(EPS_BASIS, symbol); const jr = reported && tradingDaysSince(reported.date, today) <= JUST_DAYS ? reported : latest; if (eb && jr && jr.eE != null && jr.eA != null) read.push(`The ${epsIn(jr.eE, currency)} estimate it was measured against is on ${eb.estimate === "gaap" ? "GAAP (official)" : "adjusted"} earnings a share. ${name} headlines ${eb.headline === "adjusted" ? "adjusted EPS" : "GAAP EPS"}, a different figure, so its headline number and this estimate aren't like for like.`); }
   // 0139: a figure settled from the release says where it came from.
   // Review: only for the adjusted figure, and only when it was judged (a basis or pending line must not be contradicted).
   if (reported && filed && filed.basis === "adjusted" && reported.eA === filed.eps && epsJudged(epsVerdict({ eA: reported.eA, eE: reported.eE, reit })))
@@ -2193,7 +2195,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     read, warnings,
   };
   if (ffo && body.next) body.next.epsBasis = "ffo";
-  { const eb = ffo ? undefined : estimateBasis(EPS_BASIS, symbol); if (eb && body.next && body.next.epsE != null) body.next.estBasis = { est: eb.estimate, headline: eb.headline }; }
+  { const eb = ffo ? undefined : estimateBasis(EPS_BASIS, symbol); if (eb && body.next && body.next.epsE != null) body.next.estBasis = { est: eb.estimate, headline: eb.headline }; if (eb && body.justReported && body.justReported.epsE != null && !body.justReported.ac) body.justReported.estBasis = { est: eb.estimate, headline: eb.headline }; }
   if (reportCur && body.next) body.next.reportCurrency = reportCur; // 0140
   // 0136: last quarter's actual on the estimate's basis, when the history row names another, so the AI preview sees both.
   if (body.next && !ffo && isUsd(currency) && history[0] && !history[0].cur) { const fa = fhActual.get(history[0]) ?? null; if (actualsSplit(fa, history[0].epsA)) body.next.lastA = fa!; }

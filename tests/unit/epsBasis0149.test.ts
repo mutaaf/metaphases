@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker from "../../worker/index";
 import basisFile from "../../data/eps-basis.json" with { type: "json" };
 import { basisNote, estimateBasis, readBasis, validateBasis, type EpsBasisList } from "../../shared/epsBasis";
-import { tickerShareDesc } from "../../shared/reported";
+import { reportedCard, tickerShareDesc } from "../../shared/reported";
+import { tickerShareTitle } from "../../shared/pending";
 import { buildIcs, cardSvg } from "../../shared/depth";
 import { storyTickerSvg } from "../../shared/story";
 import { factsFor } from "../../worker/ai/prompts";
@@ -16,7 +17,6 @@ import { BASIS_LABEL } from "../../shared/epsBasis";
 // is wrong. The estimate is labelled with its basis everywhere it's quoted.
 
 const BASIS = basisFile as unknown as EpsBasisList;
-const today = new Date().toISOString().slice(0, 10);
 
 describe("data/eps-basis.json (0149)", () => {
   it("every entry is valid and sourced", () => expect(validateBasis(basisFile, new Date(Date.now() + 864e5).toISOString().slice(0, 10))).toEqual([]));
@@ -64,10 +64,14 @@ describe("labels (0149)", () => {
     expect(ics.replace(/\r\n /g, "")).toContain("Street expects $0.19 GAAP EPS");
   });
   it("the AI preview is told the estimate is GAAP and never to compare the adjusted figure with it", () => {
-    const facts = factsFor("ticker", { symbol: "CHWY", next: { date: "2026-12-09", session: "bmo", quarter: 3, year: 2027, epsE: 0.1893, currency: "USD", estBasis: { est: "gaap", headline: "adjusted" } }, history: [] }).join("\n");
-    expect(facts).toMatch(/consensus above is on GAAP/);
-    const plain = factsFor("ticker", { symbol: "CHWY", next: { date: "2026-12-09", session: "bmo", quarter: 3, year: 2027, epsE: 0.1893, currency: "USD" }, history: [] }).join("\n");
-    expect(plain).not.toMatch(/GAAP/);
+    // Checked on the server by symbol: the client's context can neither add nor remove it.
+    const facts = factsFor("ticker", { symbol: "CHWY", next: { date: "2026-12-09", session: "bmo", quarter: 3, year: 2027, epsE: 0.1893, currency: "USD" }, history: [] }).join("\n");
+    expect(facts).toMatch(/Every EPS estimate for this company in these facts is on GAAP/);
+    const forged = factsFor("ticker", { symbol: "AAPL", next: { date: "2026-12-09", session: "bmo", quarter: 3, year: 2027, epsE: 1.5, currency: "USD", estBasis: { est: "gaap", headline: "adjusted" } }, history: [] }).join("\n");
+    expect(forged).not.toMatch(/GAAP/);
+    const week = factsFor("week", { events: [{ d: "2026-12-09", h: "bmo", s: "CHWY", n: "Chewy", eE: 0.1893 }, { d: "2026-12-09", h: "bmo", s: "AAPL", n: "Apple", eE: 1.5 }] }).join("\n");
+    expect(week).toMatch(/CHWY[^\n]*the EPS estimate is GAAP/);
+    expect(week).not.toMatch(/AAPL[^\n]*GAAP/);
   });
   it("the glossary explains the label", () => expect(GLOSSARY.gaapeps?.def).toMatch(/GAAP/));
 });
@@ -128,6 +132,21 @@ const chwySurprises = [
   { period: "2026-06-30", quarter: 1, year: 2027, estimate: 0.24, actual: 0.26 },
 ];
 
+describe("report day (review): the estimate it was judged against keeps its label", () => {
+  const j = { date: "2026-12-09", session: "bmo" as const, quarter: 3, year: 2027, epsE: 0.1893, epsA: 0.2, currency: "USD", estBasis: { est: "gaap" as const, headline: "adjusted" as const } };
+  it("title and unfurl say 'vs $0.19 GAAP expected'", () => {
+    expect(tickerShareTitle("CHWY", "Chewy", null, j)).toContain("$0.20 a share vs $0.19 GAAP expected");
+    const d: any = { next: null, justReported: j, beatRate: null, expectedMove: null, setup: { grade: null }, compass: { grade: null } };
+    expect(tickerShareDesc("Chewy, Inc.", d)).toContain("vs $0.19 GAAP expected");
+    const { estBasis: _e, ...plain } = j;
+    expect(tickerShareTitle("CHWY", "Chewy", null, plain)).toContain("vs $0.19 expected");
+  });
+  it("the share card's 'going in' stat names the basis", () => {
+    const d: any = { next: { date: "2026-12-09", session: "bmo", quarter: 3, year: 2027, epsE: 0.1893, revE: null, currency: "USD", status: "results-pending", estBasis: { est: "gaap", headline: "adjusted" } } };
+    expect(reportedCard(d, "2026-12-09")?.stat.label).toBe("GAAP EPS EST GOING IN");
+  });
+});
+
 describe("worker /api/ticker/CHWY and /t/CHWY (0149)", () => {
   beforeEach(() => { sym = "CHWY"; calRows = chwyNext; surprises = chwySurprises; nqSurprise = []; });
 
@@ -156,9 +175,18 @@ describe("worker /api/ticker/CHWY and /t/CHWY (0149)", () => {
     expect(r.read.join(" ")).not.toMatch(/GAAP/);
   });
 
+  it("the day after it reports: justReported carries the basis and The Read says what the estimate was on", async () => {
+    vi.setSystemTime(new Date("2026-12-10T15:00:00Z"));
+    calRows = [{ ...chwyNext[0], epsActual: 0.2, revenueActual: 3.41e9 }];
+    surprises = [{ period: "2026-12-31", quarter: 3, year: 2027, estimate: 0.1893, actual: 0.2 }, ...chwySurprises];
+    nqSurprise = [row("Oct 2026", "12/9/2026", 0.2, "0.19", "5.26"), ...chwyNq];
+    const r = await get("/api/ticker/CHWY");
+    expect(r.justReported).toMatchObject({ date: "2026-12-09", estBasis: { est: "gaap", headline: "adjusted" } });
+    expect(r.read.join(" ")).toMatch(/The \$0\.19 estimate it was measured against is on GAAP \(official\) earnings a share/);
+  });
+
   it("results pending on report day keep the label on the estimate going in", () => {
     const d: any = { next: { date: "2026-12-09", session: "bmo", quarter: 3, year: 2027, epsE: 0.1893, revE: null, currency: "USD", status: "results-pending", estBasis: { est: "gaap", headline: "adjusted" } }, beatRate: null, expectedMove: null, setup: { grade: null }, compass: { grade: null } };
     expect(tickerShareDesc("Chewy, Inc.", d)).toContain("(estimate going in $0.19 GAAP EPS, not the adjusted figure it headlines)");
   });
 });
-void today;
