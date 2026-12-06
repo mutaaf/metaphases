@@ -2,6 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker from "../../worker/index";
 import { beatRecord, historyTone, recordLine, recordShort, tickerShareDesc } from "../../shared/reported";
 import { surpriseWords } from "../../shared/basisWords";
+import { cardSvg } from "../../shared/depth";
+import { storyTickerSvg } from "../../shared/story";
+import { factsFor } from "../../worker/ai/prompts";
 
 // 0151: the critic's 2026-12-06 07:00 check. The record counted `epsA >= epsE` on the feed's four-decimal estimates,
 // while every chip and history row used the half-percent "in line" rule (0142):
@@ -109,6 +112,16 @@ describe("worker /api/ticker: the record agrees with the history's chips (0151)"
     nqSurprise = [row("Oct 2026", "12/1/2026", 1.11, "1.1133"), row("Jul 2026", "8/27/2026", 0.94, "0.9422"), row("Apr 2026", "5/27/2026", 0.8, "0.8076"), row("Jan 2026", "3/5/2026", 0.66, "0.62")];
   });
 
+  it("1 beat and 3 in line: no track-record score, and the grade says why (never 'no recent results')", async () => {
+    surprises = surprises.map((x, i) => (i === 3 ? x : { ...x, actual: x.estimate, surprisePercent: 0 }));
+    nqSurprise = [row("Oct 2026", "12/1/2026", 1.1133, "1.1133"), row("Jul 2026", "8/27/2026", 0.9422, "0.9422"), row("Apr 2026", "5/27/2026", 0.8076, "0.8076"), row("Jan 2026", "3/5/2026", 0.66, "0.62")];
+    const r = (await (await get("/api/ticker/MRVL")).json()) as any;
+    expect(r.beatRate).toEqual({ beats: 1, total: 4, inLine: 3 });
+    const track = r.setup.factors.find((f: any) => f.key === "track");
+    expect(track.score).toBeNull();
+    expect(track.why).toMatch(/came in line/);
+  });
+
   it("MRVL: 1 beat, 2 in line, 1 miss; The Read and the unfurl say so", async () => {
     const r = (await (await get("/api/ticker/MRVL")).json()) as any;
     expect(r.history.map((x: any) => x.date)).toEqual([...REPORTS].reverse());
@@ -120,10 +133,29 @@ describe("worker /api/ticker: the record agrees with the history's chips (0151)"
     expect(tones.filter(Boolean).length).toBe(r.beatRate.total);
     expect(r.read).toContain("It has beaten the estimate in 1 of its last 4 reports, and come in line with it in 2.");
     // The setup grade's track record is beats over beats and misses (1 of 2), not 1 of 4.
-    const rec = r.setup.factors.flatMap((f: any) => f.inputs ?? []).find((i: any) => i.label === "Beat rate");
+    const rec = r.setup.factors.flatMap((f: any) => f.inputs ?? []).find((i: any) => i.label === "Beat rate (in line left out)");
     expect(rec?.value).toBe("50%");
     expect(tickerShareDescOf(r)).toContain("Beat 1 of its last 4, 2 in line");
   });
 });
 
 const tickerShareDescOf = (r: any) => tickerShareDesc("Marvell", r);
+
+describe("cards and AI facts carry the in-line count (0151)", () => {
+  const base = { symbol: "MRVL", name: "Marvell", when: "Thu, Mar 4", session: "amc" as const, move: 6, epsE: 1.2, beats: 1, total: 4 };
+  it("the share card labels the in-line reports above '1 of 4'", () => {
+    const svg = cardSvg({ ...base, inLine: 2 });
+    expect(svg).toContain("BEATS · 2 IN LINE");
+    expect(svg).toContain(">1 of 4<");
+    expect(cardSvg(base)).toContain("BEAT RECORD");
+  });
+  it("the story card says it in the label, keeping the value short", () => {
+    const svg = storyTickerSvg({ ...base, does: "Chips", grade: "B", inLine: 2 });
+    expect(svg).toContain("QUALITY GRADE · BEAT RECORD · 2 IN LINE");
+    expect(svg).toContain("B · 1 of 4");
+  });
+  it("the AI facts name the in-line reports", () => {
+    const facts = factsFor("ticker", { symbol: "MRVL", beatRate: { beats: 1, total: 4, inLine: 2 } }).join("\n");
+    expect(facts).toContain("Beat the EPS estimate in 1 of the last 4 reports (2 came in line");
+  });
+});

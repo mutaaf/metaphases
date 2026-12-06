@@ -1553,7 +1553,7 @@ const MIN_BEAT_RECORD = 2;
  * (`tk:stale:v17:SYM`, 24 h) stands in for it, marked as an earlier read. `ttl` is what both cache layers use. Bumped for 0139 (copies from before it carry BMO/BNS feed actuals as a beat; v14: RY/TD/CM and any unsettled non-dollar feed actual; v15: Nasdaq's dollar pair as CM/RY's beat; v16: 0149, copies from before it quote CHWY's GAAP estimate unlabelled; v17: 0151, copies from before it count in-line reports as beats or misses), 0106 (copies from before it carry Finnhub's raw cap label) and 0073 (the cap scaled to the last close, with `capAt`).
  */
 async function tickerEntry(symbol: string, env: Env, ctx: ExecutionContext): Promise<{ data: TickerResponse; ttl: number }> {
-  const key = new Request(`https://cache.metaphases.internal/${encodeURIComponent(`tk:v11:${symbol}`)}`);
+  const key = new Request(`https://cache.metaphases.internal/${encodeURIComponent(`tk:v12:${symbol}`)}`);
   const staleKey = new Request(`https://cache.metaphases.internal/${encodeURIComponent(`tk:stale:v17:${symbol}`)}`);
   const hit = await caches.default.match(key);
   if (hit) { const data = (await hit.json()) as TickerResponse; return { data, ttl: sheetTtl(data) }; }
@@ -2110,6 +2110,13 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   const setup = chart && chart.c.length > 60
     ? setupGrade({ close: chart.c, high: chart.h, low: chart.l, beatRate: beatRate && decided >= MIN_BEAT_RECORD ? record.beats / decided : null })
     : { score: null, grade: null, factors: [], trend: "—", rsi: null, atrPct: null, from52wHigh: null };
+  // 0151 review: the grade (frozen) labels its input "Beat rate"; when in-line reports are left out of it, say so on
+  // the sheet, so "50%" beside "1/4 beats · 2 in line" reads as beats over beats and misses.
+  if (record.inLine) setup.factors = setup.factors.map((f) => f.key !== "track" ? f : {
+    ...f,
+    ...(decided < MIN_BEAT_RECORD ? { why: "Its recent reports mostly came in line with the estimate, so there's no beat-or-miss habit to judge." } : {}),
+    inputs: f.inputs.map((i) => (i.label === "Beat rate" ? { ...i, label: "Beat rate (in line left out)" } : i)),
+  });
 
   let street: TickerResponse["street"] = null;
   if (recs?.length) {
@@ -2810,7 +2817,7 @@ async function storyCard(kind: string, req: Request, env: Env, ctx: ExecutionCon
   const fallback = () => env.ASSETS.fetch(new Request(new URL(`${BASE}/og.png`, req.url), req));
   try {
     const day = iso(todayNY());
-    const svg = await cached(`story:svg:v9:${kind}:${day}`, 21600, ctx, async () => {
+    const svg = await cached(`story:svg:v10:${kind}:${day}`, 21600, ctx, async () => {
       if (kind === "kids") return storyKidsSvg();
       const rc = kind.match(/^kids-recap:(\d+)\.(\d+)\.(\d+)\.(n|-?[\d.]+)\.(\d)$/);
       if (rc) {

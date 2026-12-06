@@ -56,7 +56,7 @@ ${lines(wrap(d.does, 34), 96, 770, 40, 54, `font-family="Schibsted Grotesk" fill
 ${lines(wrap(d.headline ?? `Reports ${d.when}`, 26), 96, 960, 72, 80, `font-family="Instrument Serif" font-style="italic" fill="${ACCENT}"`)}
 ${d.stat ? stat(1180, d.stat.label, d.stat.value) : stat(1180, "WALL STREET EXPECTS", d.epsE != null ? `${epsIn(d.epsE, d.cur)} a share${d.estTag ? ` (${d.estTag})` : ""}` : "—")}
 ${stat(1350, "USUALLY MOVES", d.move != null ? `±${d.move.toFixed(1)}%` : "—")}
-${stat(1520, "QUALITY GRADE · BEAT RECORD", `${d.grade ?? "—"} · ${d.beats != null && d.total ? `${d.beats} of ${d.total}${d.inLine ? `, ${d.inLine} in line` : ""}` : "—"}`)}`;
+${stat(1520, `QUALITY GRADE · BEAT RECORD${d.inLine && d.beats != null && d.total ? ` · ${d.inLine} IN LINE` : ""}`, `${d.grade ?? "—"} · ${d.beats != null && d.total ? `${d.beats} of ${d.total}` : "—"}`)}`;
   return frame("This week's report", body);
 }
 
