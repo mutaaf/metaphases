@@ -2007,6 +2007,15 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     // `basis: "differs"`, the calendar's `ob`), so the sheet never grades it either (CRDO: $1.03 → $0.86 read −16.5%).
     if (isLast(date) && lastE.offBasis && h.epsA != null) Object.assign(h, { surprisePct: null, basis: "differs" as const });
     if (splitOut && h.epsA != null) Object.assign(h, { surprisePct: null, basis: "differs" as const });
+    // 0152: a dollar report the company's release settled (`data/settled-figures.json`) is that pair here too, whatever
+    // either feed said: EIX's Finnhub $0.14 put "versus $0.14 last quarter" in The Read beside the release's core $1.92.
+    // The calendar (applySettledFigures) and the non-dollar sheets (0139) already read the file.
+    const filedH = usd ? settledNearDay(symbol, date, today) : undefined;
+    if (filedH && filedH.currency === currency) {
+      const { basis: _b, ...rest } = h as Reaction & { basis?: "differs" };
+      history.push(keep(judgeReaction({ ...rest, epsE: filedH.est, epsA: filedH.eps, surprisePct: surprisePct(filedH.est, filedH.eps) } as Reaction, null, reit, undefined, true), filedH.eps));
+      return;
+    }
     history.push(h);
   });
   // 0096: Nasdaq's own pairs on a GAAP-style basis (SNOW, ZS, CRWD, ASAN) beside an adjusted next estimate: not a
