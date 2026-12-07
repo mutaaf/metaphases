@@ -62,7 +62,7 @@ const get = async (path: string) => {
 describe("data/settled-figures.json: the 0152 sweep entries", () => {
   it("WMB Q3 2026 is the release's adjusted $0.54 against $0.5516; LEU is its adjusted −$0.46 against −$0.36", () => {
     expect(FIGS.WMB?.find((f) => f.date === "2026-11-02")).toMatchObject({ eps: 0.54, est: 0.5516, currency: "USD", basis: "adjusted" });
-    expect(FIGS.LEU?.find((f) => f.date === "2026-11-04")).toMatchObject({ eps: -0.46, est: -0.36, currency: "USD", basis: "adjusted" });
+    expect(FIGS.LEU?.find((f) => f.date === "2026-11-04")).toMatchObject({ eps: -0.46, est: -0.36, currency: "USD", basis: "adjusted", rev: 55500000 });
   });
 });
 
@@ -73,9 +73,14 @@ describe("worker /api/calendar on the settled days (0152 sweep)", () => {
     const wmb = (await get("/api/calendar?from=2026-11-02&to=2026-11-02")).events.find((e: any) => e.s === "WMB");
     expect(wmb).toMatchObject({ eA: 0.54, eE: 0.5516 });
     expect(wmb.nA).toBeUndefined();
+    expect(wmb.pr).toBeUndefined();
+    // The release prints the feed's revenue ("Total revenues 3,223"), so the row keeps it (review).
+    expect(wmb).toMatchObject({ rA: 3223000000, rE: 2922083772 });
     const leu = (await get("/api/calendar?from=2026-11-04&to=2026-11-04")).events.find((e: any) => e.s === "LEU");
     expect(leu).toMatchObject({ eA: -0.46, eE: -0.36 });
     expect(leu.nA).toBeUndefined();
+    expect(leu.pr).toBeUndefined();
+    expect(leu.rA).toBe(55500000);
   });
 });
 
@@ -109,5 +114,14 @@ describe("worker /api/ticker (0152 sweep)", () => {
     expect(read).toContain("-$0.46 last quarter");
     expect(read).not.toContain("0.66");
     expect(read).not.toContain("1.41");
+  });
+});
+
+describe("validateFigures: rev (0152 sweep review)", () => {
+  it("refuses a revenue in millions, a zero or a string", async () => {
+    const { validateFigures } = await import("../../shared/settledFigures");
+    const base = { date: "2026-11-02", quarter: 3, year: 2026, eps: 0.54, est: 0.5516, currency: "USD", basis: "adjusted", filing: "0000107263-26-000035", source: "https://www.sec.gov/x.htm", checked: "2026-12-07" };
+    expect(validateFigures({ WMB: [{ ...base, rev: 3223000000 }] }, "2026-12-07")).toEqual([]);
+    for (const rev of [3223, 0, "3,223"]) expect(validateFigures({ WMB: [{ ...base, rev }] }, "2026-12-07")).toHaveLength(1);
   });
 });

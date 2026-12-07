@@ -29,6 +29,9 @@ export interface SettledFigure {
   /** https URL of the release or the filing's exhibit. */
   source: string;
   checked: string; // YYYY-MM-DD the source was read
+  /** 0152 sweep: the release's own total revenue, in `currency` units (WMB "Total revenues 3,223" → 3223000000).
+   *  Without it a settled report shows no revenue actual (the feed's figure is the vendor's, 0139 bounce 2). */
+  rev?: number;
   note?: string;
 }
 export type SettledFigures = Record<string, SettledFigure[]>;
@@ -63,7 +66,7 @@ export function settledRow<T extends Partial<EarningsEvent>>(e: T, f: SettledFig
   const { nA: _nA, nE: _nE, ob: _ob, fu: _fu, od: _od, pf: _pf, nx: _nx, pr: _pr, ec: ec, ...rest } = e;
   // A revenue estimate in the pair's other currency (none today: Nasdaq's dollar pair drops it) never stays beside it.
   const sameCur = (ec ?? home) === f.currency;
-  return { ...rest, eA: f.eps, eE: f.est, rA: null, ...(sameCur ? {} : { rE: null }), ...(f.currency !== home ? { ec: f.currency } : {}) } as T;
+  return { ...rest, eA: f.eps, eE: f.est, rA: f.rev ?? null, ...(sameCur ? {} : { rE: null }), ...(f.currency !== home ? { ec: f.currency } : {}) } as T;
 }
 
 /**
@@ -110,6 +113,7 @@ export function validateFigures(raw: unknown, today: string): string[] {
       if (!["adjusted", "reported"].includes(v.basis)) bad("basis must be adjusted or reported");
       if (typeof v.filing !== "string" || !ACCESSION.test(v.filing)) bad("filing must be the 6-K or 8-K accession number (0001193125-26-484394)");
       if (typeof v.source !== "string" || !/^https:\/\/[^\s]+\.[^\s]+/.test(v.source)) bad("source must be an https URL of the release or filing");
+      if (v.rev !== undefined && (typeof v.rev !== "number" || !Number.isFinite(v.rev) || v.rev <= 0 || v.rev < 1e5)) bad("rev must be the release's total revenue in currency units (3223000000, not 3,223 millions)");
       if (typeof v.checked !== "string" || !ISO.test(v.checked)) bad("checked must be YYYY-MM-DD");
       else if (v.checked < v.date) bad("checked before the report came out");
       else if (v.checked > today) bad(`checked ${v.checked} is in the future`);

@@ -1895,7 +1895,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   if (outcome && filed && filed.currency === currency) {
     // Bounce 2: against the settled consensus too, so no colo's revised or dollar estimate gives another verdict.
     const { nA: _nA, nE: _nE, pr: _pr, ...row } = outcome.row;
-    outcome = { kind: "reported", row: { ...row, eA: filed.eps, eE: filed.est, rA: null } };
+    outcome = { kind: "reported", row: { ...row, eA: filed.eps, eE: filed.est, rA: filed.rev ?? null } };
   } else if (outcome && !filed && unvouchedFeedFigures(symbol, currency, outcome.row, today)) {
     // 0139 reopened: a non-dollar feed figure the release hasn't settled (CM CA$2.624576 vs C$2.58) is never shown or
     // graded: the sheet says what the calendar row says, figures pending.
