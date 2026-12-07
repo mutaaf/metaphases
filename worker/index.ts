@@ -6,6 +6,8 @@
 // Every route is "graceful in failure" (Compass UX principle #2/#3): partial data + warnings, never a blank 500.
 import { profileCap } from "../shared/marketCap";
 import universe from "../data/universe.json";
+import etfHoldings from "../data/etf_holdings.json";
+import { healthData } from "../shared/dataFreshness";
 import type { CalendarResponse, EarningsEvent, MacroResponse, Session, TickerResponse, Reaction, MoodComponent, MacroEvent } from "../shared/types";
 import { compassGrade, setupGrade, rsi, sma } from "../shared/grades";
 import { FOMC, HOLIDAYS } from "../shared/market";
@@ -2911,7 +2913,9 @@ async function health(env: Env, ctx: ExecutionContext): Promise<Response> {
     probe("ticker", async () => { const d = await tickerData("AAPL", env, ctx); if (!d.profile && !d.quote) throw new Error("empty sheet"); }),
   ]));
   const ok = sources.every((x) => x.ok);
-  return new Response(JSON.stringify({ ok, build: env.CF_VERSION?.id ?? "dev", deployedAt: env.CF_VERSION?.timestamp ?? null, universe: Object.keys(U).length, sources, asOf: new Date().toISOString() }), {
+  // 0146: committed data files' age. A stale file is a warning for agents and the operator, not an outage, so it
+  // doesn't change `ok` or the status code.
+  return new Response(JSON.stringify({ ok, build: env.CF_VERSION?.id ?? "dev", deployedAt: env.CF_VERSION?.timestamp ?? null, universe: Object.keys(U).length, sources, ...healthData(etfHoldings as { asOf?: string }, U, today), asOf: new Date().toISOString() }), {
     status: ok ? 200 : 503, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
   });
 }

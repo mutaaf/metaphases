@@ -79,7 +79,7 @@ The thresholds in `shared/grades.ts` must stay identical to Market Digest's `GRA
 
 ## Production
 - **Live:** https://mutaafaziz.com/metaphases/ (Worker route `mutaafaziz.com/metaphases*`; the base path `/metaphases/` is an invariant, so never hard-code root-relative URLs: use `href()` and `BASE` from `src/lib/router.ts`).
-- **Health:** `GET /metaphases/api/health` returns 200 with `{ok, build, sources[]}` when every upstream answers, otherwise 503 naming the broken source.
+- **Health:** `GET /metaphases/api/health` returns 200 with `{ok, build, sources[]}` when every upstream answers, otherwise 503 naming the broken source. `data[]` gives each weekly-refreshed file's `asOf` and `ageDays`; `stale` lists any older than 10 days (13 for the universe, whose `mcAt` lags its run; a warning: it doesn't change `ok`).
 - **Deploys:** every green commit on `main` deploys automatically within about 10 minutes. Today that's the operator's Mac: launchd job `com.mutaaf.metaphases.autodeploy` runs `scripts/autodeploy.sh` from `~/projects/.bin/`, using a dedicated clone at `~/projects/metaphases-deploy`. It will be Cloudflare Workers Builds once connected. To verify a merge, wait up to 15 minutes for `build` in `/api/health` to change. If it hasn't changed after 30 minutes, say so in your final line and don't retry.
 
 ## Definition of done (every PR)

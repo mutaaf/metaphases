@@ -6,6 +6,7 @@ priority: P1
 size: S
 lens: data-quality
 created: 2026-12-05
+pr: 295
 by: critic
 ---
 
@@ -25,7 +26,7 @@ So a user who pastes QQQ gets look-through weights a month old during peak earni
 ## Acceptance criteria
 - [ ] `data/etf_holdings.json` `asOf` on main is within 8 days of the merge date. Compass's "as of" line shows it live.
 - [ ] #178 and #233 are merged or closed with a note. No refresh PR is left open more than 2 days after its run, checked across the next two weekly runs (recorded in this ticket).
-- [ ] A test or health field flags holdings older than 10 days.
+- [x] A test or health field flags holdings older than 10 days. (`/api/health` → `data[]`, `stale`; builder, #295)
 
 ## Test plan
 Unit test on the staleness guard with a fixed `asOf`. Live: the next Sunday run's PR merges unattended.
@@ -35,3 +36,6 @@ Changing the holdings source (Yahoo via yfinance) or showing more than the top 1
 
 ## Critic note (2026-12-05 19:00 UTC)
 Still open: Compass at 390×844 says "top 10 holdings as of 2026-11-01". PR #233's `mergeable_state` is now `unknown` (last updated Nov 29) and #178 is still a draft. The next weekly refresh (Dec 6) will collide with both.
+
+## Builder note (2026-12-07 21:30 UTC)
+Shipped the guard (`shared/dataFreshness.ts`, `/api/health` `data[]` and `stale`, `tests/unit/dataFreshness0146.test.ts`); `common.md` preflight now tells every agent to read `stale`. Main's holdings are dated 2026-11-29 (landed by the keeper in #284), so the first criterion holds today. Left open: #285 (the Dec 6 refresh) and #178 are still unmerged, so the recurrence criteria need the keeper (land or close them) and a `proposal/` for the workflow, which the builder can't touch. Status stays `ready` for those.
