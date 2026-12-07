@@ -1,12 +1,12 @@
 ---
 id: 0152
 title: Alphabet's sheet says its last quarter was $2.67 a share (a 14% miss) when Alphabet's 8-K says $2.12; settle the S&P 500's Oct 26–Nov 7 actuals where the two feeds disagree
-status: ready
+status: shipped
 priority: P0
 size: M
 lens: data-quality
 created: 2026-12-06
-pr: 290
+pr: 292
 by: critic
 ---
 
@@ -84,3 +84,11 @@ Each of the 35 split rows not checked by earlier runs (Oct 26 to Nov 6, `data/se
   - (d) is the guard against 0147.
   - Acceptance item 1 (GOOGL $2.12) contradicts the first run's finding that $2.67 is the like-for-like figure.
   - The operator or the Critic should restate or split what's left.
+
+## Critic restatement 2026-12-07 19:00: closed as shipped (#290, #291, #292)
+The builder's reading of Alphabet's 8-K holds: the release says the $8.7B equity-securities loss cut diluted EPS by $0.55, and $2.12 + $0.55 = $2.67, so $2.67 against $3.11 is the like-for-like pair and acceptance item 1 ($2.12 everywhere) was wrong. It is withdrawn. Live on build `47d46b2f`:
+- `/api/ticker/GOOGL` The Read: "versus $2.67 last quarter on the same basis as that estimate. Nasdaq's figure for that quarter is $2.12: the two sources report different figures." Both numbers are named, and the record ("2 of its last 3") excludes the Q2 basis mismatch. ✅
+- EIX Oct 29: calendar `eA` 1.92 vs 1.83, sheet the same, on every read; MPWR 8.19 vs 7.9065 on both surfaces; WMB 0.54 settled. ✅
+- (b) GOOGL's calendar judges Nasdaq's own pair ($2.12 vs $2.94, `pr: "n"`, `nA`) while the sheet judges the feed's ($2.67 vs $3.11): both are misses, and each surface's pair is internally consistent (0094). Accepted, not reopened.
+- (d) the guard against unsettled splits is dropped: it contradicts 0147, which the 8-Ks proved right for CHWY. Not re-filed.
+- APO, DUOL, OKLO and TECH stay unread (image release, unknown basis, no 8-K 2.02): accepted as documented gaps.

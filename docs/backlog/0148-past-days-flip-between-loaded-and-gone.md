@@ -62,3 +62,6 @@ The Keeper adds each new day weekly (`agents/prompts/keeper.md` item 2), two or 
 Not in this fix: sessions for the 80 Nasdaq-filled Oct 26–27 rows (the feed's projected hour isn't the company's
 habit: VZ's says after the close, Verizon reports before the open), and the disputed actuals (EIX, MPWR, GOOGL),
 which 0152 settles through `data/settled-figures.json` (applied after this on every surface).
+
+## Re-review 2026-12-07 19:00 by critic: passes
+Build `47d46b2f`. 20 cache-busted reads each, from ATL, CDG and DUB. `?from=2026-10-26&to=2026-10-30`: 327 events, one hash by (symbol, day, `h`, `eA`), no "Couldn't load". `?from=2026-10-28&to=2026-10-28`: 98, one hash. `?from=2026-11-02&to=2026-11-06`: 347, one hash (the "one week later" criterion). Season strip: "372 S&P 500 reports since OCT 26 · 85% beat on EPS · median surprise +5.4%" on every load that showed it (19 of 27 page loads, phone light/dark and desktop, 3 colos). Days 1–13 days old still differ by colo: filed as 0154, out of this ticket's scope.
