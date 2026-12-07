@@ -5,6 +5,7 @@
 // keep no session (Nasdaq gives none for a past day, and the feed's projected hour isn't the company's habit: VZ
 // reports before the open, its projection says after the close). Days already in the file are
 // left alone unless --force: a settled day doesn't change, and a wrong figure is corrected in data/settled-figures.json.
+// (--force re-reads production, which serves a settled day from this file: it only helps for days younger than that.)
 //
 // Run: npm run settle:days [-- --from 2026-10-26] [-- --through 2026-11-23] [-- --reads 6] [-- --force] [-- --dry]
 // The Keeper runs it weekly (agents/prompts/keeper.md), so each day is captured two or three times before the feed's
@@ -12,6 +13,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { dayCacheRow, SETTLED_MIN_AGE_DAYS, validateSettledDays, type SettledDaysFile } from "../shared/settledDays";
 import type { EarningsEvent } from "../shared/types";
+import { isTradingDay } from "../shared/feedHorizon";
 
 const FILE = new URL("../data/settled-days.json", import.meta.url);
 const arg = (k: string) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : undefined; };
@@ -64,9 +66,18 @@ for (const w of weeks) {
     const shapes = new Set(byRead.map((r) => sig(r.rows)));
     const colos = [...new Set(reads.map((r) => r.colo))].join("/");
     if (!byRead.length) { report.push(`${d}: skipped, every read (${reads.length}) warned about it`); continue; }
-    // Most feed rows first (a Finnhub copy beats a Nasdaq fill: sessions, revenue, every tracked name), then most rows.
-    const best = byRead.sort((a, b) => b.rows.filter((e) => !e.ns).length - a.rows.filter((e) => !e.ns).length || b.rows.length - a.rows.length)[0];
-    if (!best.rows.length && weekday(d)) { report.push(`${d}: skipped, no rows in any read`); continue; }
+    if (!isTradingDay(d)) { file.days[d] = []; wrote++; report.push(`${d}: market closed, settled empty`); continue; }
+    // Most feed rows first (a Finnhub copy beats a Nasdaq fill: sessions, revenue, every tracked name), then most rows,
+    // then most actuals and sessions.
+    const score = (rows: EarningsEvent[]) => [rows.filter((e) => !e.ns).length, rows.length, rows.filter((e) => e.eA != null).length, rows.filter((e) => e.h).length];
+    const cmp = (a: number[], b: number[]) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return b[i] - a[i]; return 0; };
+    byRead.sort((a, b) => cmp(score(a.rows), score(b.rows)));
+    const best = byRead[0];
+    if (!best.rows.length) { report.push(`${d}: skipped, no rows in any read`); continue; }
+    // Reads that tie on every count but differ in figures or sessions are the colo split this file exists to end:
+    // don't pick one by order. Re-run later, or settle by hand with --force.
+    const ties = new Set(byRead.filter((r) => cmp(score(r.rows), score(best.rows)) === 0).map((r) => sig(r.rows)));
+    if (ties.size > 1 && !flag("force")) { report.push(`${d}: skipped, ${ties.size} equally full reads disagree (${colos})`); continue; }
     const seen = new Set<string>();
     const rows = best.rows
       .map((e) => dayCacheRow(e as EarningsEvent & Record<string, unknown>))

@@ -36,6 +36,15 @@ describe("settledDayRows", () => {
     expect(settledDayRows(file, "2026-10-28", "2026-10-31")).toBeNull();
     expect(SETTLED_MIN_AGE_DAYS).toBeGreaterThanOrEqual(7);
   });
+  it("review: not while a live company date sits within a week of it (its feed row crosses days)", () => {
+    expect(settledDayRows(file, "2026-10-28", "2026-12-07", ["2026-11-03"])).toBeNull();
+    expect(settledDayRows(file, "2026-10-28", "2026-12-07", ["2026-10-21"])).toBeNull();
+    expect(settledDayRows(file, "2026-10-28", "2026-12-07", ["2026-11-24"])).toHaveLength(1);
+  });
+  it("review: an empty list only on a market holiday", () => {
+    expect(validateSettledDays({ days: { "2026-11-26": [] } })).toEqual([]);
+    expect(validateSettledDays({ days: { "2026-11-25": [] } }).join()).toMatch(/no rows on a trading day/);
+  });
   it("a day the file doesn't hold is null (the caches and the fill answer as before)", () => {
     expect(settledDayRows(file, "2026-10-27", "2026-12-07")).toBeNull();
     expect(settledDayRows(null, "2026-10-28", "2026-12-07")).toBeNull();

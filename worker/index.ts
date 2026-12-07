@@ -302,7 +302,7 @@ async function staleCopy(day: string): Promise<EarningsEvent[] | null> {
 /** The day's last good copy if it has rows; an empty copy counts as none. */
 const staleRows = async (day: string) => (await staleCopy(day)) ?? [];
 /** 0148 bounce 1: a settled day's committed rows (`data/settled-days.json`), else null. Read before any cache. */
-const settledDay = (day: string) => settledDayRows(SETTLED_DAYS, day, iso(todayNY()));
+const settledDay = (day: string) => { const today = iso(todayNY()); return settledDayRows(SETTLED_DAYS, day, today, Object.values(activeOverrides(OVERRIDES, today)).map((o) => o.date)); };
 /** A day's rows as a neighbour read sees them: the committed settled copy (every colo the same), else this colo's day
  *  cache, else (with `stale`) its last good copy. Null when none answers; an unreadable copy says nothing. */
 async function cachedDayRows(day: string, stale = true): Promise<EarningsEvent[] | null> {
