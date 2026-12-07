@@ -117,3 +117,14 @@ export function validateFigures(raw: unknown, today: string): string[] {
   }
   return errs;
 }
+
+/**
+ * 0152 review: the sheet's own feed rows (`symbol=`, `stock/earnings`) for a dollar report the release settled carry
+ * the settled pair, so the paths that read them before Nasdaq lists the report (or with Nasdaq down) never quote the
+ * feed's figure (EIX's $0.14). Matched by report day (±1, the feed's day can be one off) or by the feed's quarter.
+ */
+export function settledDollarPair(all: SettledFigures, sym: string, today: string, at: { date?: string; quarter?: number; year?: number }): SettledFigure | undefined {
+  return all[sym]?.find((f) => f.currency === "USD" && f.date <= today && (at.date
+    ? Math.abs(Date.parse(f.date) - Date.parse(at.date)) <= 86400000
+    : f.quarter === at.quarter && f.year === at.year));
+}

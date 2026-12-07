@@ -33,7 +33,7 @@ import { applySettledEvents, applySettledRows, settledHour, type SettledSessions
 import figuresFile from "../data/settled-figures.json" with { type: "json" };
 import basisFile from "../data/eps-basis.json" with { type: "json" };
 import { BASIS_LABEL, estimateBasis, readBasis, type EpsBasisList } from "../shared/epsBasis";
-import { applySettledFigures, settledEps, settledRow, unvouchedFeedFigures, type SettledFigure, type SettledFigures } from "../shared/settledFigures";
+import { applySettledFigures, settledDollarPair, settledEps, settledRow, unvouchedFeedFigures, type SettledFigure, type SettledFigures } from "../shared/settledFigures";
 import { admitUntracked, capsGrow, capUsd, foldCaps, mergeCapDocs, nasdaqDayCaps, type CapDoc, type NqCaps } from "../shared/untrackedGate";
 import { mergeShare, NQW_STALE_MS, shareBudgetLeft, shareDocOk, sharedDays, shareGrows, staleDays, type NqShareDay, type NqShareDoc } from "../shared/nqShare";
 import { activeOverrides, applyToEvents, applyToRows, carryEstimates, closedDay, fillFromSheets, flagClosed, hasOpenOverrideRow, newestEstimates, overrideSession, sheetEstimateOf, SHEET_ESTIMATE_KEEP_DAYS, withSheetEstimate, type DateOverrides, type SheetEstimates } from "../shared/dateOverrides";
@@ -1648,6 +1648,10 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   const epsSeries: unknown = metric?.series?.quarterly?.eps;
   const quarterly = Array.isArray(epsSeries) ? { ...metric.series.quarterly, eps: epsSeries.map((p) => ({ ...p, v: shareEps(symbol, p.v) })) } : metric?.series?.quarterly;
   const cal: any[] = companyRows(symbol, upcoming?.earningsCalendar ?? [], today);
+  // 0152 review: a dollar report the release settled is that pair in the feed's own rows too, so the paths that read
+  // them (Nasdaq down: `stock/earnings`; Nasdaq not listing it yet: the `symbol=` row) never quote EIX's $0.14.
+  for (const f of listOf(surprises)) { const s = settledDollarPair(FIGURES, symbol, today, { quarter: f.quarter, year: f.year }); if (s) Object.assign(f, { actual: s.eps, estimate: s.est }); }
+  for (const r of cal) { const s = typeof r?.date === "string" && r.date <= today ? settledDollarPair(FIGURES, symbol, today, { date: r.date }) : undefined; if (s) Object.assign(r, { epsActual: s.eps, epsEstimate: s.est }); }
   // 0127: a report day the company's 8-K settled reads that session first, whatever the row or the habit says.
   const settledOn = (date: string | undefined) => settledHour(SETTLED, symbol, date, today);
   // 0080: figures on a past day the company's report history says it never reported on (PATH, Nov 12) aren't a
@@ -2012,6 +2016,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     // The calendar (applySettledFigures) and the non-dollar sheets (0139) already read the file.
     const filedH = usd ? settledNearDay(symbol, date, today) : undefined;
     if (filedH && filedH.currency === currency) {
+      sameRows.delete(h); nasdaqOnly.delete(h); // review: the replaced row is no evidence for 0096's basis test
       const { basis: _b, ...rest } = h as Reaction & { basis?: "differs" };
       history.push(keep(judgeReaction({ ...rest, epsE: filedH.est, epsA: filedH.eps, surprisePct: surprisePct(filedH.est, filedH.eps) } as Reaction, null, reit, undefined, true), filedH.eps));
       return;

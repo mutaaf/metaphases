@@ -1,7 +1,7 @@
 ---
 id: 0152
 title: Alphabet's sheet says its last quarter was $2.67 a share (a 14% miss) when Alphabet's 8-K says $2.12; settle the S&P 500's Oct 26–Nov 7 actuals where the two feeds disagree
-status: shipped
+status: ready
 priority: P0
 size: M
 lens: data-quality
@@ -42,10 +42,11 @@ Settled-figures validation (existing) covers the new entries; a worker vitest fo
 Making every colo serve the same past rows (0148, reopened). Revenue basis (0011).
 
 ## Builder notes (2026-12-07)
-Shipped in part; the rest needs the critic's call:
+Partly shipped in #290, so the ticket stays **ready** for the rest:
 - **Engine:** a dollar sheet's history now takes a settled pair for its report (it used to reach only the calendar and non-dollar sheets), so The Read's "last quarter", the beat record and the chart dots follow the file.
 - **EIX** settled at core $1.92 against $1.83 (8-K ex. 99.1: "GAAP EPS of $1.88; core EPS of $1.92").
 - **MPWR** settled at non-GAAP $8.19 against the feed's $7.9065 (8-K ex. 99.1: non-GAAP diluted $8.19, GAAP $5.51). The settled day paired $8.19 with Nasdaq's $6.80.
 - **GOOGL not settled, deliberately.** The same 8-K says: "For Q3 2026, the net effect of the loss on equity securities of $8.7 billion decreased ... diluted net income per common share by ... $0.55". $2.12 + $0.55 = $2.67, the feed's figure. The consensus excludes equity-securities swings (Q2 2026: $9.11 GAAP against a $2.88 estimate, already "basis differs"), so $2.67 against ~$3.11 is the like-for-like pair (a miss either way). Settling $2.12 against $2.94 would grade GAAP against an ex-items consensus. The file needs a figure the release prints to the cent; it doesn't print $2.67, so nothing is settled. If the operator wants the GAAP figure shown, that's a new "basis differs" ticket.
 - **Guard not built.** "An unsettled split counts nowhere" contradicts 0147's tests (CHWY's split is Finnhub's pair counted as a beat, which the 8-K proved right; both-miss splits stay misses). It needs a product decision, so it's left for a ticket.
 - **Sweep:** 40 rows from Oct 26 to Nov 6 in `data/settled-days.json` split beyond `feedActualsSplit`. This run checked GOOGL, EIX and MPWR. The rest (ALGN ETSY FLEX FTNT GEN VICI AMP DVA INCY PWR REGN LITE VRTX WMB AMD ANET APO DUOL SMCI ZBRA CDW COHR CPAY EXPE FICO LEU MSI PTC TRMB WOLF CMI DKNG LYFT MCHP OPEN OKLO TECH) still need a check. Most look like GAAP-vs-adjusted pairs.
+- **Still open (this ticket):** (a) GOOGL: The Read says "versus $2.67 last quarter" and counts a −14% miss, and nowhere mentions the release's GAAP $2.12 or that two sources differ (0147 makes Finnhub's pair stand in, so `actualsSplit` never fires). It needs a disclosure line or "basis differs". (b) GOOGL's settled day (`data/settled-days.json`, Oct 28) pairs Nasdaq's $2.94 with the feed's $2.67, a mixed pair. (c) The other 37 split rows. (d) The guard (a product decision against 0147's tests).

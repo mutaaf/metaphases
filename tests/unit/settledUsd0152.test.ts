@@ -87,6 +87,28 @@ describe("worker /api/ticker/EIX (0152)", () => {
   });
 });
 
+describe("worker /api/ticker/EIX: the paths that don't go through Nasdaq's table (0152 review)", () => {
+  const next = { symbol: "EIX", date: "2027-02-24", hour: "amc", quarter: 4, year: 2026, epsEstimate: 1.33, epsActual: null, revenueEstimate: 4.6e9, revenueActual: null };
+  it("Nasdaq down: the feed's four quarters carry the settled $1.92", async () => {
+    calRows = [next];
+    surprises = [{ period: "2026-09-30", quarter: 3, year: 2026, estimate: 1.83, actual: 0.14 }, { period: "2026-06-30", quarter: 2, year: 2026, estimate: 1.2, actual: 1.29 }];
+    nqSurprise = [];
+    const r = await get("/api/ticker/EIX");
+    expect(r.history.some((h: any) => h.epsA === 0.14)).toBe(false);
+    expect((r.read as string[]).join(" ")).not.toContain("0.14");
+  });
+  it("Nasdaq hasn't listed the report yet: the feed's dated row carries the settled $1.92", async () => {
+    calRows = [{ symbol: "EIX", date: "2026-10-29", hour: "amc", quarter: 3, year: 2026, epsEstimate: 1.83, epsActual: 0.14, revenueEstimate: 5.4e9, revenueActual: 4.9e9 }, next];
+    surprises = [];
+    nqSurprise = [row("Jun 2026", "7/30/2026", 1.29, "1.2", "7.5")];
+    const r = await get("/api/ticker/EIX");
+    expect(r.history.some((h: any) => h.epsA === 0.14)).toBe(false);
+    const read = (r.read as string[]).join(" ");
+    expect(read).not.toContain("0.14");
+    expect(read).toContain("$1.92");
+  });
+});
+
 describe("worker /api/calendar on a settled day (0152)", () => {
   it("EIX's $0.14 and MPWR's $6.80 consensus never grade: the settled pairs stand on every read", async () => {
     DAYS.days["2026-10-29"] = [
