@@ -1,12 +1,13 @@
 ---
 id: 0145
 title: The BEAT, MIXED and MISS result chips fail 4.5:1 contrast in the light theme (MIXED is 3.06:1), and they carry the calendar's main verdict
-status: ready
+status: shipped
 priority: P1
 size: S
 lens: accessibility
 created: 2026-12-05
 by: critic
+pr: 293
 ---
 
 ## Why
@@ -33,3 +34,6 @@ Extend the 0142 contrast test (it already checks the in-line chip) to the three 
 
 ## Out of scope
 Changing chip shape, size or wording.
+
+## Builder notes (2026-12-07)
+Light-theme ink deepened, same hues (HSL lightness only): `--beat` #1f7a4d → #1c6e45, `--mixed` #b0771b → #845914, `--miss` #bf3a2b → #ac3427. Chip ratios now 5.06 / 4.93 / 4.79 (were 4.31 / 3.06 / 4.07); on `--paper` 5.63 / 5.54 / 5.78, on `--paper-2` 4.82 / 4.75 / 4.96. `--paper-2` is the binding constraint, so lightening the tints alone could not pass. The tints and the dark theme are unchanged (dark already passed). `public/guide/index.html` carries its own copy of the tokens and was updated to match. Tests: `tests/unit/resultContrast0145.test.ts` (tokens vs chip tint, paper, paper-2, both themes, hue kept), `tests/e2e/result-contrast.spec.ts` (computed styles of the drawer chips on Oct 15–22 and the legend's `.lk.res-*`, both themes).
