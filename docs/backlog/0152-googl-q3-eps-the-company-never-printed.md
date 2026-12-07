@@ -55,3 +55,32 @@ Partly shipped in #290, so the ticket stays **ready** for the rest:
 - **(a) shipped (#291):** when 0147 lets the feed's whole pair stand in for Nasdaq's (GOOGL: $2.67 against $3.1081 in place of $2.12 against $2.94), The Read still names Nasdaq's figure: "versus $2.67 last quarter on the same basis as that estimate. Nasdaq's figure for that quarter is $2.12: the two sources report different figures." The 0136 wording ("in the report history") is kept for the case where the history row is Nasdaq's. Test: `tests/unit/splitDisclosed0152.test.ts`.
 - **Sweep, read this run (feed actual / Nasdaq actual / release):** FLEX 1.18 / 1.09 / adjusted $1.18, GAAP $0.70 (8-K ex. 99.1 `0000866374-26-000039`): the feed's figure is the release's adjusted EPS and Nasdaq's isn't in the release. FTNT 0.91 / 0.86 / non-GAAP $0.91, GAAP $0.86 (`0001262039-26-000024`): GAAP against adjusted, both printed. Neither is settled yet: a settled entry needs the pre-report consensus on the release's basis, and the settled day only holds Nasdaq's estimate (FLEX $0.97, FTNT $0.77). Both sheets already name both figures in The Read (0136). The other 35 rows (ALGN ETSY GEN VICI AMP DVA INCY PWR REGN LITE VRTX WMB AMD ANET APO DUOL SMCI ZBRA CDW COHR CPAY EXPE FICO LEU MSI PTC TRMB WOLF CMI DKNG LYFT MCHP OPEN OKLO TECH) are still open.
 - **Still open:** (b) GOOGL's settled day pairs Nasdaq's $2.94 with the feed's $2.67; (c) the rest of the sweep; (d) the guard, which needs a product decision against 0147; the AI facts (`worker/ai/prompts.ts`) don't carry Nasdaq's figure on a 0147 swap yet.
+
+## Builder notes (2026-12-07, third run): the sweep, (c)
+Each of the 35 split rows not checked by earlier runs (Oct 26 to Nov 6, `data/settled-days.json`) was checked against the company's 8-K item 2.02 exhibit on EDGAR. Feed / Nasdaq actuals are in brackets.
+- **Settled (the feed's figure isn't in the release):**
+  - **WMB** [0.51 / 0.54]: GAAP $0.56, adjusted $0.54 (`0000107263-26-000035`). Settled at $0.54 against the feed's adjusted $0.5516.
+  - **LEU** [−0.66 / 1.41]: GAAP diluted $1.41, adjusted loss of $0.46 (`0001628280-26-070229`). Settled at −$0.46 against −$0.36. The release also prints a normalized −$0.49 (GAAP less the warrant gain); adjusted is its headline non-GAAP figure, and no source states the consensus's basis (a miss on either). The settled day had graded Nasdaq's GAAP $1.41 against the adjusted consensus.
+  - Both carry `rev`, a new optional field holding the release's own total revenue (WMB $3,223M, LEU $55.5M, both equal to the feed's), so settling no longer hides a correct revenue actual. EIX and MPWR have no `rev` yet.
+  - Test: `tests/unit/settledSweep0152.test.ts`.
+- **The feed's figure is the release's adjusted (non-GAAP) EPS; Nasdaq's is a normalized figure the release doesn't print:**
+  - ALGN 2.80, GEN 0.74, PWR 6.06, REGN 20.07, LITE 4.57, VRTX 4.76, AMD 2.09, ANET 1.20, SMCI 1.81, ZBRA 4.95, COHR 2.09, CPAY 7.54, EXPE 9.39, FICO 11.10, MSI 4.69, PTC 2.03, TRMB 0.86, WOLF −2.03, CMI 8.25, MCHP 0.97, INCY −3.60 (GAAP −3.86).
+  - AMP 11.26 (adjusted operating; Nasdaq's 12.07 is "excluding unlocking", also printed).
+  - CDW 3.26 (non-GAAP; GAAP 2.46).
+  - The sheet's pair is coherent. The calendar's settled-day pair is Nasdaq's own (0094), and nothing is settled.
+- **The feed's figure is the release's GAAP EPS:**
+  - ETSY 1.00 (diluted, continuing operations; no adjusted EPS printed).
+  - DVA 3.40 (Nasdaq's 3.82 is also printed).
+  - OPEN −0.23 (Nasdaq's −0.18 is a prior quarter's figure in the same table).
+  - DKNG −0.94.
+  - LYFT −0.03.
+  - VICI 0.31 is GAAP for a REIT whose consensus is AFFO $0.62 (Nasdaq's). The sheet already marks it "basis differs".
+- **Left, unreadable:**
+  - APO: the release is images, and the text holds no EPS.
+  - DUOL: the release prints GAAP $5.95 (a tax benefit; its $0.54 is the prior-year column), not the feed's 0.57, and no adjusted EPS, so the consensus's basis is unknown.
+  - OKLO and TECH: no 8-K item 2.02 within ±4 days; each filed only a 10-Q, and TECH also filed a 10-Q/A on Nov 12.
+- **(c) is done.** (b) and (d) are product decisions, and a builder can't move them alone:
+  - (b) GOOGL's settled day grades Nasdaq's own pair ($2.12 against $2.94, by design, 0094), while the sheet shows the feed's ($2.67 against $3.11) and names both (#291).
+  - (d) is the guard against 0147.
+  - Acceptance item 1 (GOOGL $2.12) contradicts the first run's finding that $2.67 is the like-for-like figure.
+  - The operator or the Critic should restate or split what's left.
