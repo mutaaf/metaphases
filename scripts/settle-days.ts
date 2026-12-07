@@ -89,6 +89,10 @@ for (const w of weeks) {
   }
 }
 
+// Review: the file is bundled into the worker, so it keeps a season and a half (the strip reads 42 days, Retrace less);
+// older days fall back to the caches as before.
+const KEEP_DAYS = 120;
+for (const d of Object.keys(file.days)) if (d < addDays(today, -KEEP_DAYS)) delete file.days[d];
 const errs = validateSettledDays(file);
 if (errs.length) { console.error(errs.slice(0, 20).join("\n")); process.exit(1); }
 const days = Object.keys(file.days).sort();
