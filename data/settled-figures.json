@@ -9,6 +9,12 @@
   "CM": [
     { "date": "2026-12-03", "quarter": 4, "year": 2026, "eps": 2.58, "est": 2.5943, "currency": "CAD", "basis": "adjusted", "filing": "0001193125-26-485984", "source": "https://www.sec.gov/Archives/edgar/data/1045520/000119312526485984/d405809dex991.htm", "checked": "2026-12-04", "note": "CIBC Q4 2026 results release (6-K ex. 99.1, accepted 12:54 UTC Dec 3, read 2026-12-04): 'Reported Diluted Earnings Per Share (EPS) $2.41 ... Adjusted Diluted EPS $2.58'. Finnhub served CA$2.624576, a figure the release doesn't print (0139)." }
   ],
+  "EIX": [
+    { "date": "2026-10-29", "quarter": 3, "year": 2026, "eps": 1.92, "est": 1.83, "currency": "USD", "basis": "adjusted", "filing": "0000827052-26-000072", "source": "https://www.sec.gov/Archives/edgar/data/827052/000082705226000072/eix-2026x0930exx991.htm", "checked": "2026-12-07", "note": "Edison International Q3 2026 release (8-K ex. 99.1, Oct 29, read 2026-12-07): 'Third-quarter 2026 GAAP EPS of $1.88; core EPS of $1.92'. Core is the basis the $1.83 consensus (Nasdaq's, the calendar's pair before the print) is set on. Finnhub served $0.14, not an EPS figure in the release (it prints 0.14 only as the year-over-year change in non-core items), and the ORD calendar copy graded it a 92% miss (0152)." }
+  ],
+  "MPWR": [
+    { "date": "2026-10-29", "quarter": 3, "year": 2026, "eps": 8.19, "est": 7.9065, "currency": "USD", "basis": "adjusted", "filing": "0001628280-26-068202", "source": "https://www.sec.gov/Archives/edgar/data/1280452/000162828026068202/mpwr-20260930xexx991.htm", "checked": "2026-12-07", "note": "Monolithic Power Systems Q3 2026 earnings commentary (8-K ex. 99.1, Oct 29, read 2026-12-07): non-GAAP diluted EPS $8.19, GAAP diluted EPS $5.51. The consensus is Finnhub's non-GAAP $7.9065 (the sheet's pair). Nasdaq's $6.03 against $6.80 is neither of the release's figures, and the settled day paired $8.19 with Nasdaq's $6.80, a +20% beat that was +3.6% (0152)." }
+  ],
   "RY": [
     { "date": "2026-12-03", "quarter": 4, "year": 2026, "eps": 4.13, "est": 4.2673, "currency": "CAD", "basis": "adjusted", "filing": "0001193125-26-485872", "source": "https://www.sec.gov/Archives/edgar/data/1000275/000119312526485872/d103278dex991.htm", "checked": "2026-12-04", "note": "Royal Bank of Canada Q4 2026 earnings release (6-K ex. 99.1, accepted 11:20 UTC Dec 3, read 2026-12-04): reported diluted EPS $4.08, 'Diluted earnings per share (in dollars) - adjusted $4.13'. Finnhub served CA$4.20788, a figure the release doesn't print (0139)." }
   ],
