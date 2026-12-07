@@ -80,6 +80,21 @@ describe("worker /api/ticker/GOOGL: an unsettled split that 0147 resolves to the
   });
 });
 
+describe("worker /api/ticker/EIX: a split on a settled report (0152 a review)", () => {
+  it("the settled pair wins and The Read names no second figure", async () => {
+    calRows = [{ symbol: "EIX", date: "2027-02-24", hour: "amc", quarter: 4, year: 2026, epsEstimate: 1.33, epsActual: null, revenueEstimate: 4.6e9, revenueActual: null }];
+    // Nasdaq's miss ($1.70 vs $1.83) splits from the feed's $1.95, so 0147 would swap in the feed's pair; the file settles $1.92.
+    surprises = [{ period: "2026-09-30", quarter: 3, year: 2026, estimate: 1.83, actual: 1.95 }];
+    nqSurprise = [row("Sep 2026", "10/29/2026", 1.7, "1.83", "-7.1")];
+    const r = await get("/api/ticker/EIX");
+    expect(r.history[0]).toMatchObject({ epsE: 1.83, epsA: 1.92 });
+    const read = (r.read as string[]).join(" ");
+    expect(read).toContain("versus $1.92 last quarter");
+    expect(read).not.toContain("Nasdaq's figure");
+    expect(read).not.toContain("1.70");
+  });
+});
+
 describe("readEstimate: the second source's figure isn't the history's (0152 a)", () => {
   it("names Nasdaq's figure without pointing at the report history", () => {
     expect(readEstimate("Alphabet", 3.23, "USD", 2.67, 2.67, 2.12)).toBe(
