@@ -187,18 +187,23 @@ export const actualsSplit = (a: number | null | undefined, b: number | null | un
  * `lastUsdEpsA` is last quarter's actual on the estimate's own basis (Finnhub's, 0058). `historyEpsA` is the
  * actual the sheet's report history shows for that quarter (Nasdaq's). 0136: when they differ, the bullet
  * names both, so one quarter never has two unexplained "last quarter" figures on one sheet; and a wide gap
- * is never set out as a like-for-like change.
+ * is never set out as a like-for-like change. `otherEpsA` (0152 a) is Nasdaq's actual for that quarter when the history
+ * row carries the feed's pair instead (0147's split), so the second figure is still named.
  */
-export function readEstimate(name: string, epsE: number | null | undefined, c: Currency | null | undefined, lastUsdEpsA: number | null | undefined, historyEpsA?: number | null): string | null {
+export function readEstimate(name: string, epsE: number | null | undefined, c: Currency | null | undefined, lastUsdEpsA: number | null | undefined, historyEpsA?: number | null, otherEpsA?: number | null): string | null {
   if (epsE == null || !Number.isFinite(epsE)) return null;
   if (!isUsd(c)) return `Wall Street expects ${epsIn(epsE, c)} a share. That's in ${currencyName(c)}, the currency ${name} reports in, so don't compare it with the US-dollar share price.`;
   if (lastUsdEpsA == null || !Number.isFinite(lastUsdEpsA)) return null;
   const head = `Wall Street expects ${epsIn(epsE, "USD")} a share, versus ${epsIn(lastUsdEpsA, "USD")} last quarter`;
   const split = actualsSplit(lastUsdEpsA, historyEpsA);
+  // 0152 (a): the history row shows the feed's pair (0147), so Nasdaq's figure for the quarter is named on its own.
+  const other = !split && actualsSplit(lastUsdEpsA, otherEpsA);
   const line = split
     ? `${head} on the same basis as that estimate. Nasdaq's figure for that quarter, in the report history, is ${epsIn(historyEpsA, "USD")}: the two sources report different figures.`
-    : `${head}.`;
-  return notLikeForLike(epsE, lastUsdEpsA) || (split && notLikeForLike(epsE, historyEpsA!))
+    : other
+      ? `${head} on the same basis as that estimate. Nasdaq's figure for that quarter is ${epsIn(otherEpsA, "USD")}: the two sources report different figures.`
+      : `${head}.`;
+  return notLikeForLike(epsE, lastUsdEpsA) || (split && notLikeForLike(epsE, historyEpsA!)) || (other && notLikeForLike(epsE, otherEpsA!))
     ? `${line} The two quarters aren't like for like (one-off items or a seasonal swing can move a single quarter), so don't read the gap as a trend.`
     : line;
 }

@@ -1929,6 +1929,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   const history: Reaction[] = [];
   // 0058: each row's actual as Finnhub reports it (the company's measure, the basis of Finnhub's upcoming estimate).
   const fhActual = new Map<Reaction, number | null>();
+  const nqSplitActual = new Map<Reaction, number>(); // 0152 (a): Nasdaq's actual where 0147 put the feed's pair in its place
   const keep = (h: Reaction, fa: unknown) => { fhActual.set(h, typeof fa === "number" && Number.isFinite(fa) ? fa : null); return h; };
   const reportedOn = (r: any) => { const [mm, dd, yy] = String(r.dateReported).split("/"); return `${yy}-${(mm ?? "").padStart(2, "0")}-${(dd ?? "").padStart(2, "0")}`; };
   const recent = rows.slice(0, 8);
@@ -1991,9 +1992,12 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     const fq = usd ? f ?? fhQuarter[i] : undefined; // review: never a home-currency pair for a dollar row
     const fqA = typeof fq?.actual === "number" ? fq.actual : null;
     let splitOut = false;
+    // 0152 (a): the actual Nasdaq printed for a report whose pair the feed's replaced (GOOGL: $2.12 beside $2.67), so
+    // The Read names the second source's figure, which the history row no longer shows.
+    let nqSplitA: number | null = null;
     if (fq && pick.epsA != null && pick.epsA === parseFloat(String(r.eps)) && feedActualsSplit(pick.epsA, fqA) && pick.surprisePct != null && pick.surprisePct < 0) {
       const fh = pickConsensus({ estimate: null, actual: null, surprisePct: null }, fq, isLast(date) ? lastSnap : null);
-      if (fh.epsE != null && fh.epsA === fqA) pick = fh;
+      if (fh.epsE != null && fh.epsA === fqA) { pick = fh; nqSplitA = parseFloat(String(r.eps)); }
       else splitOut = true;
     }
     // 0094: Nasdaq's estimate with Nasdaq's own actual is one table's pair: a turnaround is judged, not "basis differs".
@@ -2021,6 +2025,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
       history.push(keep(judgeReaction({ ...rest, epsE: filedH.est, epsA: filedH.eps, surprisePct: surprisePct(filedH.est, filedH.eps) } as Reaction, null, reit, undefined, true), filedH.eps));
       return;
     }
+    if (nqSplitA != null && Number.isFinite(nqSplitA)) nqSplitActual.set(h, nqSplitA);
     history.push(h);
   });
   // 0096: Nasdaq's own pairs on a GAAP-style basis (SNOW, ZS, CRWD, ASAN) beside an adjusted next estimate: not a
@@ -2257,7 +2262,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     : ffo ? ((pending ? pending.eE : upNext?.epsEstimate) != null ? `${name} is a REIT whose recent results came in on a different measure from the feed's estimate (usually funds from operations against net income a share), so we don't quote the estimate as the bar.` : null)
     // 0058: last quarter's actual on the upcoming estimate's basis (Finnhub's), never Nasdaq's ($2.95 vs $1.84 for AMD).
     // 0136: and the history row's own actual for that quarter, so a split between the two is named, never left unexplained.
-    : readEstimate(name, pending ? pending.eE : upNext?.epsEstimate, currency, history[0] ? fhActual.get(history[0]) ?? (reportCur ? history[0].epsA : null) : null, history[0] && !history[0].cur ? history[0].epsA : null);
+    : readEstimate(name, pending ? pending.eE : upNext?.epsEstimate, currency, history[0] ? fhActual.get(history[0]) ?? (reportCur ? history[0].epsA : null) : null, history[0] && !history[0].cur ? history[0].epsA : null, history[0] ? nqSplitActual.get(history[0]) : null);
   // 0149: an estimate on another basis from the company's headline EPS (Chewy: GAAP vs adjusted) says so, every time.
   const estBasisOf = !ffo && !duePending && !checking ? estimateBasis(EPS_BASIS, symbol) : undefined;
   const estOfBasis = pending ? pending.eE : upNext?.epsEstimate;
