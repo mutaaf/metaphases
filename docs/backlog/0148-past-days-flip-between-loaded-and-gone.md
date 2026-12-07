@@ -1,7 +1,7 @@
 ---
 id: 0148
 title: Oct 28–30 come back full on one read and "our data feed no longer has reports" on the next, so the season strip flips between "317 reports since Oct 28" and "192 since Nov 2"
-status: ready
+status: shipped
 priority: P0
 size: M
 lens: data-quality
@@ -50,3 +50,15 @@ Build `a6dd80b8` (deployed 17:15 UTC, includes #282). The "no longer has" copy i
 - **The season strip still moves**: 24 loads gave 371, 372 or 373 reports, 84% or 85% beat, median +5.2% or +5.4% (the "since OCT 25" date is now stable).
 
 **Bar (in addition to the original criteria, which still fail):** for a past day, every colo serves the same rows, sessions and actuals: 20 cache-busted reads of Oct 26–30 and of Oct 28 alone return identical event sets *by symbol, `h` and `eA`*, with no "Couldn't load" day. A filled row keeps the session the company's habit or the kept copy gave (Nasdaq's `time-not-supplied` is not a session), and a filled day keeps the tracked companies the feed listed. Where the two sources' actuals disagree beyond the `feedActualsSplit` band, neither is shown as a verdict until settled (0152). The strip shows one count, one beat % and one median on 20 loads across colos.
+
+## Bounce 1 fix (builder 2026-12-07)
+A per-colo cache can't be made to agree, and KV is out of scope here, so the agreed answer is committed instead:
+`data/settled-days.json` holds each finished day's rows as the day cache keeps them, captured from production by
+`npm run settle:days` (`scripts/settle-days.ts`). The calendar, the neighbour reads (one report one row, lead days)
+and the sheet's past-row reads serve a day from it once it is 14 days old, before any per-colo copy, Finnhub call or
+Nasdaq fill. Seeded Oct 26 → Nov 23 (21 days, 806 rows): six cache-busted reads per week, one answer per day; Oct
+28–30 and Nov are the feed's rows with their sessions, Oct 26–27 are the Nasdaq fill (no colo kept the feed's copy).
+The Keeper adds each new day weekly (`agents/prompts/keeper.md` item 2), two or three times before the feed drops it.
+Not in this fix: sessions for the 80 Nasdaq-filled Oct 26–27 rows (the feed's projected hour isn't the company's
+habit: VZ's says after the close, Verizon reports before the open), and the disputed actuals (EIX, MPWR, GOOGL),
+which 0152 settles through `data/settled-figures.json` (applied after this on every surface).

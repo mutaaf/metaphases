@@ -56,6 +56,8 @@ import { INSIGHTS_TAG, isKidsPath } from "../shared/insights";
 import { borrowHistory, CALENDAR_NEXT, isDegraded, sheetTtl, staleUsable, standIn, SHEET_DEGRADED_TTL, SHEET_STALE_TTL, SHEET_TTL, type StaleSheet } from "../shared/sheetCache";
 import { feedGoneDays, goneWarning, isGoneWarning, mustHaveRows } from "../shared/feedHorizon";
 import { nasdaqFillRows, nasdaqListsDay } from "../shared/nasdaqFill";
+import settledDaysFile from "../data/settled-days.json" with { type: "json" };
+import { settledDayRows, type SettledDaysFile } from "../shared/settledDays";
 import { rsiLine, trendLine } from "../shared/trend";
 
 interface Env {
@@ -78,6 +80,8 @@ const OVERRIDES = overridesFile as unknown as DateOverrides;
 const SETTLED = settledFile as unknown as SettledSessions;
 /** 0139: report EPS settled from the company's own release. */
 const FIGURES = figuresFile as unknown as SettledFigures;
+/** 0148 bounce 1: settled past days, the same on every colo (read at call time: tests swap the rows in). */
+const SETTLED_DAYS = settledDaysFile as unknown as SettledDaysFile;
 /** 0149: estimates on another basis from the company's headline EPS (`data/eps-basis.json`). */
 const EPS_BASIS = basisFile as unknown as EpsBasisList;
 /** Company dates (0013), then the sessions the company's filings settled (0127), on Finnhub `symbol=` rows. */
@@ -297,6 +301,18 @@ async function staleCopy(day: string): Promise<EarningsEvent[] | null> {
 }
 /** The day's last good copy if it has rows; an empty copy counts as none. */
 const staleRows = async (day: string) => (await staleCopy(day)) ?? [];
+/** 0148 bounce 1: a settled day's committed rows (`data/settled-days.json`), else null. Read before any cache. */
+const settledDay = (day: string) => settledDayRows(SETTLED_DAYS, day, iso(todayNY()));
+/** A day's rows as a neighbour read sees them: the committed settled copy (every colo the same), else this colo's day
+ *  cache, else (with `stale`) its last good copy. Null when none answers; an unreadable copy says nothing. */
+async function cachedDayRows(day: string, stale = true): Promise<EarningsEvent[] | null> {
+  const settled = settledDay(day);
+  if (settled) return settled;
+  const hit = (await caches.default.match(CAL_DAY(day)).catch(() => undefined)) ?? (stale ? await caches.default.match(CAL(`cal:stale:v3:${day}`)).catch(() => undefined) : undefined);
+  if (!hit) return null;
+  const rows = await hit.json().catch(() => null);
+  return Array.isArray(rows) ? (rows as EarningsEvent[]) : null;
+}
 /** 0118: a finished day's rows don't change, and Finnhub drops them after about a month, so a past day's last good copy
  *  is kept for a season (re-written each time it is served after the feed dropped it); a live day's for a week. */
 const STALE_PAST_TTL = 90 * 86400;
@@ -960,6 +976,9 @@ async function calendarWeek(days: string[], env: Env, ctx: ExecutionContext, hea
   const missing: number[] = [];
   const unasked: number[] = [];
   await Promise.all(days.map(async (d, i) => {
+    // 0148 bounce 1: a settled day is the committed copy on every colo: no cache read, no upstream call.
+    const settled = settledDay(d);
+    if (settled) { out[i] = { status: "fulfilled", value: settled }; return; }
     const hit = await caches.default.match(CAL_DAY(d));
     if (hit?.headers.get(GONE_HEADER)) {
       // 0148: an older build's verdict never asked Nasdaq; this one goes through the fill (no Finnhub call).
@@ -1237,8 +1256,7 @@ async function oneRowInRange(fixed: EarningsEvent[], from: string, to: string, t
   const pastPad = padFrom < today;
   if (!syms.size && !pastPad) return fixed.filter(inRange);
   const read = async (d: string) => {
-    const hit = (await caches.default.match(CAL_DAY(d)).catch(() => undefined)) ?? (await caches.default.match(CAL(`cal:stale:v3:${d}`)).catch(() => undefined));
-    return hit ? ((await hit.json().catch(() => [])) as EarningsEvent[]) : [];
+    return (await cachedDayRows(d)) ?? [];
   };
   const all = (await Promise.all(days.map(read))).flat();
   if (seen) seen.rows = all; // 0112: the same neighbours, for leadInRange (no second read)
@@ -1290,8 +1308,7 @@ async function leadInRange(fixed: EarningsEvent[], from: string, to: string, tod
       if ((d < from || d > to) && wd !== 0 && wd !== 6) days.push(d);
     }
     const read = async (d: string) => {
-      const hit = (await caches.default.match(CAL_DAY(d)).catch(() => undefined)) ?? (await caches.default.match(CAL(`cal:stale:v3:${d}`)).catch(() => undefined));
-      return hit ? ((await hit.json().catch(() => [])) as EarningsEvent[]) : [];
+      return (await cachedDayRows(d)) ?? [];
     };
     rows = (await Promise.all(days.map(read))).flat();
   }
@@ -2308,8 +2325,8 @@ async function calendarRowNear(symbol: string, day: string): Promise<CalRowNear 
   }
   for (const d of [day, addDays(day, -1), addDays(day, 1)]) {
     try {
-      const hit = (await caches.default.match(CAL_DAY(d))) ?? (d === day ? await caches.default.match(CAL(`cal:stale:v3:${d}`)) : undefined);
-      const e = hit ? ((await hit.json()) as EarningsEvent[]).find((x) => x.s === symbol && !x.ns && (x.eA != null || filedEps(d, x) != null)) : undefined;
+      const rows = await cachedDayRows(d, d === day);
+      const e = rows ? rows.find((x) => x.s === symbol && !x.ns && (x.eA != null || filedEps(d, x) != null)) : undefined;
       if (e) return near(d, e);
     } catch { /* an unreadable day says nothing */ }
   }
@@ -2334,8 +2351,8 @@ async function fxPerUsd(cur: string, day: string, symbol: string, ctx: Execution
 async function newestRow(symbol: string, days: string[]): Promise<EarningsEvent | null> {
   const found = await Promise.all(days.map(async (d) => {
     try {
-      const hit = (await caches.default.match(CAL_DAY(d))) ?? (await caches.default.match(CAL(`cal:stale:v3:${d}`)));
-      return hit ? ((await hit.json()) as EarningsEvent[]).find((x) => x.s === symbol && !x.ns) ?? null : null;
+      const rows = await cachedDayRows(d);
+      return rows ? rows.find((x) => x.s === symbol && !x.ns) ?? null : null;
     } catch { return null; } // an unreadable day says nothing
   }));
   return found.find((e) => e != null) ?? null;
@@ -2398,8 +2415,8 @@ async function lastReportedHour(symbol: string, lastE: any, today: string, pastD
   const days = Array.from(new Set([...lookbackDays(today, addDays(today, -14), 14), ...pastDates.slice(0, 1).filter((d) => d < today)])).sort().reverse();
   const found = await Promise.all(days.map(async (d) => {
     try {
-      const hit = (await caches.default.match(CAL_DAY(d))) ?? (await caches.default.match(CAL(`cal:stale:v3:${d}`)));
-      return hit ? ((await hit.json()) as EarningsEvent[]).find((x) => x.s === symbol && !x.ns && (x.eA != null || x.rA != null)) ?? null : null;
+      const rows = await cachedDayRows(d);
+      return rows ? rows.find((x) => x.s === symbol && !x.ns && (x.eA != null || x.rA != null)) ?? null : null;
     } catch { return null; }
   }));
   // 0127: the cached day rows are the raw feed's; a report day the company's 8-K settled reads the filing's session.
@@ -2429,8 +2446,7 @@ async function preReportRow(symbol: string, row: DayRow, today: string, ctx: Exe
 async function passedRow(symbol: string, q: { quarter: number; year: number }, days: string[]): Promise<EarningsEvent | null> {
   const found = await Promise.all(days.map(async (d) => {
     try {
-      const hit = (await caches.default.match(CAL_DAY(d))) ?? (await caches.default.match(CAL(`cal:stale:v3:${d}`)));
-      const evs = hit ? ((await hit.json()) as EarningsEvent[]) : [];
+      const evs = (await cachedDayRows(d)) ?? [];
       return evs.find((e) => e.s === symbol && !e.ns && e.q === q.quarter && e.y === q.year) ?? null;
     } catch { return null; }
   }));
