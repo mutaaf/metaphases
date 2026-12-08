@@ -1,9 +1,10 @@
 // Per-viewer state (watchlist, holdings, prefs) in localStorage — every access guarded, the app works without it.
 import { useSyncExternalStore } from "react";
+import { cleanTime } from "./timeFilter";
 
 export interface WatchItem { s: string; buy?: number; note?: string; added: string }
 export interface Holding { s: string; v: number } // symbol, dollar value
-export interface Prefs { theme: "auto" | "light" | "dark"; tiles: "logo" | "ticker"; view: "month" | "week" | "day"; filter: string; sector: string; brief: "auto" | "open" | "closed"; intro: "new" | "seen" | "dismissed"; lens: "unset" | "everyday" | "trader"; install: "new" | "dismissed" }
+export interface Prefs { theme: "auto" | "light" | "dark"; tiles: "logo" | "ticker"; view: "month" | "week" | "day"; filter: string; sector: string; /** 0008: time-of-day filter ("" any, "tba" not announced). */ time: "" | "bmo" | "dmh" | "amc" | "tba"; brief: "auto" | "open" | "closed"; intro: "new" | "seen" | "dismissed"; lens: "unset" | "everyday" | "trader"; install: "new" | "dismissed" }
 
 const KEY = "metaphases:v1";
 interface State { watch: WatchItem[]; holdings: Holding[]; prefs: Prefs; /** 2 = saved after 0023; older saves may hold the seed */ wv?: number }
@@ -14,7 +15,7 @@ export const DEFAULT: Readonly<State> = {
   watch: [],
   holdings: [],
   wv: 2,
-  prefs: { theme: "auto", tiles: "logo", view: "month", filter: "popular", sector: "", brief: "auto", intro: "new", lens: "unset", install: "new" },
+  prefs: { theme: "auto", tiles: "logo", view: "month", filter: "popular", sector: "", time: "", brief: "auto", intro: "new", lens: "unset", install: "new" },
 };
 
 /** Before 0023 every browser was seeded with AAPL, NVDA and DIS, all "added" 2026-10-31, and any pref write saved
@@ -33,6 +34,7 @@ export function loadState(raw: string | null): State {
   const p = JSON.parse(raw);
   const prefs = { ...DEFAULT.prefs, ...p.prefs };
   if ((prefs.lens as string) === "kids") prefs.lens = "everyday";
+  prefs.time = cleanTime(prefs.time);
   const watch = !Array.isArray(p.watch) ? DEFAULT.watch : p.wv >= 2 ? p.watch : dropLegacySeed(p.watch);
   return { ...DEFAULT, ...p, watch, prefs, wv: 2 };
 }

@@ -18,6 +18,11 @@
 .btn-box:disabled { opacity: .35; cursor: default; }
 .btn-box.mono { font-size: 10px; letter-spacing: .06em; }
 .menu { position: relative; }
+/* 0008: a long filter label (sector + time of day) truncates rather than widening the page at 390px. */
+.menu { max-width: 100%; }
+.menu-btn { max-width: 100%; }
+.menu-chips .chip { min-height: 40px; }
+.menu-btn-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu-pop { position: absolute; z-index: 25; top: calc(100% + 6px); left: 0; width: 360px; background: var(--paper); border: 1px solid var(--ink); box-shadow: var(--shadow); padding: 6px; animation: drop .2s; }
 .menu-item { display: flex; width: 100%; justify-content: space-between; align-items: center; text-align: left; padding: 10px 12px; gap: 12px; }
 .menu-item span:first-child { display: grid; }
