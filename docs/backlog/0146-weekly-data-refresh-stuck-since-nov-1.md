@@ -1,7 +1,7 @@
 ---
 id: 0146
 title: Compass looks through funds with Nov 1 holdings: the weekly data refresh PR #233 has sat green and armed but "blocked" for 6 days (and #178 since Nov 22)
-status: ready
+status: shipped
 priority: P1
 size: S
 lens: data-quality
