@@ -11,7 +11,7 @@ import { navigate } from "../lib/router";
 import { Icon, Notice, Phase, Skeleton, Term } from "../components/bits";
 import { EventRow } from "../components/Calendar";
 import { PageHero } from "../components/Hero";
-import { SeasonScoreboard } from "../components/Depth";
+import { SeasonScoreboard } from "../components/Season";
 
 const RESULTS = ["beat", "mixed", "miss"] as const;
 
