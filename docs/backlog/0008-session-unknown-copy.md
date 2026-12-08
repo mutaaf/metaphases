@@ -1,12 +1,12 @@
 ---
 id: 0008
 title: Tell the glancer when a report's time of day is unknown (16% of next two weeks)
-status: ready
+status: shipped
 priority: P1
 size: S
 lens: clarity
 created: 2026-11-01
-pr:
+pr: 301
 by: scout
 ---
 
@@ -20,13 +20,21 @@ open, during or after close") in tiles' accessible names, the drawer and the she
 filter chip value. Files: `Calendar.tsx`, `TickerSheet.tsx`, `bits.tsx`, `glossary.ts`.
 
 ## Acceptance criteria
-- [ ] Blank-session events show the TBA glyph and text in drawer and sheet
-- [ ] Session filter has a "Time TBA" option that filters correctly
-- [ ] Tile accessible name reads e.g. "AES, time not announced"
-- [ ] Works at 390×844 and 1440×900
+- [x] Blank-session events show the TBA glyph and text in drawer and sheet
+- [x] Session filter has a "Time TBA" option that filters correctly
+- [x] Tile accessible name reads e.g. "AES, time not announced"
+- [x] Works at 390×844 and 1440×900
 
 ## Test plan
 e2e with a fixture event having `h: ""`: asserts glyph, text and filter.
 
 ## Out of scope
 Guessing the session from history (see 0007 for confirmation status).
+
+## Shipped (2026-12-08, builder)
+Most of this landed piecemeal with later tickets: the dotted "Time TBD" glyph (bits.tsx `Phase`), the sheet's
+"Time not announced · usually …" (0091) and the share titles. This PR finishes it: a **Time of day** row in the
+filter menu (Any time · Before open · During hours · After close · **Time TBD**, saved in prefs as `time`),
+counts that follow it, tiles named "<company>, time not announced, …" (or "time being checked" / "time
+unconfirmed" for 0114/0062 rows), and a one-line explanation under every drawer and day view's Time TBD group.
+Tests: `tests/unit/timeFilter0008.test.ts`, `tests/e2e/time-filter.spec.ts`.

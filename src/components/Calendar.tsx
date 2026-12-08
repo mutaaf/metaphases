@@ -12,6 +12,7 @@ import { NOT_GRADED_WHY, resultChip } from "../../shared/reported";
 import { eventProjected } from "../../shared/projected";
 import { dateMark, disagreeWhy } from "../lib/dateMark";
 import { sessionText } from "../lib/sessionText";
+import { keepTime, TIME_FILTERS, timeFilterLabel, timeWords } from "../lib/timeFilter";
 import { contestedDay, splitClosed, unconfirmedRow } from "../../shared/closedRows";
 import { dayCount, dayCountLabel } from "../../shared/dayCount";
 import { addDays, fmtDay, fmtLong, iso, MONTHS, MON3, monthWeeks, nowMinNY, parse, todayISO, weekOf, WEEKDAYS, isWeekend } from "../lib/dates";
@@ -46,14 +47,14 @@ function OthersChip({ n }: { n: number }) {
 // Only "Most popular" counts the others in a cell: a narrow filter (watchlist, sector…) would read "+140" every day.
 function useCellOthers(dated: number, events: EarningsEvent[], all: EarningsEvent[], today: string, show: boolean) {
   const { prefs } = useStore();
-  if (!show || dated > 0 || prefs.filter !== "popular" || prefs.sector) return 0;
+  if (!show || dated > 0 || prefs.filter !== "popular" || prefs.sector || prefs.time) return 0;
   return dayCount(events, all, today).more.length;
 }
 function EmptyTag({ others = 0 }: { others?: number }) {
   const { prefs } = useStore();
   if (others > 0) return <OthersChip n={others} />;
   // Watchlist, holdings, S&P 500, mega caps or a sector: plenty of ours may report.
-  if (!["popular", "everything"].includes(prefs.filter) || prefs.sector) return <span className="empty-tag">None with these filters</span>;
+  if (!["popular", "everything"].includes(prefs.filter) || prefs.sector || prefs.time) return <span className="empty-tag">None with these filters</span>;
   return <span className="empty-tag empty-none"><Term k="follow">{NONE_OURS}</Term></span>;
 }
 
@@ -110,6 +111,7 @@ export function useFiltered(events: EarningsEvent[]) {
     const keep = (e: EarningsEvent) => {
       const c = UNIVERSE[e.s];
       if (prefs.sector && c?.sec !== prefs.sector) return false;
+      if (!keepTime(prefs.time, e.h)) return false;
       switch (prefs.filter) {
         case "sp500": return !!c?.sp;
         case "mega": return (c?.mc ?? 0) >= 200000;
@@ -121,7 +123,7 @@ export function useFiltered(events: EarningsEvent[]) {
     };
     const rank = (e: EarningsEvent) => (watchSet.has(e.s) ? 1e8 : 0) + (direct.has(e.s) ? 2e8 : 0) + popularity(e);
     return events.filter(keep).sort((a, b) => rank(b) - rank(a));
-  }, [events, prefs.filter, prefs.sector, watch, holdings]);
+  }, [events, prefs.filter, prefs.sector, prefs.time, watch, holdings]);
 }
 
 function TileButton({ e, size = 44 }: { e: EarningsEvent; size?: number }) {
@@ -137,8 +139,8 @@ function TileButton({ e, size = 44 }: { e: EarningsEvent; size?: number }) {
       className={`tbtn ${tone ? `res-${tone}` : ""}${proj ? " tbtn-projected" : ""}`}
       onClick={(ev) => { ev.stopPropagation(); setParam("t", e.s); }}
       onMouseEnter={() => prefetchTicker(e.s)}
-      title={`${nameOf(e.s)} (${e.s}) · ${sessionText(e.h, e.hs)}${e.eE != null ? ` · ${estTagOf(e.s) ? `${estTagOf(e.s)} ` : ""}est. ${epsIn(e.eE, rowCur(e))}` : ""}${word ? ` · ${word.toUpperCase()}` : ""}${due ? " · figures pending" : e.fu ? " · figures didn't load" : proj ? " · date not confirmed" : ""}`}
-      aria-label={`${nameOf(e.s)}, ${sessionText(e.h, e.hs).toLowerCase()}, ${word ? word : due ? "figures pending" : e.fu ? "figures didn't load" : proj ? "date not confirmed" : "upcoming"}${starred ? ", on your watchlist" : ""}`}
+      title={`${nameOf(e.s)} (${e.s}) · ${e.h ? sessionText(e.h, e.hs) : timeWords(e).replace(/^t/, "T")}${e.eE != null ? ` · ${estTagOf(e.s) ? `${estTagOf(e.s)} ` : ""}est. ${epsIn(e.eE, rowCur(e))}` : ""}${word ? ` · ${word.toUpperCase()}` : ""}${due ? " · figures pending" : e.fu ? " · figures didn't load" : proj ? " · date not confirmed" : ""}`}
+      aria-label={`${nameOf(e.s)}, ${timeWords(e)}, ${word ? word : due ? "figures pending" : e.fu ? "figures didn't load" : proj ? "date not confirmed" : "upcoming"}${starred ? ", on your watchlist" : ""}`}
     >
       <Tile s={e.s} size={size} />
       <span className="tbtn-phase"><Phase h={e.h} size={11} projected={proj} /></span>
@@ -244,6 +246,13 @@ export function EventRow({ e, showDate }: { e: EarningsEvent; showDate?: boolean
   );
 }
 
+// 0008: a missing moon phase is explained, never silently blank.
+// Rows held back for a re-check (0114, `hu`) have a time from the feed, so they aren't counted here.
+function TbaNote({ n }: { n: number }) {
+  if (!n) return null;
+  return <p className="muted small sess-note" data-testid="tba-note">{n === 1 ? "The company hasn't" : "These companies haven't"} said whether {n === 1 ? "it reports" : "they report"} before the open, during market hours or after the close, so the moon is drawn as a dotted ring.</p>;
+}
+
 function groupBySession(evs: EarningsEvent[]) {
   const order: EarningsEvent["h"][] = ["bmo", "dmh", "amc", ""];
   const { dated } = splitClosed(evs, todayISO());
@@ -318,13 +327,13 @@ export function DayDrawer({ day, events, all = events, macro, onClose, unknown, 
   // 0064: holiday rows aren't reporting that day, so a holiday with only those still reads "Market closed".
   const dated = splitClosed(events, todayISO()).dated;
   const count = dayCount(events, all, todayISO());
-  const empty = dated.length ? null : drawerEmpty(day, unknown, !["popular", "everything"].includes(prefs.filter) || !!prefs.sector, events.length > 0, events.some((e) => !e.c && !e.od && contestedDay(e, todayISO())), count.more.length, filterKind(prefs.filter, prefs.sector));
+  const empty = dated.length ? null : drawerEmpty(day, unknown, !["popular", "everything"].includes(prefs.filter) || !!prefs.sector || !!prefs.time, events.length > 0, events.some((e) => !e.c && !e.od && contestedDay(e, todayISO())), count.more.length, filterKind(prefs.filter, prefs.sector || prefs.time));
   return (
     <div className="drawer-scrim" onClick={onClose}>
       <aside className="drawer day-drawer" ref={ref} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={`Earnings on ${fmtLong(day)}`}>
         <header className="drawer-head">
           <div>
-            <span className="eyebrow" data-testid="day-count">{empty ? empty.eyebrow : dayCountLabel(count.shown, count.total, filterKind(prefs.filter, prefs.sector))}</span>
+            <span className="eyebrow" data-testid="day-count">{empty ? empty.eyebrow : dayCountLabel(count.shown, count.total, filterKind(prefs.filter, prefs.sector || prefs.time))}</span>
             <h2>{fmtLong(day)}</h2>
           </div>
           <div className="drawer-actions">
@@ -350,6 +359,7 @@ export function DayDrawer({ day, events, all = events, macro, onClose, unknown, 
         {groupBySession(events).map((g) => (
           <section key={g.h} className="sess">
             <h3 className="sess-head"><Phase h={g.h} size={14} /> {sessionLabel(g.h, checking)} <span className="muted">· {g.list.length}</span></h3>
+            {!g.h && !checking && <TbaNote n={g.list.filter((e) => !e.hu).length} />}
             {g.list.map((e) => <EventRow key={e.s} e={e} />)}
           </section>
         ))}
@@ -372,8 +382,8 @@ function FilterMenu({ counts, failed }: { counts: Record<string, number>; failed
   const cur = FILTERS.find((f) => f.key === prefs.filter) ?? FILTERS[0];
   return (
     <div className="menu" ref={ref}>
-      <button className="btn btn-box" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-        {cur.label}{prefs.sector ? ` · ${prefs.sector}` : ""} · {counts[cur.key] ?? none} <Icon name="down" size={12} />
+      <button className="btn btn-box menu-btn" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+        <span className="menu-btn-text">{cur.label}{prefs.sector ? ` · ${prefs.sector}` : ""}{prefs.time ? ` · ${timeFilterLabel(prefs.time)}` : ""} · {counts[cur.key] ?? none}</span> <Icon name="down" size={12} />
       </button>
       {open && (
         <div className="menu-pop">
@@ -383,6 +393,10 @@ function FilterMenu({ counts, failed }: { counts: Record<string, number>; failed
               <span className="eyebrow">{counts[f.key] ?? none}</span>
             </button>
           ))}
+          <div className="menu-sep"><span className="eyebrow">Time of day</span></div>
+          <div className="menu-chips" data-testid="time-chips">
+            {TIME_FILTERS.map((t) => <button key={t.key || "any"} className={`chip ${prefs.time === t.key ? "on" : ""}`} aria-pressed={prefs.time === t.key} onClick={() => actions.setPref("time", t.key)}>{t.key && <><Phase h={t.key === "tba" ? "" : t.key} size={11} />{" "}</>}{t.label}</button>)}
+          </div>
           <div className="menu-sep"><span className="eyebrow">Sector</span></div>
           <div className="menu-chips">
             <button className={`chip ${!prefs.sector ? "on" : ""}`} onClick={() => actions.setPref("sector", "")}>All</button>
@@ -433,7 +447,8 @@ export function CalendarPage({ onSearch }: { onSearch: () => void }) {
     const c: Record<string, number> = {};
     if (!data) return c; // unknown, not zero: a failed load must never read "· 0" (0026)
     // 0072/0064: a row that isn't a dated report (holiday projection, passed unreported) isn't counted.
-    const scoped = (view === "month" ? all.filter((e) => inMonth(e.d)) : all).filter((e) => !unconfirmedRow(e, today));
+    // 0008: the counts follow the time-of-day filter, so "Time TBA · 26" counts the time-unknown reports.
+    const scoped = (view === "month" ? all.filter((e) => inMonth(e.d)) : all).filter((e) => !unconfirmedRow(e, today) && keepTime(prefs.time, e.h));
     const watchSet = new Set(store.watch.map((w) => w.s));
     const direct = new Set(store.holdings.map((h) => h.s));
     c.popular = scoped.filter((e) => e.t).length;
@@ -443,7 +458,7 @@ export function CalendarPage({ onSearch }: { onSearch: () => void }) {
     c.watch = scoped.filter((e) => watchSet.has(e.s)).length;
     c.holdings = scoped.filter((e) => direct.has(e.s) || heldVia(e.s, store.holdings).length).length;
     return c;
-  }, [data, all, store.watch, store.holdings, view, anchor]);
+  }, [data, all, store.watch, store.holdings, view, anchor, prefs.time]);
 
   // A day that didn't load is unknown, never "No earnings" (0026).
   // useApi keeps the previous range while the next one loads: a day outside it is unknown, not empty.
@@ -492,7 +507,7 @@ export function CalendarPage({ onSearch }: { onSearch: () => void }) {
   const reported = monthEvents.filter((e) => e.eA != null);
   const viewCount = dayCount(monthEvents, all.filter(inView), today);
   const datedCount = viewCount.shown;
-  const kind = filterKind(prefs.filter, prefs.sector);
+  const kind = filterKind(prefs.filter, prefs.sector || prefs.time);
   const beats = reported.filter((e) => resultOf(e) === "beat").length;
 
   return (
@@ -618,7 +633,7 @@ function WeekColumn({ day, events, all = events, next, macro, failed, loaded, ch
 
 function DayView({ day, events, all = events, loading, macro, failed, gone, checking = false }: { day: string; events: EarningsEvent[]; all?: EarningsEvent[]; loading: boolean; macro: MacroEvent[]; failed?: boolean; gone?: boolean; checking?: boolean }) {
   const { prefs } = useStore();
-  const narrowed = prefs.filter !== "everything" || !!prefs.sector;
+  const narrowed = prefs.filter !== "everything" || !!prefs.sector || !!prefs.time;
   const wd = WEEKDAY_LONG[parse(day).getDay()];
   const more = dayCount(events, all, todayISO()).more;
   if (loading) return <div className="dayview">{[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} h={52} />)}</div>;
@@ -632,6 +647,7 @@ function DayView({ day, events, all = events, loading, macro, failed, gone, chec
       {groupBySession(events).map((g) => (
         <section key={g.h} className="sess">
           <h3 className="sess-head"><Phase h={g.h} size={14} /> {sessionLabel(g.h, checking)} <span className="muted">· {g.list.length}</span></h3>
+          {!g.h && !checking && <TbaNote n={g.list.filter((e) => !e.hu).length} />}
           {g.list.map((e) => <EventRow key={e.s} e={e} />)}
         </section>
       ))}
