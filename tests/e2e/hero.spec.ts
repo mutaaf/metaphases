@@ -136,7 +136,7 @@ test.describe("dialogs and CTAs", () => {
   test("calendar tiles have descriptive accessible names", async ({ page }) => {
     await page.goto("./");
     const name = await page.locator(".tbtn").first().getAttribute("aria-label");
-    expect(name).toMatch(/, (before open|during hours|after close|time tbd), (upcoming|beat|mixed|miss)/);
+    expect(name).toMatch(/, (before open|during hours|after close|time not announced|time being checked|time unconfirmed), (upcoming|beat|mixed|miss)/);
   });
 
   test("macro strip exports the next 60 days to a calendar file", async ({ page }) => {
