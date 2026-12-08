@@ -15,9 +15,9 @@ export interface SettledDaysFile {
 }
 
 /** 0154: a day is served from the committed copy once it is this old (it was 14, and for two weeks every colo served
- *  last week its own way: ATL 43 rows, DUB 46, other estimates, so the month headline flipped between loads). Three
- *  days lets Nasdaq post the day's actuals (a day or two after the report). Younger days still come from the feed. */
-export const SETTLED_MIN_AGE_DAYS = 3;
+ *  last week its own way: ATL 43 rows, DUB 46, other estimates, so the month headline flipped between loads). Four
+ *  days is the worker's own horizon for Nasdaq's late batches of actuals (`nasdaqDay` keeps a day partial until then). Younger days still come from the feed. */
+export const SETTLED_MIN_AGE_DAYS = 4;
 /** 0154: until a day is this old the producer re-settles it from production's live copies (`settle=fresh`), so a late
  *  actual still lands; after that a settled day is left alone (a correction goes in `data/settled-figures.json`). */
 export const SETTLED_FINAL_AGE_DAYS = 14;
@@ -69,12 +69,12 @@ function better(a: EarningsEvent, b: EarningsEvent): boolean {
  * 0154: several reads of the same days (different colos) → one copy per day, whatever the order of the reads. Every
  * company any read lists is kept (a colo missing WDH, CSIQ and LX doesn't drop them). A company placed on different
  * days by different reads (the past check moved it on one) goes where most reads put it; a tie goes to the read that
- * moved it (`fd`), then the earlier day. Rows are cut back to day-cache fields (`dayCacheRow`) and sorted by symbol.
+ * moved it (`fd`), then the earlier day. `prior` (the file's copy, on a re-settle) only fills fields. Rows are cut back to day-cache fields (`dayCacheRow`) and sorted by symbol.
  */
-export function mergeDayCopies(reads: EarningsEvent[][], days: readonly string[]): Record<string, EarningsEvent[]> {
+export function mergeDayCopies(reads: EarningsEvent[][], days: readonly string[], prior: Record<string, EarningsEvent[]> = {}): Record<string, EarningsEvent[]> {
   const want = new Set(days);
-  // symbol → day → { reads placing it there, best row, moved by the past check in any of them }
-  const seen = new Map<string, Map<string, { n: number; row: EarningsEvent; fd: boolean }>>();
+  // symbol → day → { reads placing it there, best row, every copy, moved by the past check in any of them }
+  const seen = new Map<string, Map<string, { n: number; row: EarningsEvent; all: EarningsEvent[]; fd: boolean }>>();
   for (const read of reads) {
     const once = new Set<string>();
     for (const raw of read) {
@@ -84,14 +84,27 @@ export function mergeDayCopies(reads: EarningsEvent[][], days: readonly string[]
       const at = seen.get(e.s) ?? seen.set(e.s, new Map()).get(e.s)!;
       const cur = at.get(e.d);
       const fd = !!(raw as unknown as Record<string, unknown>).fd;
-      if (!cur) at.set(e.d, { n: 1, row: e, fd });
+      if (!cur) at.set(e.d, { n: 1, row: e, all: [e], fd });
       else {
         if (!once.has(k)) cur.n++;
         if (better(e, cur.row)) cur.row = e;
+        cur.all.push(e);
         cur.fd ||= fd;
       }
       once.add(k);
     }
+  }
+  // Review: the bar comes from the best copy, but a figure or session any copy has is never lost to it (a colo that
+  // snapshotted the bar before the print has no actual; another colo has it). The previous settled copy of the same
+  // company on the same day fills fields too, but never adds a company the reads no longer list.
+  for (const [s, at] of seen) for (const [d, p] of at) {
+    const fill = [...p.all.filter((e) => e !== p.row).sort((a, b) => (better(a, b) ? -1 : 1)), ...(prior[d] ?? []).filter((e) => e.s === s)];
+    const r = { ...p.row } as unknown as Record<string, unknown>;
+    for (const f of fill as unknown as Record<string, unknown>[]) {
+      for (const k of ["eA", "rA"]) if (r[k] == null && f[k] != null) r[k] = f[k];
+      if (!r.h && f.h) { r.h = f.h; if (f.hs) r.hs = f.hs; }
+    }
+    p.row = r as unknown as EarningsEvent;
   }
   const out: Record<string, EarningsEvent[]> = Object.fromEntries(days.map((d) => [d, []]));
   for (const at of seen.values()) {

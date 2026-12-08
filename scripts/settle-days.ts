@@ -5,9 +5,9 @@
 // fullest copy (the pre-report snapshot as the bar wherever a colo has one), the same answer whatever the read order.
 // Nasdaq-filled rows keep no session (Nasdaq gives none for a past day, and the feed's projected hour isn't the
 // company's habit: VZ reports before the open, its projection says after the close).
-// 0154: a day is settled once it is SETTLED_MIN_AGE_DAYS (3) old and re-settled on every run until it is
+// 0154: a day is settled once it is SETTLED_MIN_AGE_DAYS (4) old and re-settled on every run until it is
 // SETTLED_FINAL_AGE_DAYS (14) old: those reads pass `settle=fresh`, so production answers from its live copies, not
-// from this file, and the file's own copy is merged in as one more read (a late actual lands, nothing is lost). A
+// from this file; the file's own copy only fills fields (a late actual is never lost). A
 // final day is left alone unless --force; a wrong figure is corrected in data/settled-figures.json.
 //
 // Run: npm run settle:days [-- --from 2026-10-26] [-- --through 2026-11-23] [-- --reads 6] [-- --force] [-- --dry]
@@ -62,10 +62,10 @@ for (const w of weeks) {
   const reads = [];
   for (let i = 0; i < READS; i++) { const r = await read(w[0], w[w.length - 1]); if (r) reads.push(r); await sleep(300); }
   const colos = [...new Set(reads.map((r) => r.colo))].join("/");
-  // Each read without its rows for the days it warned about; the file's own copy of a day not yet final is one more.
+  // Each read without its rows for the days it warned about; the file's own copy of a day not yet final fills fields
+  // (a late actual is never lost), but a company no read lists any more is dropped.
   const clean = reads.map((r) => r.events.filter((e) => !r.warnings.some((x) => x.includes(e.d))));
-  const prior = w.filter((d) => d in file.days).map((d) => file.days[d]);
-  const merged = mergeDayCopies([...clean, ...prior], w);
+  const merged = mergeDayCopies(clean, w, file.days);
   for (const d of w) {
     const ok = reads.filter((r) => !r.warnings.some((x) => x.includes(d)));
     if (!ok.length) { report.push(`${d}: skipped, every read (${reads.length}) warned about it`); continue; }

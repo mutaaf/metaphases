@@ -43,6 +43,18 @@ describe("mergeDayCopies: colo copies of one week → one copy", () => {
     expect(t[d2].map((e) => e.s)).toEqual(["QQMV"]);
     expect(mergeDayCopies([[{ ...row("QQMV", d2), fd: DAY } as any], [row("QQMV", DAY)]], [DAY, d2])).toEqual(t);
   });
+  it("review: the snapshot copy keeps the bar, but an actual or session another colo has is never lost to it", () => {
+    const before = row("QQKR", DAY, { eE: 1.1953, pr: "s", eA: null, rA: null, h: "" });
+    const after = row("QQKR", DAY, { eE: 1.16, eA: 1.2, rA: 3e9, h: "bmo" });
+    const want = [{ ...before, eA: 1.2, rA: 3e9, h: "bmo" }];
+    expect(mergeDayCopies([[before], [after]], [DAY])[DAY]).toEqual(want);
+    expect(mergeDayCopies([[after], [before]], [DAY])[DAY]).toEqual(want);
+  });
+  it("review: on a re-settle the file's copy fills fields but never keeps a company no read lists", () => {
+    const prior = { [DAY]: [row("QQKR", DAY, { eA: 1.2 }), row("QQGO", DAY)] };
+    const m = mergeDayCopies([[row("QQKR", DAY, { eA: null })]], [DAY], prior);
+    expect(m[DAY]).toEqual([row("QQKR", DAY, { eA: 1.2 })]);
+  });
   it("withheld rows and days outside the week are not settled", () => {
     const m = mergeDayCopies([[{ ...row("QQOD", DAY), od: true } as any, row("QQXX", "2026-11-24")]], [DAY]);
     expect(m).toEqual({ [DAY]: [] });
@@ -51,17 +63,17 @@ describe("mergeDayCopies: colo copies of one week → one copy", () => {
 
 describe("settledDayRows and settledPulls", () => {
   const file: SettledDaysFile = { days: { [DAY]: [row("QQAA", DAY)], "2026-12-04": [row("QQBB", "2026-12-04")], "2026-11-20": [row("QQCC", "2026-11-20")] } };
-  it("serves a day once it is 3 days old (was 14), and re-settles it until 14", () => {
-    expect(SETTLED_MIN_AGE_DAYS).toBe(3);
+  it("serves a day once it is 4 days old (was 14; Nasdaq's late batches of actuals are in by then), and re-settles it until 14", () => {
+    expect(SETTLED_MIN_AGE_DAYS).toBe(4);
     expect(SETTLED_FINAL_AGE_DAYS).toBe(14);
     expect(settledDayRows(file, DAY, "2026-12-07")).toHaveLength(1);
-    expect(settledDayRows(file, "2026-12-04", "2026-12-07")).toHaveLength(1);
-    expect(settledDayRows(file, "2026-12-04", "2026-12-06")).toBeNull();
+    expect(settledDayRows(file, "2026-12-04", "2026-12-08")).toHaveLength(1);
+    expect(settledDayRows(file, "2026-12-04", "2026-12-07")).toBeNull();
   });
   it("a live company date the file doesn't serve pulls that company's feed row from a nearby settled day", () => {
     // ZQXB's date is today (not settled): Dec 1 must still lend it its feed row. QQBB's date (Dec 4) is served from the
     // file, which has its row: nothing to pull. QQAA has its row in the file. A date more than 7 days off: nothing.
-    expect(settledPulls(file, DAY, "2026-12-07", { ZQXB: "2026-12-07", QQBB: "2026-12-04", QQAA: "2026-12-07", ZQFF: "2026-12-15" })).toEqual(["ZQXB"]);
+    expect(settledPulls(file, DAY, "2026-12-08", { ZQXB: "2026-12-07", QQBB: "2026-12-04", QQAA: "2026-12-07", ZQFF: "2026-12-15" })).toEqual(["ZQXB"]);
     expect(settledPulls(file, "2026-11-20", "2026-12-07", { ZQXB: "2026-12-07" })).toEqual([]);
     expect(settledPulls(file, "2026-12-03", "2026-12-07", { ZQXB: "2026-12-07" })).toEqual([]); // not a settled day
   });

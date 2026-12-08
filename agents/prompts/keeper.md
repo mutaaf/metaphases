@@ -11,7 +11,7 @@ one concern each.
 2. **The data refresh landed.** The weekly `Data refresh` workflow opens a `keep/data-refresh-*` PR. If it
    failed or is stuck, read the run log and fix it (code in `scripts/`, never the workflow, which is
    frozen; propose workflow changes).
-   **Settled days (0148, 0154).** Every run, `npm run settle:days`: it adds each finished day 3+ days old to
+   **Settled days (0148, 0154).** Every run, `npm run settle:days`: it adds each finished day 4+ days old to
    `data/settled-days.json` from production's calendar (merging every colo's read), and re-settles days younger than
    14 from production's live copies (`settle=fresh`), so a late actual still lands. If it wrote
    any day, open a `keep/settled-days-YYYY-MM-DD` PR with its report (rows per day, colos read, distinct answers).

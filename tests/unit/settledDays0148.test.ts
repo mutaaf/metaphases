@@ -34,13 +34,11 @@ describe("settledDayRows", () => {
     // Younger than SETTLED_MIN_AGE_DAYS: the feed still has it and actuals still land (the e2e clock, Oct 31).
     expect(settledDayRows(file, "2026-11-30", "2026-11-30")).toBeNull();
     expect(settledDayRows(file, "2026-10-28", "2026-10-30")).toBeNull();
-    // 0154: 3 days (was 14): a fortnight of per-colo copies flipped the month headline between loads.
-    expect(SETTLED_MIN_AGE_DAYS).toBe(3);
+    // 0154: 4 days (was 14): a fortnight of per-colo copies flipped the month headline between loads.
+    expect(SETTLED_MIN_AGE_DAYS).toBe(4);
   });
-  it("review → 0154: a live company date near it no longer keeps it off the file (the rows it needs are pulled)", () => {
-    // tests/unit/settledRecent0154.test.ts covers the pull: the company's day still gets its feed row.
-    expect(settledDayRows(file, "2026-10-28", "2026-12-07")).toHaveLength(1);
-  });
+  // 0154: the review rule (no settled day within a week of a live company date) became `settledPulls`; see
+  // tests/unit/settledRecent0154.test.ts, where the company's day still gets its feed row.
   it("review: an empty list only on a market holiday", () => {
     expect(validateSettledDays({ days: { "2026-11-26": [] } })).toEqual([]);
     expect(validateSettledDays({ days: { "2026-11-25": [] } }).join()).toMatch(/no rows on a trading day/);
