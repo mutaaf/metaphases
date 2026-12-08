@@ -1,8 +1,8 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { CalendarPage } from "./components/Calendar";
 import { MacroStrip } from "./components/MacroStrip";
-import { TickerSheet } from "./components/TickerSheet";
-import { Icon, Mark, Phase, Skeleton } from "./components/bits";
+import { Icon, Mark, Phase, Skeleton, Tile } from "./components/bits";
+import { co, nameOf } from "./lib/data";
 import { appPath, BASE, href, navigate, param, setParam, useLocation } from "./lib/router";
 import { actions, useStore } from "./lib/store";
 import { nowNY } from "./lib/dates";
@@ -19,6 +19,10 @@ const AboutPage = lazy(() => import("./pages/About"));
 const Search = lazy(() => import("./pages/Search"));
 const TodayPage = lazy(() => import("./pages/Today"));
 const CheckPage = lazy(() => import("./pages/Check"));
+// 0155: the ticker sheet (and its charts) is its own chunk, fetched once the first screen is up so a tap opens it
+// straight away; a shared /t/SYM link loads it alongside the sheet's data.
+const loadSheet = () => import("./components/TickerSheet");
+const TickerSheet = lazy(() => loadSheet().then((m) => ({ default: m.TickerSheet })));
 // Metaphases Kids has its own child-safe shell (no trader UI, no links out), loaded on demand.
 const KidsApp = lazy(() => import("./pages/Kids"));
 
@@ -36,6 +40,26 @@ const NAV = [
   { path: "/kids", label: "Kids" },
   { path: "/about", label: "About" },
 ];
+
+/** The sheet's own loading state (its header from the universe, skeleton body), for the moment its chunk is on the way. */
+function SheetSkeleton({ symbol, onClose }: { symbol: string; onClose: () => void }) {
+  return (
+    <div className="drawer-scrim" onClick={onClose}>
+      <aside className="drawer sheet" aria-busy="true" aria-label={`${nameOf(symbol)} earnings`} onClick={(e) => e.stopPropagation()}>
+        <header className="sheet-head">
+          <Tile s={symbol} size={56} force="logo" />
+          <div className="sheet-id">
+            <span className="eyebrow">{symbol} · {co(symbol)?.sec || "—"}</span>
+            <h2>{nameOf(symbol)}</h2>
+            <Skeleton w={160} h={18} />
+          </div>
+          <div className="sheet-actions"><button className="icon-btn sheet-close" onClick={onClose} aria-label="Close"><Icon name="close" /></button></div>
+        </header>
+        <div className="sheet-body">{[90, 140, 200, 160].map((h, i) => <Skeleton key={i} h={h} />)}</div>
+      </aside>
+    </div>
+  );
+}
 
 function PageSkeleton() {
   return (
@@ -59,6 +83,12 @@ export default function App() {
     landed = true;
     // Kids mode (/kids) is its own place: the home page always opens the grown-up app, whatever was picked.
     if (prefs.lens === "everyday" && path === "/" && !location.search && matchMedia("(max-width: 760px)").matches) navigate("/today", true);
+  }, []);
+
+  useEffect(() => {
+    const warm = () => { loadSheet().catch(() => {}); };
+    const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
+    if (w.requestIdleCallback) w.requestIdleCallback(warm, { timeout: 3000 }); else setTimeout(warm, 1500);
   }, []);
 
   // Share URLs: /t/AAPL opens the calendar with AAPL's sheet on top.
@@ -141,7 +171,7 @@ export default function App() {
       </footer>
       <TabBar />
       <LensPicker />
-      {t && <TickerSheet symbol={t.toUpperCase()} onClose={() => setParam("t", null)} />}
+      {t && <Suspense fallback={<SheetSkeleton symbol={t.toUpperCase()} onClose={() => setParam("t", null)} />}><TickerSheet symbol={t.toUpperCase()} onClose={() => setParam("t", null)} /></Suspense>}
       {search && <Suspense fallback={null}><Search onClose={() => setSearch(false)} /></Suspense>}
       <AiLayer />
     </div>
