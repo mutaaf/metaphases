@@ -1,7 +1,7 @@
 ---
 id: 0153
 title: Toro shows Tue Dec 15 after close, FuelCell Wed Dec 16 after close and Conagra "around Dec 17" when all three companies announced other dates (Wed Dec 16 before open; Thu Dec 17 before open; Wed Jan 6); check every contested date in the next two weeks against the company
-status: ready
+status: in-progress
 priority: P0
 size: M
 lens: data-quality
@@ -50,6 +50,22 @@ FCEL being a universe member shows the gap isn't only "outside the universe": th
 
 ## Test plan
 Existing `date-overrides` validation covers the entries; a worker vitest with a non-universe override (TTC-shaped: feed Dec 15 amc, company Dec 16 bmo) and a move out of range (CAG-shaped).
+
+## Sweep (builder, 2026-12-08, build `d03db228`)
+Every `x: "differs"` row of Dec 8–21 on live `/api/calendar`, plus the tracked rows without `o`, against the companies' notices (finviz newswire copies, read 2026-12-08):
+
+| Ticker | Calendar | Company | Entry |
+|---|---|---|---|
+| THO | Dec 8 bmo, `differs` (Nasdaq Dec 9) | Dec 8 before the open (THOR, Nov 23) | added |
+| HEI | Dec 15 amc, `differs` (Nasdaq Dec 17) | Dec 15 after the NYSE close (HEICO, Dec 1) | added |
+| TTC | Dec 15 amc, `differs` (Nasdaq Dec 16 bmo) | **Dec 16 ~7:30 a.m. CT** (Toro, Nov 23) | added, moves |
+| FCEL | Dec 16 amc, `differs` (Nasdaq Dec 17 bmo) | **Dec 17 before the open** (FuelCell, Nov 30) | added, moves |
+| PAYX | Dec 17, `differs` (Nasdaq Dec 18) | no notice yet | none |
+| CAG | Dec 17, no cross-check | **Jan 6, 2027**, that morning (Conagra, Dec 4) | added, leaves December |
+| ORCL | Dec 14 amc, agree, no `o` | Dec 14 after the close (Oracle, Dec 7) | added |
+| MU | Dec 17 amc, agree, no `o` | call Dec 17 2:30 p.m. MT (Micron, Nov 19) | added |
+| KMX | Dec 17 bmo, agree, no `o` | Dec 17 before the open (CarMax, Nov 24) | added |
+| COST, NDSN, CCL | tracked, no `o` | not swept this run | none |
 
 ## Out of scope
 Automating the notice search (the sweep stays a manual or agent check). Paychex: no notice published as of Dec 7.
