@@ -61,11 +61,11 @@ Every `x: "differs"` row of Dec 8–21 on live `/api/calendar`, plus the tracked
 | TTC | Dec 15 amc, `differs` (Nasdaq Dec 16 bmo) | **Dec 16 ~7:30 a.m. CT** (Toro, Nov 23) | added, moves |
 | FCEL | Dec 16 amc, `differs` (Nasdaq Dec 17 bmo) | **Dec 17 before the open** (FuelCell, Nov 30) | added, moves |
 | PAYX | Dec 17, `differs` (Nasdaq Dec 18) | no notice yet | none |
-| CAG | Dec 17, no cross-check | **Jan 6, 2027**, that morning (Conagra, Dec 4) | added, leaves December |
+| CAG | Dec 17, no cross-check | **Jan 6, 2027**, that morning (Conagra, Dec 4); no session named, so none set. Re-check by 2027-01-07 (30-day gate) | added, leaves December |
 | ORCL | Dec 14 amc, agree, no `o` | Dec 14 after the close (Oracle, Dec 7) | added |
 | MU | Dec 17 amc, agree, no `o` | call Dec 17 2:30 p.m. MT (Micron, Nov 19) | added |
 | KMX | Dec 17 bmo, agree, no `o` | Dec 17 before the open (CarMax, Nov 24) | added |
-| COST, NDSN, CCL | tracked, no `o` | not swept this run | none |
+| COST, NDSN, CCL | tracked, no `o` | no date notice on their newswire feeds yet | none |
 
 ## Out of scope
 Automating the notice search (the sweep stays a manual or agent check). Paychex: no notice published as of Dec 7.

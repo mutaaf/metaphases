@@ -10,7 +10,7 @@ import worker from "../../worker/index";
 // whose feed row looked plausible were skipped. The Dec 8–21 rows whose two calendars disagree (x: "differs"), plus the
 // tracked rows without a company link, checked against the companies' own notices (wire copies, read 2026-12-08):
 //  TTC  Toro, Nov 23: Wed Dec 16 ~7:30 a.m. CT (before the open), call 10 a.m. CT. Finnhub: Tue Dec 15 after the close.
-//  CAG  Conagra, Dec 4: Wed Jan 6, 2027, release "that morning" before a 9:30 a.m. ET Q&A. Finnhub: Dec 17; Nasdaq Dec 18.
+//  CAG  Conagra, Dec 4: Wed Jan 6, 2027, release "that morning" before a 9:30 a.m. ET Q&A (no session named; the call settles none). Finnhub: Dec 17; Nasdaq Dec 18.
 //  HEI  HEICO, Dec 1: Dec 15 after the NYSE close, call Wed Dec 16 (another day: hour, not call). Nasdaq: Dec 17.
 //  FCEL FuelCell, Nov 30: Thu Dec 17 prior to the open, call 10:00 a.m. ET. Finnhub: Wed Dec 16 after the close.
 //  ORCL Oracle, Dec 7: Mon Dec 14 after the close, call 4:00 p.m. CT.
@@ -24,7 +24,7 @@ const U = universe as Record<string, unknown>;
 const today = "2026-12-08";
 const CASES = [
   { s: "TTC", date: "2026-12-16", h: "bmo", hour: "bmo", q: 4, y: 2026, call: "10 a.m. CT", feedD: "2026-12-15", feedH: "amc", title: "TTC reports Wed, Dec 16 before the open · Metaphases" },
-  { s: "CAG", date: "2027-01-06", h: "bmo", hour: "bmo", q: 2, y: 2027, call: "9:30 a.m. ET", feedD: "2026-12-17", feedH: "", title: "CAG reports Wed, Jan 6 before the open · Metaphases" },
+  { s: "CAG", date: "2027-01-06", h: "", hour: undefined, q: 2, y: 2027, call: "9:30 a.m. ET", feedD: "2026-12-17", feedH: "", title: "CAG reports Wed, Jan 6 · Metaphases" },
   { s: "HEI", date: "2026-12-15", h: "amc", hour: "amc", q: 4, y: 2026, call: undefined, feedD: "2026-12-15", feedH: "amc", title: "HEI reports Tue, Dec 15 after the close · Metaphases" },
   { s: "FCEL", date: "2026-12-17", h: "bmo", hour: "bmo", q: 4, y: 2026, call: "10:00 a.m. ET", feedD: "2026-12-16", feedH: "amc", title: "FCEL reports Thu, Dec 17 before the open · Metaphases" },
   { s: "ORCL", date: "2026-12-14", h: "amc", hour: "amc", q: 2, y: 2027, call: "4:00 p.m. CT", feedD: "2026-12-14", feedH: "amc", title: "ORCL reports Mon, Dec 14 after the close · Metaphases" },
