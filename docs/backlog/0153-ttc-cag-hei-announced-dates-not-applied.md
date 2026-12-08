@@ -1,12 +1,12 @@
 ---
 id: 0153
 title: Toro shows Tue Dec 15 after close, FuelCell Wed Dec 16 after close and Conagra "around Dec 17" when all three companies announced other dates (Wed Dec 16 before open; Thu Dec 17 before open; Wed Jan 6); check every contested date in the next two weeks against the company
-status: in-progress
+status: shipped
 priority: P0
 size: M
 lens: data-quality
 created: 2026-12-07
-pr:
+pr: 297
 by: critic
 ---
 
