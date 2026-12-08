@@ -1,11 +1,14 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { CalendarPage } from "./components/Calendar";
 import { MacroStrip } from "./components/MacroStrip";
-import { Icon, Mark, Phase, Skeleton, Tile } from "./components/bits";
+import { Icon, Mark, Notice, Phase, Skeleton, Tile } from "./components/bits";
 import { co, nameOf } from "./lib/data";
 import { appPath, BASE, href, navigate, param, setParam, useLocation } from "./lib/router";
 import { actions, useStore } from "./lib/store";
 import { nowNY } from "./lib/dates";
+import { mcap } from "./lib/format";
+import { useDialog } from "./lib/dialog";
+import { prefetchTicker } from "./lib/api";
 import { AiLayer, AiTopButton } from "./components/ai/mount";
 import { SHARE_TICKER } from "./lib/deepLink";
 import { isEveryday, LensNote, LensPicker, LensSwitch, TabBar } from "./components/Everyday";
@@ -20,7 +23,8 @@ const Search = lazy(() => import("./pages/Search"));
 const TodayPage = lazy(() => import("./pages/Today"));
 const CheckPage = lazy(() => import("./pages/Check"));
 // 0155: the ticker sheet (and its charts) is its own chunk, fetched once the first screen is up so a tap opens it
-// straight away; a shared /t/SYM link loads it alongside the sheet's data.
+// straight away. A shared /t/SYM link starts the sheet's data request from here, so it runs alongside the chunk.
+let sheetWarmed = false;
 const loadSheet = () => import("./components/TickerSheet");
 const TickerSheet = lazy(() => loadSheet().then((m) => ({ default: m.TickerSheet })));
 // Metaphases Kids has its own child-safe shell (no trader UI, no links out), loaded on demand.
@@ -41,24 +45,42 @@ const NAV = [
   { path: "/about", label: "About" },
 ];
 
-/** The sheet's own loading state (its header from the universe, skeleton body), for the moment its chunk is on the way. */
-function SheetSkeleton({ symbol, onClose }: { symbol: string; onClose: () => void }) {
+/** The sheet's frame (header from the universe), shown while its chunk is on the way or if the chunk can't load. */
+function SheetFrame({ symbol, onClose, failed }: { symbol: string; onClose: () => void; failed?: boolean }) {
+  const ref = useRef<HTMLElement>(null);
+  useDialog(ref, onClose, { initialFocus: "self" });
+  const { watch } = useStore();
+  const c = co(symbol);
+  const name = nameOf(symbol);
+  const w = watch.some((x) => x.s === symbol);
   return (
     <div className="drawer-scrim" onClick={onClose}>
-      <aside className="drawer sheet" aria-busy="true" aria-label={`${nameOf(symbol)} earnings`} onClick={(e) => e.stopPropagation()}>
+      <aside className="drawer sheet" ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-busy={!failed} aria-label={`${name} earnings`} onClick={(e) => e.stopPropagation()}>
         <header className="sheet-head">
           <Tile s={symbol} size={56} force="logo" />
           <div className="sheet-id">
-            <span className="eyebrow">{symbol} · {co(symbol)?.sec || "—"}</span>
-            <h2>{nameOf(symbol)}</h2>
-            <Skeleton w={160} h={18} />
+            <span className="eyebrow">{symbol} · {c?.sec || "—"}{c && c.mc > 0 ? <span className="sheet-cap">{` · ${mcap(c.mc)}`}</span> : null}</span>
+            <h2>{name}</h2>
+            {!failed && <Skeleton w={160} h={18} />}
           </div>
-          <div className="sheet-actions"><button className="icon-btn sheet-close" onClick={onClose} aria-label="Close"><Icon name="close" /></button></div>
+          <div className="sheet-actions">
+            <button className={`btn btn-box ${w ? "on" : ""}`} onClick={() => actions.toggleWatch(symbol)} aria-pressed={w}><Icon name="star" size={14} /> {w ? "Watching" : "Watch"}</button>
+            <button className="icon-btn sheet-close" onClick={onClose} aria-label="Close"><Icon name="close" /></button>
+          </div>
         </header>
-        <div className="sheet-body">{[90, 140, 200, 160].map((h, i) => <Skeleton key={i} h={h} />)}</div>
+        {failed
+          ? <Notice tone="error">This company's page didn't load (the connection may have dropped). <button className="link" onClick={() => location.reload()}>Reload</button></Notice>
+          : <div className="sheet-body">{[90, 140, 200, 160].map((h, i) => <Skeleton key={i} h={h} />)}</div>}
       </aside>
     </div>
   );
+}
+
+/** A sheet chunk that fails to load shows the frame with a reload, not a blank app. */
+class SheetBoundary extends Component<{ symbol: string; onClose: () => void; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() { return this.state.failed ? <SheetFrame symbol={this.props.symbol} onClose={this.props.onClose} failed /> : this.props.children; }
 }
 
 function PageSkeleton() {
@@ -86,10 +108,15 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (sheetWarmed || path === "/kids" || path.startsWith("/kids/")) return; // the kids shell never opens the trader sheet
+    sheetWarmed = true;
     const warm = () => { loadSheet().catch(() => {}); };
     const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
     if (w.requestIdleCallback) w.requestIdleCallback(warm, { timeout: 3000 }); else setTimeout(warm, 1500);
-  }, []);
+  }, [path]);
+
+  const sheetSym = param("t")?.toUpperCase();
+  useEffect(() => { if (sheetSym) prefetchTicker(sheetSym); }, [sheetSym]);
 
   // Share URLs: /t/AAPL opens the calendar with AAPL's sheet on top.
   useEffect(() => {
@@ -119,6 +146,7 @@ export default function App() {
   const t = param("t");
   const dark = prefs.theme === "dark" || (prefs.theme === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
   const openSearch = () => setSearch(true);
+  const closeSheet = () => setParam("t", null);
   const page =
     path === "/watchlist" ? <WatchlistPage onSearch={openSearch} /> :
     path === "/compass" ? <CompassPage /> :
@@ -171,7 +199,7 @@ export default function App() {
       </footer>
       <TabBar />
       <LensPicker />
-      {t && <Suspense fallback={<SheetSkeleton symbol={t.toUpperCase()} onClose={() => setParam("t", null)} />}><TickerSheet symbol={t.toUpperCase()} onClose={() => setParam("t", null)} /></Suspense>}
+      {t && <SheetBoundary key={t.toUpperCase()} symbol={t.toUpperCase()} onClose={closeSheet}><Suspense fallback={<SheetFrame symbol={t.toUpperCase()} onClose={closeSheet} />}><TickerSheet symbol={t.toUpperCase()} onClose={closeSheet} /></Suspense></SheetBoundary>}
       {search && <Suspense fallback={null}><Search onClose={() => setSearch(false)} /></Suspense>}
       <AiLayer />
     </div>
