@@ -59,7 +59,7 @@ import { borrowHistory, CALENDAR_NEXT, isDegraded, sheetTtl, staleUsable, standI
 import { feedGoneDays, goneWarning, isGoneWarning, mustHaveRows } from "../shared/feedHorizon";
 import { nasdaqFillRows, nasdaqListsDay } from "../shared/nasdaqFill";
 import settledDaysFile from "../data/settled-days.json" with { type: "json" };
-import { settledDayRows, type SettledDaysFile } from "../shared/settledDays";
+import { settledDayRows, settledPulls, SETTLED_FINAL_AGE_DAYS, type SettledDaysFile } from "../shared/settledDays";
 import { rsiLine, trendLine } from "../shared/trend";
 
 interface Env {
@@ -303,12 +303,30 @@ async function staleCopy(day: string): Promise<EarningsEvent[] | null> {
 }
 /** The day's last good copy if it has rows; an empty copy counts as none. */
 const staleRows = async (day: string) => (await staleCopy(day)) ?? [];
-/** 0148 bounce 1: a settled day's committed rows (`data/settled-days.json`), else null. Read before any cache. */
-const settledDay = (day: string) => { const today = iso(todayNY()); return settledDayRows(SETTLED_DAYS, day, today, Object.values(activeOverrides(OVERRIDES, today)).map((o) => o.date)); };
+/**
+ * 0148 bounce 1: a settled day's committed rows (`data/settled-days.json`), else null. Read before any cache.
+ * 0154: plus, from this colo's own copy of the day, the feed rows of companies whose live company date (on a day the
+ * file doesn't serve yet) pulls them across days (`settledPulls`): the override moves them off this day again, so the
+ * day reads the same on every colo, and the company's day still has its feed row (0085). Cache only, one read, and
+ * only on such a day. `fresh` (the producer's re-settle, `settle=fresh`) skips the file for days not yet final.
+ */
+async function settledDay(day: string, fresh = false): Promise<EarningsEvent[] | null> {
+  const today = iso(todayNY());
+  if (fresh && day > addDays(today, -SETTLED_FINAL_AGE_DAYS)) return null;
+  const rows = settledDayRows(SETTLED_DAYS, day, today);
+  if (!rows) return null;
+  const live = Object.fromEntries(Object.entries(activeOverrides(OVERRIDES, today)).map(([s, o]) => [s, o.date]));
+  const pulls = new Set(settledPulls(SETTLED_DAYS, day, today, live));
+  if (!pulls.size) return rows;
+  const own = (await caches.default.match(CAL_DAY(day)).catch(() => undefined)) ?? (await caches.default.match(CAL(`cal:stale:v3:${day}`)).catch(() => undefined));
+  const kept = own ? await own.json().catch(() => null) : null;
+  const add = Array.isArray(kept) ? (kept as EarningsEvent[]).filter((e) => pulls.has(e.s) && e.d === day) : [];
+  return add.length ? [...rows, ...add] : rows;
+}
 /** A day's rows as a neighbour read sees them: the committed settled copy (every colo the same), else this colo's day
  *  cache, else (with `stale`) its last good copy. Null when none answers; an unreadable copy says nothing. */
 async function cachedDayRows(day: string, stale = true): Promise<EarningsEvent[] | null> {
-  const settled = settledDay(day);
+  const settled = await settledDay(day);
   if (settled) return settled;
   const hit = (await caches.default.match(CAL_DAY(day)).catch(() => undefined)) ?? (stale ? await caches.default.match(CAL(`cal:stale:v3:${day}`)).catch(() => undefined) : undefined);
   if (!hit) return null;
@@ -972,14 +990,14 @@ function offerCaps(env: Env, ctx: ExecutionContext, shared: CapDoc | null, local
  * per-day calls is what left months past February empty. A truncated range falls back to per-day calls,
  * and any failure falls back to the last good copy (kept 7 days).
  */
-async function calendarWeek(days: string[], env: Env, ctx: ExecutionContext, health: { failed: boolean; fills?: number } = { failed: false }): Promise<PromiseSettledResult<EarningsEvent[]>[]> {
+async function calendarWeek(days: string[], env: Env, ctx: ExecutionContext, health: { failed: boolean; fills?: number; fresh?: boolean } = { failed: false }): Promise<PromiseSettledResult<EarningsEvent[]>[]> {
   const today = iso(todayNY());
   const out: PromiseSettledResult<EarningsEvent[]>[] = new Array(days.length);
   const missing: number[] = [];
   const unasked: number[] = [];
   await Promise.all(days.map(async (d, i) => {
     // 0148 bounce 1: a settled day is the committed copy on every colo: no cache read, no upstream call.
-    const settled = settledDay(d);
+    const settled = await settledDay(d, health.fresh);
     if (settled) { out[i] = { status: "fulfilled", value: settled }; return; }
     const hit = await caches.default.match(CAL_DAY(d));
     if (hit?.headers.get(GONE_HEADER)) {
@@ -1413,7 +1431,8 @@ async function calendar(url: URL, env: Env, ctx: ExecutionContext): Promise<Resp
     if (!weeks.length || new Date(d + "T12:00:00Z").getUTCDay() === 1) weeks.push([]);
     weeks[weeks.length - 1].push(d);
   }
-  const health = { failed: false };
+  // 0154: the settle-days producer re-reads days that aren't final yet from the live copies, not from the file.
+  const health = { failed: false, fresh: url.searchParams.get("settle") === "fresh" };
   // 0114 bounce 3: the cross-check's shared reads go first, before the week reads spend the invocation's 50
   // subrequests (Cache API and KV calls count): read late, they failed silently and the days read as unchecked.
   const today = iso(todayNY());

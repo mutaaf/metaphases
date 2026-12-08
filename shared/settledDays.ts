@@ -14,26 +14,92 @@ export interface SettledDaysFile {
   days: Record<string, EarningsEvent[]>;
 }
 
-/** A day is only served from the committed copy once it is at least this old: younger days still take late actuals
- *  and the feed still has them. The producer writes nothing younger either. */
-export const SETTLED_MIN_AGE_DAYS = 14;
+/** 0154: a day is served from the committed copy once it is this old (it was 14, and for two weeks every colo served
+ *  last week its own way: ATL 43 rows, DUB 46, other estimates, so the month headline flipped between loads). Three
+ *  days lets Nasdaq post the day's actuals (a day or two after the report). Younger days still come from the feed. */
+export const SETTLED_MIN_AGE_DAYS = 3;
+/** 0154: until a day is this old the producer re-settles it from production's live copies (`settle=fresh`), so a late
+ *  actual still lands; after that a settled day is left alone (a correction goes in `data/settled-figures.json`). */
+export const SETTLED_FINAL_AGE_DAYS = 14;
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const minus = (d: string, n: number) => { const x = new Date(d + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() - n); return x.toISOString().slice(0, 10); };
 
 /** The committed rows for `day`, when it's old enough to be settled and the file has it (an empty list is a market
  *  holiday: the validator refuses one on a trading day). */
-/** Review: a live date override (the company's own date, kept EXPIRE_DAYS) within this many days of a settled day
- *  pulls its feed row across days, so that settled day isn't served from the file while the override lives: a read of
- *  the company's day would no longer see the feed's row and rebuild it bare (0085). The feed still has such a day. */
+export function settledDayRows(file: SettledDaysFile | null | undefined, day: string, today: string): EarningsEvent[] | null {
+  if (!file?.days || day > minus(today, SETTLED_MIN_AGE_DAYS)) return null;
+  const rows = file.days[day];
+  return Array.isArray(rows) ? rows : null;
+}
+
+/** A live date override (the company's own date) within this many days of a settled day may pull its feed row across
+ *  days (0085), so such a row is looked for in the colo's own copy too (`settledPulls`). */
 export const OVERRIDE_NEAR_DAYS = 7;
 const gapDays = (a: string, b: string) => Math.abs(Date.parse(a + "T12:00:00Z") - Date.parse(b + "T12:00:00Z")) / 86400000;
 
-export function settledDayRows(file: SettledDaysFile | null | undefined, day: string, today: string, liveOverrideDays: readonly string[] = []): EarningsEvent[] | null {
-  if (!file?.days || day > minus(today, SETTLED_MIN_AGE_DAYS)) return null;
-  if (liveOverrideDays.some((o) => gapDays(o, day) <= OVERRIDE_NEAR_DAYS)) return null;
-  const rows = file.days[day];
-  return Array.isArray(rows) ? rows : null;
+/**
+ * 0154 (was the review rule of 0148 bounce 1, which kept every day within a week of a live company date off the file:
+ * in December that was every recent day). The file holds rows where they were served, so a feed row an override moved
+ * off this day isn't in it. When the company's day isn't served from the file itself, its read still needs that feed
+ * row (or the company-dated row is rebuilt bare, 0085), so those symbols are taken from this colo's own copy of the
+ * day. The served day doesn't change: the override moves them off it again. Symbol → the company's date.
+ */
+export function settledPulls(file: SettledDaysFile | null | undefined, day: string, today: string, live: Record<string, string>): string[] {
+  const rows = settledDayRows(file, day, today);
+  if (!rows) return [];
+  const have = new Set(rows.map((e) => e.s));
+  return Object.entries(live)
+    .filter(([s, d]) => !have.has(s) && gapDays(d, day) <= OVERRIDE_NEAR_DAYS && !settledDayRows(file, d, today))
+    .map(([s]) => s)
+    .sort();
+}
+
+/** 0154: which of two copies of one company's row on one day is kept: a feed row over a Nasdaq fill, the pre-report
+ *  snapshot as the bar (`pr: "s"`) wherever any copy has one, then figures, a session, estimates; last, the copy's
+ *  text, so the answer never depends on which colo was read first. */
+const rowScore = (e: EarningsEvent): number[] => [e.ns ? 0 : 1, e.pr === "s" ? 1 : 0, e.eA != null ? 1 : 0, e.rA != null ? 1 : 0, e.h ? 1 : 0, e.eE != null ? 1 : 0, e.rE != null ? 1 : 0];
+function better(a: EarningsEvent, b: EarningsEvent): boolean {
+  const x = rowScore(a), y = rowScore(b);
+  for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] > y[i];
+  return JSON.stringify(a) < JSON.stringify(b);
+}
+
+/**
+ * 0154: several reads of the same days (different colos) → one copy per day, whatever the order of the reads. Every
+ * company any read lists is kept (a colo missing WDH, CSIQ and LX doesn't drop them). A company placed on different
+ * days by different reads (the past check moved it on one) goes where most reads put it; a tie goes to the read that
+ * moved it (`fd`), then the earlier day. Rows are cut back to day-cache fields (`dayCacheRow`) and sorted by symbol.
+ */
+export function mergeDayCopies(reads: EarningsEvent[][], days: readonly string[]): Record<string, EarningsEvent[]> {
+  const want = new Set(days);
+  // symbol → day → { reads placing it there, best row, moved by the past check in any of them }
+  const seen = new Map<string, Map<string, { n: number; row: EarningsEvent; fd: boolean }>>();
+  for (const read of reads) {
+    const once = new Set<string>();
+    for (const raw of read) {
+      const e = dayCacheRow(raw as EarningsEvent & Record<string, unknown>);
+      if (!e || !want.has(e.d)) continue;
+      const k = `${e.s}|${e.d}`;
+      const at = seen.get(e.s) ?? seen.set(e.s, new Map()).get(e.s)!;
+      const cur = at.get(e.d);
+      const fd = !!(raw as unknown as Record<string, unknown>).fd;
+      if (!cur) at.set(e.d, { n: 1, row: e, fd });
+      else {
+        if (!once.has(k)) cur.n++;
+        if (better(e, cur.row)) cur.row = e;
+        cur.fd ||= fd;
+      }
+      once.add(k);
+    }
+  }
+  const out: Record<string, EarningsEvent[]> = Object.fromEntries(days.map((d) => [d, []]));
+  for (const at of seen.values()) {
+    const [, pick] = [...at.entries()].sort(([da, a], [db, b]) => b.n - a.n || Number(b.fd) - Number(a.fd) || (da < db ? -1 : 1))[0];
+    out[pick.row.d].push(pick.row);
+  }
+  for (const d of days) out[d].sort((a, b) => (a.s < b.s ? -1 : 1));
+  return out;
 }
 
 /** The fields a day-cache row carries. Everything else is added per read by later steps (cross-check, past check,

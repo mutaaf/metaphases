@@ -1,17 +1,19 @@
 // 0148 bounce 1: writes `data/settled-days.json`, the committed copy of finished past days that every colo serves the
 // same way (see shared/settledDays.ts). It reads production's own calendar while the feed still has the days, several
-// times per week (cache-busted, so different reads can land on different cache machines), and for each day keeps the
-// read with the most feed rows (fewest Nasdaq fills, `ns`), never one that warned about the day. Nasdaq-filled rows
-// keep no session (Nasdaq gives none for a past day, and the feed's projected hour isn't the company's habit: VZ
-// reports before the open, its projection says after the close). Days already in the file are
-// left alone unless --force: a settled day doesn't change, and a wrong figure is corrected in data/settled-figures.json.
-// (--force re-reads production, which serves a settled day from this file: it only helps for days younger than that.)
+// times per week (cache-busted, so different reads land on different cache machines), drops each read's rows for a
+// day it warned about, and merges the rest (0154, `mergeDayCopies`): every company any colo lists, each row the
+// fullest copy (the pre-report snapshot as the bar wherever a colo has one), the same answer whatever the read order.
+// Nasdaq-filled rows keep no session (Nasdaq gives none for a past day, and the feed's projected hour isn't the
+// company's habit: VZ reports before the open, its projection says after the close).
+// 0154: a day is settled once it is SETTLED_MIN_AGE_DAYS (3) old and re-settled on every run until it is
+// SETTLED_FINAL_AGE_DAYS (14) old: those reads pass `settle=fresh`, so production answers from its live copies, not
+// from this file, and the file's own copy is merged in as one more read (a late actual lands, nothing is lost). A
+// final day is left alone unless --force; a wrong figure is corrected in data/settled-figures.json.
 //
 // Run: npm run settle:days [-- --from 2026-10-26] [-- --through 2026-11-23] [-- --reads 6] [-- --force] [-- --dry]
-// The Keeper runs it weekly (agents/prompts/keeper.md), so each day is captured two or three times before the feed's
-// ~30-day history drops it.
+// The Keeper runs it every run (agents/prompts/keeper.md); a builder or critic who sees last week differ by colo may too.
 import { readFileSync, writeFileSync } from "node:fs";
-import { dayCacheRow, SETTLED_MIN_AGE_DAYS, validateSettledDays, type SettledDaysFile } from "../shared/settledDays";
+import { mergeDayCopies, SETTLED_FINAL_AGE_DAYS, SETTLED_MIN_AGE_DAYS, validateSettledDays, type SettledDaysFile } from "../shared/settledDays";
 import type { EarningsEvent } from "../shared/types";
 import { isTradingDay } from "../shared/feedHorizon";
 
@@ -32,14 +34,15 @@ const through = [arg("through") ?? edge, edge].sort()[0];
 const from = arg("from") ?? addDays(today, -49);
 
 const file: SettledDaysFile = JSON.parse(readFileSync(FILE, "utf8"));
+const final = addDays(today, -SETTLED_FINAL_AGE_DAYS);
 const want: string[] = [];
-for (let d = from; d <= through; d = addDays(d, 1)) if (weekday(d) && (flag("force") || !(d in file.days))) want.push(d);
+for (let d = from; d <= through; d = addDays(d, 1)) if (weekday(d) && (flag("force") || !(d in file.days) || d > final)) want.push(d);
 if (!want.length) { console.log(`settle-days: nothing to settle (${from} → ${through} already in the file)`); process.exit(0); }
 
 async function read(f: string, t: string): Promise<{ colo: string; events: EarningsEvent[]; warnings: string[] } | null> {
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      const r = await fetch(`${BASE}/api/calendar?from=${f}&to=${t}&_r=${Math.random().toString(36).slice(2)}`, { headers: { "User-Agent": "metaphases-settle-days" } });
+      const r = await fetch(`${BASE}/api/calendar?from=${f}&to=${t}&settle=fresh&_r=${Math.random().toString(36).slice(2)}`, { headers: { "User-Agent": "metaphases-settle-days" } });
       if (!r.ok) throw new Error(String(r.status));
       const body = (await r.json()) as { events: EarningsEvent[]; warnings?: string[] };
       return { colo: (r.headers.get("cf-ray") ?? "").split("-")[1] ?? "?", events: body.events ?? [], warnings: body.warnings ?? [] };
@@ -47,8 +50,6 @@ async function read(f: string, t: string): Promise<{ colo: string; events: Earni
   }
   return null;
 }
-
-const sig = (rows: EarningsEvent[]) => rows.map((e) => `${e.s}|${e.h}|${e.eA ?? ""}|${e.eE ?? ""}`).sort().join(",");
 
 // One read per Monday–Friday week (the client's chunk shape).
 const byWeek = new Map<string, string[]>();
@@ -60,32 +61,22 @@ let wrote = 0;
 for (const w of weeks) {
   const reads = [];
   for (let i = 0; i < READS; i++) { const r = await read(w[0], w[w.length - 1]); if (r) reads.push(r); await sleep(300); }
+  const colos = [...new Set(reads.map((r) => r.colo))].join("/");
+  // Each read without its rows for the days it warned about; the file's own copy of a day not yet final is one more.
+  const clean = reads.map((r) => r.events.filter((e) => !r.warnings.some((x) => x.includes(e.d))));
+  const prior = w.filter((d) => d in file.days).map((d) => file.days[d]);
+  const merged = mergeDayCopies([...clean, ...prior], w);
   for (const d of w) {
     const ok = reads.filter((r) => !r.warnings.some((x) => x.includes(d)));
-    const byRead = ok.map((r) => ({ colo: r.colo, rows: r.events.filter((e) => e.d === d) }));
-    const shapes = new Set(byRead.map((r) => sig(r.rows)));
-    const colos = [...new Set(reads.map((r) => r.colo))].join("/");
-    if (!byRead.length) { report.push(`${d}: skipped, every read (${reads.length}) warned about it`); continue; }
+    if (!ok.length) { report.push(`${d}: skipped, every read (${reads.length}) warned about it`); continue; }
     if (!isTradingDay(d)) { file.days[d] = []; wrote++; report.push(`${d}: market closed, settled empty`); continue; }
-    // Most feed rows first (a Finnhub copy beats a Nasdaq fill: sessions, revenue, every tracked name), then most rows,
-    // then most actuals and sessions.
-    const score = (rows: EarningsEvent[]) => [rows.filter((e) => !e.ns).length, rows.length, rows.filter((e) => e.eA != null).length, rows.filter((e) => e.h).length];
-    const cmp = (a: number[], b: number[]) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return b[i] - a[i]; return 0; };
-    byRead.sort((a, b) => cmp(score(a.rows), score(b.rows)));
-    const best = byRead[0];
-    if (!best.rows.length) { report.push(`${d}: skipped, no rows in any read`); continue; }
-    // Reads that tie on every count but differ in figures or sessions are the colo split this file exists to end:
-    // don't pick one by order. Re-run later, or settle by hand with --force.
-    const ties = new Set(byRead.filter((r) => cmp(score(r.rows), score(best.rows)) === 0).map((r) => sig(r.rows)));
-    if (ties.size > 1 && !flag("force")) { report.push(`${d}: skipped, ${ties.size} equally full reads disagree (${colos})`); continue; }
-    const seen = new Set<string>();
-    const rows = best.rows
-      .map((e) => dayCacheRow(e as EarningsEvent & Record<string, unknown>))
-      .filter((e): e is EarningsEvent => !!e && e.d === d && !seen.has(e.s) && !!seen.add(e.s))
-      .sort((a, b) => (a.s < b.s ? -1 : 1));
+    const rows = merged[d];
+    if (!rows.length) { report.push(`${d}: skipped, no rows in any read`); continue; }
+    const shapes = new Set(ok.map((r) => r.events.filter((e) => e.d === d).map((e) => `${e.s}|${e.h}|${e.eA ?? ""}|${e.eE ?? ""}`).sort().join(",")));
+    const before = file.days[d]?.length;
     file.days[d] = rows;
     wrote++;
-    report.push(`${d}: ${rows.length} rows (${rows.filter((e) => e.ns).length} Nasdaq-filled) from ${best.colo}; ${ok.length}/${reads.length} reads clean, ${shapes.size} distinct answer(s) across ${colos}`);
+    report.push(`${d}: ${rows.length} rows (${rows.filter((e) => e.ns).length} Nasdaq-filled)${before != null ? `, was ${before}` : ""}; ${ok.length}/${reads.length} reads clean, ${shapes.size} distinct answer(s) across ${colos}`);
   }
 }
 
