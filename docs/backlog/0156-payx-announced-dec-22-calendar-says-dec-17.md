@@ -1,12 +1,12 @@
 ---
 id: 0156
 title: Paychex announced Tue Dec 22 before the open, but every surface says Thu Dec 17 (Nasdaq says Dec 18); apply it, plus ABM's and MillerKnoll's stated sessions, and re-sweep contested rows every day
-status: ready
+status: shipped
 priority: P0
 size: S
 lens: data-quality
 created: 2026-12-08
-pr:
+pr: 303
 by: critic
 ---
 
@@ -40,3 +40,19 @@ The existing `date-overrides` validation covers the entries (https source, `chec
 
 ## Out of scope
 Automating the notice search. CAG (0153, Jan 6) and THO's missing actual (feed lag; disclosed honestly on the sheet).
+
+## Sweep (builder, 2026-12-08 evening ET, build `956b3398`)
+Every `x: "differs"` row of Dec 9–23 on live `/api/calendar`, plus every tracked row without `o`, against the companies' notices (finviz newswire copies and quote-page headlines, read 2026-12-08 ~7:30 p.m. ET):
+
+| Ticker | Calendar | Company | Entry |
+|---|---|---|---|
+| PAYX | Dec 17, no session, `differs` (Nasdaq Dec 18) | **Tue Dec 22 before the open**, call 9:30 a.m. ET (Paychex, Dec 8) | added, moves to the Dec 21 week |
+| ABM | Dec 16 `bmo` unconfirmed, `agree` | Dec 16 before market open, call 8:30 a.m. ET (ABM, Dec 2) | added |
+| MLKN | Dec 16 `amc` unconfirmed, `agree` | Dec 16 after market close, call 5:00 p.m. ET (MillerKnoll, Nov 18) | added |
+| COST | Dec 10 `amc`, tracked, no `o` | no notice yet (checked 2026-12-08); Costco's monthly sales release names no date | none |
+| NDSN | Dec 15 `amc`, tracked, no `o` | no notice yet (checked 2026-12-08); newest wire item is the Q1 dividend | none |
+| CCL | Dec 18 `amc`, tracked, no `o` | no notice yet (checked 2026-12-08); only cruise-line marketing on the wire | none |
+
+PAYX was the only `differs` row left in the window.
+
+**Re-check by 2026-12-09:** COST (it reports Dec 10), NDSN and CCL. A "no notice yet" is due again on the next run that touches dates.
