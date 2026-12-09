@@ -101,7 +101,7 @@ test.describe("page heroes and empty states", () => {
 test.describe("dialogs and CTAs", () => {
   test("day drawer traps focus, closes on Escape, restores focus, and opens day view", async ({ page }) => {
     await page.goto("./");
-    const cell = page.locator(".cell[role=button]").nth(1);
+    const cell = page.locator(".cell.open .cell-day").nth(1);
     await cell.focus();
     await page.keyboard.press("Enter");
     const drawer = page.getByRole("dialog", { name: /Earnings on/ });

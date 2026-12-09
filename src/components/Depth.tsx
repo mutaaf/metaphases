@@ -39,7 +39,7 @@ export function PriceChart({ data }: { data: TickerResponse }) {
   const endX = W - PADR;
   return (
     <div className="pchart">
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`One year of ${data.symbol} prices with ${g.markers.length} earnings reports marked`}>
+      <svg viewBox={`0 0 ${W} ${H}`} role="group" aria-label={`One year of ${data.symbol} prices with ${g.markers.length} earnings reports marked`}>
         {g.months.map((mo) => (
           <g key={mo.i}><line x1={g.x(mo.i)} x2={g.x(mo.i)} y1={PADT} y2={H - PADB} className="pc-grid" /><text x={g.x(mo.i) + 3} y={H - 6} className="pc-month">{mo.label}</text></g>
         ))}

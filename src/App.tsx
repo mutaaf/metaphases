@@ -170,7 +170,8 @@ export default function App() {
             <a key={n.path} href={href(n.path)} className={path === n.path ? "on" : ""} aria-current={path === n.path ? "page" : undefined} onClick={(e) => { e.preventDefault(); navigate(n.path); }}>{n.label}</a>
           ))}
         </nav>
-        <button className="top-search" onClick={openSearch} aria-label="Search ticker"><Icon name="search" size={14} /> <span>Search ticker</span> <kbd>⌘K</kbd></button>
+        {/* 0005: the ⌘K hint is drawn by CSS so the button's name ("Search ticker") holds all its visible text. */}
+        <button className="top-search" onClick={openSearch} aria-label="Search ticker"><Icon name="search" size={14} /> <span>Search ticker</span> <kbd className="kbd-k" aria-hidden="true" /></button>
         <a className="top-app" href={`${BASE}/app/`} aria-label="Get the Moon Club app"><img src={`${BASE}/app/icon-64.png`} alt="" width={22} height={22} /><span>Moon Club app</span></a>
         <AiTopButton />
         <a className="top-icon gh" href="https://github.com/mutaaf/metaphases" target="_blank" rel="noreferrer" aria-label="Source on GitHub"><Icon name="github" /></a>

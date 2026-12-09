@@ -18,10 +18,11 @@ export function Mark({ size = 22 }: { size?: number }) {
 
 /** Report timing as a moon phase: waxing = before open, full = during hours, waning = after close. */
 /** `projected` (0007): the feed's guess, not the company's date: a dashed rim, the phase drawn faintly. */
-export function Phase({ h, size = 12, projected }: { h: Session; size?: number; projected?: boolean }) {
+// `decorative`: inside a control whose own name already says the session (0005: label in name).
+export function Phase({ h, size = 12, projected, decorative }: { h: Session; size?: number; projected?: boolean; decorative?: boolean }) {
   const r = 5.2;
   return (
-    <svg width={size} height={size} viewBox="0 0 12 12" className={`phase phase-${h || "tbd"}${projected ? " phase-projected" : ""}`} aria-label={projected ? `${PHASE_LABEL[h]}, date not confirmed` : PHASE_LABEL[h]}>
+    <svg width={size} height={size} viewBox="0 0 12 12" className={`phase phase-${h || "tbd"}${projected ? " phase-projected" : ""}`} aria-label={decorative ? undefined : projected ? `${PHASE_LABEL[h]}, date not confirmed` : PHASE_LABEL[h]} aria-hidden={decorative || undefined}>
       {h === "" ? (
         <circle cx="6" cy="6" r={r} fill="none" stroke="currentColor" strokeWidth="1.2" strokeDasharray="1.6 1.4" />
       ) : (

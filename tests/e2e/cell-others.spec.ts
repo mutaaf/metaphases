@@ -79,7 +79,7 @@ test("out-of-month cells never carry an invisible '+N others' button (1440px)", 
   await page.goto("./?d=2026-11-13");
   await expect(page.locator(".cell:not(.out)").first()).toBeVisible();
   // Oct 7 is in the loaded October range, but the November grid doesn't show it as its own month.
-  await expect(page.locator(".cell.out[aria-label*='other compan']")).toHaveCount(0);
+  await expect(page.locator(".cell.out .cell-day .sr-only", { hasText: /other compan/ })).toHaveCount(0);
 });
 
 test("a day that didn't load shows 'Didn't load', never a count of others", async ({ page }) => {
@@ -92,5 +92,5 @@ test("a day that didn't load shows 'Didn't load', never a count of others", asyn
   const cell = page.locator(".cell", { hasText: /Nov\s*13/i }).first();
   await expect(cell.locator(".unknown-tag")).toHaveText(/Didn't load/i);
   await expect(cell.getByTestId("cell-others")).toHaveCount(0);
-  await expect(cell).not.toHaveAttribute("aria-label", /other compan/);
+  await expect(cell.locator(".cell-day")).not.toHaveAccessibleName(/other compan/);
 });
