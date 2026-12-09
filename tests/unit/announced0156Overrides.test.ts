@@ -5,6 +5,8 @@ import { applyToEvents, applyToRows, overrideSession, validateOverrides, type Da
 import type { EarningsEvent } from "../../shared/types";
 import { tickerShareTitle } from "../../shared/pending";
 import worker from "../../worker/index";
+import settledFile from "../../data/settled-sessions.json" with { type: "json" };
+import { filingSession, settledHour, type SettledSessions } from "../../shared/settledSessions";
 
 // 0156: a sweep's "no notice yet" goes stale the day it is written. 0153 found none for Paychex on the morning of Dec 8;
 // Paychex published one at 9:15 a.m. ET that day. Company notices (wire copies, read 2026-12-08 evening ET):
@@ -19,10 +21,10 @@ const U = universe as Record<string, unknown>;
 const today = "2026-12-08";
 const CASES = [
   { s: "PAYX", date: "2026-12-22", h: "bmo", hour: "bmo", q: 2, y: 2027, call: "9:30 a.m. ET", feedD: "2026-12-17", feedH: "", title: "PAYX reports Tue, Dec 22 before the open · Metaphases" },
-  { s: "ABM", date: "2026-12-16", h: "bmo", hour: "bmo", q: 4, y: 2026, call: "8:30 a.m. ET", feedD: "2026-12-16", feedH: "", title: "ABM reports Wed, Dec 16 before the open · Metaphases" },
+  { s: "ABM", date: "2026-12-16", h: "bmo", hour: "bmo", q: 4, y: 2026, call: "8:30 a.m. ET", feedD: "2026-12-16", feedH: "bmo", title: "ABM reports Wed, Dec 16 before the open · Metaphases" },
   { s: "MLKN", date: "2026-12-16", h: "amc", hour: "amc", q: 2, y: 2027, call: "5:00 p.m. ET", feedD: "2026-12-16", feedH: "", title: "MLKN reports Wed, Dec 16 after the close · Metaphases" },
 ] as const;
-// Finnhub's rows as production served them on 2026-12-08 (PAYX on Dec 17, no session anywhere).
+// Finnhub's rows as production served them on 2026-12-08 (PAYX on Dec 17 with no session, ABM's bmo unconfirmed, MLKN with none of its own).
 const feed = CASES.map((c, i) => ({ symbol: c.s, date: c.feedD, hour: c.feedH, quarter: c.q, year: c.y, epsEstimate: 1 + i / 10, epsActual: null, revenueEstimate: 3e9 + i, revenueActual: null }));
 
 describe("0156 company-announced dates: Paychex, ABM, MillerKnoll", () => {
@@ -54,6 +56,9 @@ describe("0156 company-announced dates: Paychex, ABM, MillerKnoll", () => {
     expect(FILE.GME.date).toBe("2026-12-08");
     expect(overrideSession(FILE.GME)).toBe("");
     expect(FILE.GME.note).toMatch(/session stays blank/);
+    // The facts behind the note: EDGAR accepted the item 2.02 8-K at 21:52:57Z (4:52 p.m. ET) and no call was held.
+    expect(filingSession("2026-12-08", "2026-12-08T21:52:57Z")).toBeUndefined();
+    expect(settledHour(settledFile as unknown as SettledSessions, "GME", "2026-12-08", "2026-12-09")).toBeUndefined();
   });
 
   it("PAYX leaves Dec 17 for Dec 22 even when the range ends before the company's day (no phantom in the Dec 14–18 week)", () => {
