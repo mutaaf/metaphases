@@ -9,7 +9,7 @@ const MOOD_TONES = ["#B23A2E", "#D0805A", "#C9B48F", "#8FB59E", "#2F7D57"];
 
 export function MoodMeter({ score, compact }: { score: number; compact?: boolean }) {
   return (
-    <span className={`mood-meter ${compact ? "compact" : ""}`} aria-label={`Market mood ${score} of 100`}>
+    <span className={`mood-meter ${compact ? "compact" : ""}`} role="img" aria-label={`Market mood ${score} of 100`}>
       {MOOD_TONES.map((c, i) => <span key={i} style={{ background: c }} />)}
       <i style={{ left: `${score}%` }} />
     </span>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { track } from "../lib/insights";
 import type { EarningsEvent, MacroEvent } from "../../shared/types";
 import { EARLY_CLOSE, HOLIDAYS } from "../../shared/market";
@@ -35,6 +35,22 @@ const PENDING_WHY = "This report's expected time has passed, but our data feed h
 // 0129: the figures' source couldn't be read on this load (the worker warns and the page asks again). Never "No figures yet".
 const UNREAD_WHY = "This company's figures didn't load this time, so it isn't called a beat or a miss yet. They'll show here once they load; that says nothing about the company.";
 const PER_CELL = 3;
+
+/** 0005: arrow keys move between the month grid's day buttons (Up/Down a week on the 5-column grid, a row on
+ *  the phone agenda), Home/End jump to the first and last day; at an edge focus stays put. */
+function gridKeys(e: KeyboardEvent<HTMLDivElement>) {
+  const from = e.target as HTMLElement;
+  if (!from.classList?.contains("cell-day")) return;
+  const days = Array.from(e.currentTarget.querySelectorAll<HTMLElement>(".cell-day")).filter((b) => b.offsetParent !== null);
+  const i = days.indexOf(from);
+  if (i < 0) return;
+  const cols = getComputedStyle(e.currentTarget).gridTemplateColumns.split(" ").filter(Boolean).length || 1;
+  const step: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -cols, ArrowDown: cols };
+  const j = e.key === "Home" ? 0 : e.key === "End" ? days.length - 1 : e.key in step ? i + step[e.key] : null;
+  if (j == null) return;
+  e.preventDefault();
+  days[j]?.focus();
+}
 
 // An empty trading day means none of the companies we follow report, never
 // that nobody does: Japan's megabanks and hundreds of small caps can (0051).
@@ -140,11 +156,11 @@ function TileButton({ e, size = 44 }: { e: EarningsEvent; size?: number }) {
       onClick={(ev) => { ev.stopPropagation(); setParam("t", e.s); }}
       onMouseEnter={() => prefetchTicker(e.s)}
       title={`${nameOf(e.s)} (${e.s}) · ${e.h ? sessionText(e.h, e.hs) : timeWords(e).replace(/^t/, "T")}${e.eE != null ? ` · ${estTagOf(e.s) ? `${estTagOf(e.s)} ` : ""}est. ${epsIn(e.eE, rowCur(e))}` : ""}${word ? ` · ${word.toUpperCase()}` : ""}${due ? " · figures pending" : e.fu ? " · figures didn't load" : proj ? " · date not confirmed" : ""}`}
-      aria-label={`${nameOf(e.s)}, ${timeWords(e)}, ${word ? word : due ? "figures pending" : e.fu ? "figures didn't load" : proj ? "date not confirmed" : "upcoming"}${starred ? ", on your watchlist" : ""}`}
+      aria-label={`${nameOf(e.s) === e.s ? e.s : `${nameOf(e.s)}, ${e.s}`}, ${timeWords(e)}, ${word ? word : due ? "figures pending" : e.fu ? "figures didn't load" : proj ? "date not confirmed" : "upcoming"}${starred ? ", on your watchlist" : ""}`}
     >
       <Tile s={e.s} size={size} />
-      <span className="tbtn-phase"><Phase h={e.h} size={11} projected={proj} /></span>
-      {starred && <span className="tbtn-star" aria-label="On your watchlist" />}
+      <span className="tbtn-phase"><Phase h={e.h} size={11} projected={proj} decorative /></span>
+      {starred && <span className="tbtn-star" />}
     </button>
   );
 }
@@ -162,17 +178,25 @@ function DayCell({ day, events, all = events, inMonth, today, next, macro, onOpe
   // 0122: the same "N other companies do" count the day's drawer gives.
   // Same rule as the drawer: no dated row in the filter (unconfirmed tiles don't count), but others report.
   const others = useCellOthers(dated, events, all, today, inMonth && !holiday && !unknown);
-  const aria = unconfirmedN > 0 ? `${fmtLong(day)}: market closed for ${holiday}. ${unconfirmedN} report date${unconfirmedN === 1 ? "" : "s"} not confirmed inside`
-    : others > 0 ? `${fmtLong(day)}: none with this filter, ${others} other ${others === 1 ? "company reports" : "companies report"}` : undefined;
+  // 0005: what a screen reader hears after the visible date on the day's button.
+  const said = unconfirmedN > 0 ? `market closed for ${holiday}. ${unconfirmedN} report date${unconfirmedN === 1 ? "" : "s"} not confirmed inside`
+    : holiday ? `market closed for ${holiday}`
+    : dated > 0 ? `${dated} reporting${others > 0 ? `, ${others} more outside this filter` : ""}`
+    : others > 0 ? `none with this filter, ${others} other ${others === 1 ? "company reports" : "companies report"}` : undefined;
   const open = events.length > 0 || others > 0;
+  // 0005: the cell isn't a button wrapped around the tile buttons (nested-interactive); the date is the
+  // day's own button. A click anywhere else in the cell still opens it for mouse and touch.
   return (
-    <div className={`cell ${inMonth ? "" : "out"} ${isNext ? "next" : ""} ${past ? "past" : ""} ${holiday ? "holiday" : ""}`} aria-label={aria} onClick={open ? onOpen : undefined} role={open ? "button" : undefined} tabIndex={open ? 0 : -1} onKeyDown={(e) => e.key === "Enter" && open && onOpen()}>
+    <div className={`cell ${inMonth ? "" : "out"} ${isNext ? "next" : ""} ${past ? "past" : ""} ${holiday ? "holiday" : ""} ${open ? "open" : ""}`} onClick={open ? onOpen : undefined}>
       <div className="cell-head">
-        {isNext ? (
-          <span className="next-badge"><i />{MON3[d.getMonth()]} {String(d.getDate()).padStart(2, "0")} · {day === today ? "Today" : "Next trading day"}</span>
-        ) : (
-          <span className="cell-date"><span className="cell-wd">{WEEKDAYS[(d.getDay() + 6) % 7]} · </span>{MON3[d.getMonth()]} <b>{String(d.getDate()).padStart(2, "0")}</b></span>
-        )}
+        <button type="button" className="cell-day" data-day={day} tabIndex={open ? 0 : -1} aria-disabled={open ? undefined : true} onClick={(e) => { e.stopPropagation(); if (open) onOpen(); }}>
+          {isNext ? (
+            <span className="next-badge"><i />{MON3[d.getMonth()]} {String(d.getDate()).padStart(2, "0")} · {day === today ? "Today" : "Next trading day"}</span>
+          ) : (
+            <span className="cell-date"><span className="cell-wd">{WEEKDAYS[(d.getDay() + 6) % 7]} · </span>{MON3[d.getMonth()]} <b>{String(d.getDate()).padStart(2, "0")}</b></span>
+          )}
+          {said && <span className="sr-only">: {said}</span>}
+        </button>
         {dated > 0 && !isNext && <span className="cell-count">{String(dated).padStart(2, "0")}</span>}
       </div>
       {macro.length > 0 && (
@@ -537,7 +561,7 @@ export function CalendarPage({ onSearch }: { onSearch: () => void }) {
             <AskWeekButton />
             <button className="btn btn-box sq" onClick={onSearch} title="Add a ticker to your watchlist" aria-label="Add ticker"><Icon name="plus" /></button>
             <button className={`btn btn-box sq ${prefs.tiles === "logo" ? "on" : ""}`} onClick={() => actions.setPref("tiles", "logo")} title="Show logos" aria-label="Show logos"><Icon name="image" /></button>
-            <button className={`btn btn-box sq mono ${prefs.tiles === "ticker" ? "on" : ""}`} onClick={() => actions.setPref("tiles", "ticker")} title="Show tickers" aria-label="Show tickers">AB</button>
+            <button className={`btn btn-box sq mono ${prefs.tiles === "ticker" ? "on" : ""}`} onClick={() => actions.setPref("tiles", "ticker")} title="Show tickers" aria-label="Show tickers, AB">AB</button>
           </div>
           <div className="tgroup">
             <button className="btn btn-box sq" onClick={() => step(-1)} aria-label="Previous"><Icon name="left" /></button>
@@ -581,7 +605,7 @@ export function CalendarPage({ onSearch }: { onSearch: () => void }) {
       {view === "day" ? (
         <DayView day={anchor} events={byDay[anchor] ?? []} all={allByDay[anchor] ?? []} checking={checkingDays.has(anchor)} loading={unknownDay(anchor) === "loading"} failed={unknownDay(anchor) === "failed" || failedDays.has(anchor)} gone={goneDays.has(anchor)} macro={macroByDay[anchor] ?? []} />
       ) : (
-        <div className={`grid ${view}`}>
+        <div className={`grid ${view}`} onKeyDown={view === "month" ? gridKeys : undefined}>
           {WEEKDAYS.map((w, i) => <div key={w} className={`wd wd-${i}`}><span>{w}</span></div>)}
           {weeks.flat().map((d) =>
             loading && !data ? (

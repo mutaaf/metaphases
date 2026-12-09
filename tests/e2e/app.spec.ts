@@ -40,7 +40,7 @@ test("glossary terms explain themselves", async ({ page }) => {
 
 test("day drawer lists reporters by session", async ({ page }) => {
   await page.goto("./");
-  await page.locator(".cell[role=button]").nth(1).locator(".cell-head").click();
+  await page.locator(".cell.open").nth(1).locator(".cell-head").click();
   await expect(page.locator(".drawer h2")).toBeVisible();
   await expect(page.locator(".sess-head").first()).toBeVisible();
 });

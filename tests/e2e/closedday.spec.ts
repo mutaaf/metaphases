@@ -55,7 +55,7 @@ test("the Thanksgiving month cell shows no count; the week column lists the rows
   await expect(cell.locator(".cell-count")).toHaveCount(0);
   // 0067: the cell says there are unconfirmed rows inside, to the eye and to a screen reader.
   await expect(cell.getByTestId("cell-unconfirmed")).toHaveText(/2 unconfirmed/);
-  await expect(cell).toHaveAttribute("aria-label", /market closed for Thanksgiving\. 2 report dates not confirmed inside/);
+  await expect(cell.locator(".cell-day")).toHaveAccessibleName(/market closed for Thanksgiving\. 2 report dates not confirmed inside/);
   await page.getByRole("button", { name: "week view" }).click();
   const col = page.locator(".wcol", { hasText: "Thanksgiving" });
   await expect(col).toContainText("Market closed · Thanksgiving");
