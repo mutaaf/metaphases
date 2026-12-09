@@ -1880,6 +1880,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   const nyNow = todayNY();
   const nowMin = nyNow.getHours() * 60 + nyNow.getMinutes();
   let outcome: Outcome = null;
+  let recentReport: { row: DayRow; said: boolean } | null = null; // 0157
   // 0078: Nasdaq lists the report on another day and the company hasn't dated it: the feed's day coming isn't a
   // report day, so it stays an unconfirmed date (with Nasdaq's day named below), never "results expected".
   // 0083: the same question when the window is cold: a contest another read saw still counts, and a day nothing can
@@ -1905,6 +1906,12 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     outcome = reportOutcome(day, today, nowMin);
   } else if (skip && skipRow && !pending && !companyDated && !skipContested) {
     outcome = reportOutcome({ date: skipRow.d, hour: skipRow.h ?? "", quarter: skip.quarter, year: skip.year, eE: skipRow.eE ?? null, eA: skipRow.eA ?? null, rE: skipRow.rE ?? null, rA: skipRow.rA ?? null, ...(skipRow.nE != null ? { nE: skipRow.nE } : {}), ...(skipRow.nA !== undefined ? { nA: skipRow.nA } : {}), ...(skipRow.pr ? { pr: skipRow.pr } : {}) }, today, nowMin);
+  } else if (!outcome && !pending && !skipContested && !reportCur && !(nextE && nextE.date === today)) {
+    // 0157: the day after a report Nasdaq hasn't listed yet. `symbol=` dates future reports only and 0141/0144's `latest`
+    // needs Nasdaq's row, so THOR's sheet led with a March projection ("versus $0.78 last quarter") beside the $0.03 our
+    // own calendar shows, and lululemon/GameStop showed no report at all. The calendar's cached row for that day says it.
+    recentReport = await recentCalendarReport(symbol, { today, lastE, nextE, newestNq: reportedDates[0] ?? null, prevNq: reportedDates[1] ?? null, fhNewest: listOf(surprises)[0] ?? null, currency, nqHist, ctx });
+    if (recentReport) outcome = { kind: "reported", row: recentReport.row };
   }
   // 0087: a reported row this colo hasn't judged against the pre-report bar (a cold day cache, so Finnhub's estimate as
   // revised after the print, or a day cached while Nasdaq was down) goes through the calendar's own step, so the sheet,
@@ -1921,6 +1928,8 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     // 0139 reopened: a non-dollar feed figure the release hasn't settled (CM CA$2.624576 vs C$2.58) is never shown or
     // graded: the sheet says what the calendar row says, figures pending.
     outcome = reportOutcome({ ...outcome.row, eA: null, rA: null }, today, nowMin);
+    // 0157: a company-dated report stays reported (the company said it was out that day), its figures pending.
+    if (recentReport?.said && outcome?.kind === "results-pending") outcome = { kind: "reported", row: outcome.row };
   }
   // 0083: fail closed. A figure-less feed day whose Nasdaq contest can't be ruled out isn't stated as a missed report.
   let checking: DayRow | null = null;
@@ -2085,7 +2094,8 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   // dollar table ("—"); the move waits for a settled post-report close.
   if (reported && !history.some((h) => Math.abs(daysApart(h.date, reported.date)) <= 3)) {
     // A company-dated report with no stated session stays unknown, whatever the cached feed row says (LESSONS 2026-11-10).
-    const rs: Session = settledOn(reported.date) ?? (nextE?.source && !nextE.hour && reported.date === nextE.date ? "" : ownSession(reported));
+    // 0157: a report the company dated keeps the company's session (none, if it named none), as `ownSession` does for its row.
+    const rs: Session = settledOn(reported.date) ?? (recentReport?.said ? (reported.hour as Session) : nextE?.source && !nextE.hour && reported.date === nextE.date ? "" : ownSession(reported));
     const settled = tradingDaysSince(reported.date, today) >= (rs === "bmo" || rs === "dmh" ? 1 : 2);
     history.unshift(keep(judgeReaction({
       date: reported.date, session: rs, period: periodOf(reported.quarter, reported.year, reported.date),
@@ -2147,7 +2157,11 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   // 0151: counted by the chips' half-percent rule (`historyTone`): an in-line report is neither a beat nor a miss.
   const record = beatRecord(history);
   // 0121: a degraded build can't confirm the record (no Finnhub pairs): none, never a different count from a good read.
-  const beatRate = record.total && !fhDown && surprises != null ? { beats: record.beats, total: record.total, ...(record.inLine ? { inLine: record.inLine } : {}) } : null;
+  // 0157: a report just out whose figures aren't in yet (lululemon the day after): it heads the history with no pair (0039),
+  // so the record is the reports before it and says so, and The Read never calls the older row "last quarter".
+  const justOut = reported && tradingDaysSince(reported.date, today) <= JUST_DAYS ? reported : null;
+  const unlisted = justOut && justOut.eA == null && !history.some((h) => h.date.length === 10 && Math.abs(daysApart(h.date, justOut.date)) <= 3 && h.epsA != null) ? justOut : null;
+  const beatRate = record.total && !fhDown && surprises != null ? { beats: record.beats, total: record.total, ...(record.inLine ? { inLine: record.inLine } : {}), ...(unlisted ? { before: unlisted.date } : {}) } : null;
   // 0151: the setup grade's track record is beats over the reports that were a beat or a miss; in-line reports are
   // left out of it (neither), and it waits for MIN_BEAT_RECORD such reports.
   const decided = record.beats + record.misses;
@@ -2283,6 +2297,9 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     : ffo ? ((pending ? pending.eE : upNext?.epsEstimate) != null ? `${name} is a REIT whose recent results came in on a different measure from the feed's estimate (usually funds from operations against net income a share), so we don't quote the estimate as the bar.` : null)
     // 0058: last quarter's actual on the upcoming estimate's basis (Finnhub's), never Nasdaq's ($2.95 vs $1.84 for AMD).
     // 0136: and the history row's own actual for that quarter, so a split between the two is named, never left unexplained.
+    // 0157: last quarter is the report just out, whose figure isn't in yet: no comparison with an older one.
+    : unlisted ? readEstimate(name, upNext?.epsEstimate, currency, null)
+      ?? (upNext?.epsEstimate != null && Number.isFinite(upNext.epsEstimate) ? `Wall Street expects ${epsIn(upNext.epsEstimate, currency)} a share for the next report.` : null)
     : readEstimate(name, pending ? pending.eE : upNext?.epsEstimate, currency, history[0] ? fhActual.get(history[0]) ?? (reportCur ? history[0].epsA : null) : null, history[0] && !history[0].cur ? history[0].epsA : null, history[0] ? nqSplitActual.get(history[0]) : null);
   // 0149: an estimate on another basis from the company's headline EPS (Chewy: GAAP vs adjusted) says so, every time.
   const estBasisOf = !ffo && !duePending && !checking ? estimateBasis(EPS_BASIS, symbol) : undefined;
@@ -2371,6 +2388,50 @@ async function calendarRowNear(symbol: string, day: string): Promise<CalRowNear 
     } catch { /* an unreadable day says nothing */ }
   }
   return null;
+}
+
+/** 0157: past days with a report this young still lead the sheet as "just reported" (JUST_DAYS trading days). */
+const recentDays = (today: string, notBefore: string) => lookbackDays(today, notBefore).filter((d) => tradingDaysSince(d, today) <= JUST_DAYS);
+/** 0157: a quarterly reporter's next feed date this far past Nasdaq's newest report leaves a quarter between them. */
+const QUARTER_GAP_DAYS = 115;
+/** 0157: a report the calendar shows from the last JUST_DAYS trading days that Nasdaq's history doesn't list yet (it lags a
+ *  day to three in peak season), as the report-day row (0039) would read: figures from the calendar's cached day, the
+ *  company's session. `said`: the company dated that day (date-overrides.json), so it is reported even with no figures
+ *  in yet. Without a company date, only a row with figures, for the quarter just before the feed's next, counts (a passed
+ *  feed projection with no figures is 0038's overdue path, never a report). Cache only: at most a handful of reads,
+ *  and only when Nasdaq's newest report is a quarter old. */
+async function recentCalendarReport(symbol: string, a: { today: string; lastE: any; nextE: any; newestNq: string | null; prevNq: string | null; fhNewest: { quarter?: unknown; year?: unknown } | null; currency: string; nqHist: NqReport[] | null; ctx: ExecutionContext }): Promise<{ row: DayRow; said: boolean } | null> {
+  const { today, lastE, nextE, newestNq } = a;
+  // Not the report Nasdaq already lists (0141/0144's `latest` takes that one): a next report comes a quarter later.
+  const unlisted = (d: string) => !newestNq || daysApart(newestNq, d) >= 30;
+  if (lastE?.source && lastE.date < today && tradingDaysSince(lastE.date, today) <= JUST_DAYS && unlisted(lastE.date)) {
+    // The calendar's own row for the company's day (or a day either side: the feed's day can be one off), as /api/calendar
+    // serves it: settled figures first, an unvouched non-dollar figure withheld (0139).
+    const r = await calendarRowNear(symbol, lastE.date);
+    const fig = r && r.d < today && Math.abs(daysApart(r.d, lastE.date)) <= 1 && !(r.ec && r.ec !== a.currency) ? r : null;
+    return {
+      said: true,
+      // No cached day: the feed row the company's date moved (its figures fit that date, 0081), else none.
+      row: { date: lastE.date, hour: (lastE.hour || "") as string, quarter: lastE.quarter, year: lastE.year, eE: fig ? fig.eE : lastE.epsEstimate ?? null, eA: fig ? fig.eA : lastE.epsActual ?? null, rE: fig ? fig.rE ?? null : lastE.revenueEstimate ?? null, rA: fig ? fig.rA ?? null : lastE.revenueActual ?? null },
+    };
+  }
+  // THOR without its notice: the feed projects Q2 on Mar 1, 160 days after Nasdaq's Sep 22, so Q1 is in between.
+  // Review: only a quarterly reporter (two Nasdaq reports a quarter apart), and only when the feed's own quarter labels
+  // leave one out (its newest reported quarter is two before the next), so a December-year company's Q3 → Q4 gap and a
+  // twice-a-year filer cost no cache reads. ADRs keep 0103's per-ADS path (their cached pair can be another basis).
+  if (!newestNq || !a.prevNq || !nextE || nextE.source || symbol in ADS_SHARES || daysApart(newestNq, nextE.date) <= QUARTER_GAP_DAYS) return null;
+  if (daysApart(a.prevNq, newestNq) > QUARTER_GAP_DAYS || daysApart(a.prevNq, newestNq) < 30) return null;
+  const q = nextE.quarter > 1 ? { quarter: nextE.quarter - 1, year: nextE.year } : { quarter: 4, year: nextE.year - 1 };
+  const before = q.quarter > 1 ? { quarter: q.quarter - 1, year: q.year } : { quarter: 4, year: q.year - 1 };
+  if (a.fhNewest?.quarter !== before.quarter || a.fhNewest?.year !== before.year) return null;
+  const days = recentDays(today, addDays(newestNq, 30));
+  if (!days.length) return null;
+  let row = await passedRow(symbol, q, days);
+  if (!row || row.o) return null; // a company-dated row comes through `lastE` above
+  // 0080: figures on a day Nasdaq's own calendar says it never reported on aren't a report.
+  if ((row.eA != null || row.rA != null) && phantomReport(row.d, a.nqHist, today, row.o) && (row.nx || (await nasdaqDayOmits(symbol, row.d, today, a.ctx)))) row = settleFiguresRow(row, a.nqHist, today);
+  if (row.eA == null || (row.ec && row.ec !== a.currency)) return null;
+  return { said: false, row: { date: row.d, hour: row.h ?? "", quarter: q.quarter, year: q.year, eE: row.eE ?? null, eA: row.eA, rE: row.rE ?? null, rA: row.rA ?? null, ...(row.nE != null ? { nE: row.nE } : {}), ...(row.nA !== undefined ? { nA: row.nA } : {}), ...(row.pr ? { pr: row.pr } : {}) } };
 }
 
 /** 0100: units of `cur` per US dollar on `day` (Yahoo's `CNY=X` close on or before it), else the universe's refreshed
