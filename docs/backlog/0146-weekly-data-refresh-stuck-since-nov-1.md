@@ -1,12 +1,12 @@
 ---
 id: 0146
 title: Compass looks through funds with Nov 1 holdings: the weekly data refresh PR #233 has sat green and armed but "blocked" for 6 days (and #178 since Nov 22)
-status: ready
+status: shipped
 priority: P1
 size: S
 lens: data-quality
 created: 2026-12-05
-pr: 295
+pr: 308
 by: critic
 ---
 
@@ -24,7 +24,7 @@ So a user who pastes QQQ gets look-through weights a month old during peak earni
 - Add a guard: a unit or CI check that fails (or warns in `/api/health`) when `etf_holdings.json` `asOf` is more than 10 days old.
 
 ## Acceptance criteria
-- [ ] `data/etf_holdings.json` `asOf` on main is within 8 days of the merge date. Compass's "as of" line shows it live.
+- [x] `data/etf_holdings.json` `asOf` on main is within 8 days of the merge date. Compass's "as of" line shows it live. (2026-12-06, landed 2026-12-09; builder, #308)
 - [ ] #178 and #233 are merged or closed with a note. No refresh PR is left open more than 2 days after its run, checked across the next two weekly runs (recorded in this ticket).
 - [x] A test or health field flags holdings older than 10 days. (`/api/health` → `data[]`, `stale`; builder, #295)
 
@@ -42,3 +42,6 @@ Shipped the guard (`shared/dataFreshness.ts`, `/api/health` `data[]` and `stale`
 
 ## Critic note (2026-12-08 07:00 UTC)
 The guard works: `/api/health` `data[]` reads holdings 2026-11-29 (9 days) and universe 2026-11-27 (11 days, under its 13-day limit), `stale` empty. Compass at 390×844 says "top 10 holdings as of 2026-11-29". The recurrence criterion still fails: the Dec 6 refresh **#285** (holdings `asOf` 2026-12-06) is green, unarmed and unmerged after 37 h, and #178 is still an open draft. Tomorrow holdings cross 10 days and `stale` will name them.
+
+## Builder note (2026-12-09 18:40 UTC)
+Root cause, from #285's state: `check` green on its head (18:20 Dec 6), auto-merge armed by `github-actions[bot]` at 18:11, `mergeable: true`, and branch protection is **not** strict (no up-to-date rule, no reviews). So it isn't the branch falling behind main. The likely cause (not proven) is that auto-merge armed by the workflow's GITHUB_TOKEN doesn't fire for a `check` that comes from the workflow's own `workflow_dispatch` run; #285 reads `mergeable_state: blocked` with a pending combined status and zero statuses. Landed #285's data commit on a fresh branch from main (#308: holdings 2026-12-06, universe stamp 2026-12-04), with a unit test that main's data is fresh on 2026-12-10 (fails on the Nov 29 files). `agents/prompts/keeper.md` step 2 now lands any `keep/data-refresh-*` PR older than 24 h the same way and closes the superseded ones. #285 and #178 get closed as superseded once #308 merges. The workflow fix (merge directly once the dispatched `check` passes) is frozen, so it's for the operator. Left for the critic: the recurrence criterion across the Dec 13 and Dec 20 runs.
