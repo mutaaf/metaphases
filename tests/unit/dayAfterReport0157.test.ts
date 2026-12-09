@@ -153,6 +153,20 @@ describe("0157: no company date, the feed's next a quarter too far out (THOR-sha
     expect(r.justReported ?? null).toBeNull();
   });
 
+  it("the feed's own newest quarter is the one just before next (no quarter missing): no claim, and no day read", async () => {
+    calDay([{ s: "ZZTH", d: "2026-12-08", h: "bmo", q: 1, y: 2027, eE: 0.17, eA: 0.03, rE: null, rA: null, t: 0, pr: "n" }]);
+    fhSurprises = [fh("ZZTH", "2026-10-31", 1, 2027, 0.5, 0.4), ...fhSurprises];
+    const r = await get("/api/ticker/ZZTH");
+    expect(r.justReported ?? null).toBeNull();
+  });
+
+  it("a twice-a-year filer (reports six months apart) is never read this way", async () => {
+    calDay([{ s: "ZZTH", d: "2026-12-08", h: "bmo", q: 1, y: 2027, eE: 0.17, eA: 0.03, rE: null, rA: null, t: 0, pr: "n" }]);
+    nqSurprise = [nqSurprise[0], { ...nqSurprise[1], dateReported: "3/20/2026" }];
+    const r = await get("/api/ticker/ZZTH");
+    expect(r.justReported ?? null).toBeNull();
+  });
+
   it("nothing cached: the sheet is as before (no new claim)", async () => {
     const r = await get("/api/ticker/ZZTH");
     expect(r.justReported ?? null).toBeNull();

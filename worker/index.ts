@@ -1910,7 +1910,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     // 0157: the day after a report Nasdaq hasn't listed yet. `symbol=` dates future reports only and 0141/0144's `latest`
     // needs Nasdaq's row, so THOR's sheet led with a March projection ("versus $0.78 last quarter") beside the $0.03 our
     // own calendar shows, and lululemon/GameStop showed no report at all. The calendar's cached row for that day says it.
-    recentReport = await recentCalendarReport(symbol, { today, lastE, nextE, newestNq: reportedDates[0] ?? null, currency, nqHist, ctx });
+    recentReport = await recentCalendarReport(symbol, { today, lastE, nextE, newestNq: reportedDates[0] ?? null, prevNq: reportedDates[1] ?? null, fhNewest: listOf(surprises)[0] ?? null, currency, nqHist, ctx });
     if (recentReport) outcome = { kind: "reported", row: recentReport.row };
   }
   // 0087: a reported row this colo hasn't judged against the pre-report bar (a cold day cache, so Finnhub's estimate as
@@ -2400,7 +2400,7 @@ const QUARTER_GAP_DAYS = 115;
  *  in yet. Without a company date, only a row with figures, for the quarter just before the feed's next, counts (a passed
  *  feed projection with no figures is 0038's overdue path, never a report). Cache only: at most a handful of reads,
  *  and only when Nasdaq's newest report is a quarter old. */
-async function recentCalendarReport(symbol: string, a: { today: string; lastE: any; nextE: any; newestNq: string | null; currency: string; nqHist: NqReport[] | null; ctx: ExecutionContext }): Promise<{ row: DayRow; said: boolean } | null> {
+async function recentCalendarReport(symbol: string, a: { today: string; lastE: any; nextE: any; newestNq: string | null; prevNq: string | null; fhNewest: { quarter?: unknown; year?: unknown } | null; currency: string; nqHist: NqReport[] | null; ctx: ExecutionContext }): Promise<{ row: DayRow; said: boolean } | null> {
   const { today, lastE, nextE, newestNq } = a;
   // Not the report Nasdaq already lists (0141/0144's `latest` takes that one): a next report comes a quarter later.
   const unlisted = (d: string) => !newestNq || daysApart(newestNq, d) >= 30;
@@ -2416,8 +2416,14 @@ async function recentCalendarReport(symbol: string, a: { today: string; lastE: a
     };
   }
   // THOR without its notice: the feed projects Q2 on Mar 1, 160 days after Nasdaq's Sep 22, so Q1 is in between.
-  if (!newestNq || !nextE || nextE.source || daysApart(newestNq, nextE.date) <= QUARTER_GAP_DAYS) return null;
+  // Review: only a quarterly reporter (two Nasdaq reports a quarter apart), and only when the feed's own quarter labels
+  // leave one out (its newest reported quarter is two before the next), so a December-year company's Q3 → Q4 gap and a
+  // twice-a-year filer cost no cache reads. ADRs keep 0103's per-ADS path (their cached pair can be another basis).
+  if (!newestNq || !a.prevNq || !nextE || nextE.source || symbol in ADS_SHARES || daysApart(newestNq, nextE.date) <= QUARTER_GAP_DAYS) return null;
+  if (daysApart(a.prevNq, newestNq) > QUARTER_GAP_DAYS || daysApart(a.prevNq, newestNq) < 30) return null;
   const q = nextE.quarter > 1 ? { quarter: nextE.quarter - 1, year: nextE.year } : { quarter: 4, year: nextE.year - 1 };
+  const before = q.quarter > 1 ? { quarter: q.quarter - 1, year: q.year } : { quarter: 4, year: q.year - 1 };
+  if (a.fhNewest?.quarter !== before.quarter || a.fhNewest?.year !== before.year) return null;
   const days = recentDays(today, addDays(newestNq, 30));
   if (!days.length) return null;
   let row = await passedRow(symbol, q, days);
