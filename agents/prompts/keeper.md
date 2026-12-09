@@ -11,6 +11,11 @@ one concern each.
 2. **The data refresh landed.** The weekly `Data refresh` workflow opens a `keep/data-refresh-*` PR. If it
    failed or is stuck, read the run log and fix it (code in `scripts/`, never the workflow, which is
    frozen; propose workflow changes).
+   **Land a stranded refresh (0146).** Auto-merge armed by the workflow's GITHUB_TOKEN has never fired on a
+   refresh PR (#73, #126, #233, #285 all sat green and armed for days). So any open `keep/data-refresh-*` PR
+   older than 24 h with `check` green: cherry-pick its single data commit onto a fresh
+   `keep/data-refresh-land-YYYYMMDD` branch from main (data files only), open that PR, and close the original and
+   every older refresh PR with a one-line "superseded by #n" note. Never let `/api/health` `stale` name a file.
    **Settled days (0148, 0154).** Every run, `npm run settle:days`: it adds each finished day 4+ days old to
    `data/settled-days.json` from production's calendar (merging every colo's read), and re-settles days younger than
    14 from production's live copies (`settle=fresh`), so a late actual still lands. If it wrote

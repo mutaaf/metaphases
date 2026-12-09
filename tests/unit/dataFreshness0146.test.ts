@@ -78,3 +78,13 @@ describe("healthData (the /api/health fields)", () => {
     expect(healthData({}, {}, "2026-12-05").stale).toEqual(["etf_holdings", "universe"]);
   });
 });
+
+describe("the committed data landed (0146)", () => {
+  // The Dec 6 refresh (#285) sat green and armed for 3 days. With main's Nov 29 holdings, /api/health would name
+  // them stale from Dec 10. Data only ever gets newer, so this stays true once the refresh lands.
+  it("main's holdings and universe are both fresh on 2026-12-10", () => {
+    const r = healthData(holdings as { asOf?: string }, universe as Record<string, { mcAt?: string }>, "2026-12-10");
+    expect(r.stale).toBeUndefined();
+    expect((holdings as { asOf: string }).asOf >= "2026-12-06").toBe(true);
+  });
+});
