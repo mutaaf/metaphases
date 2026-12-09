@@ -27,7 +27,7 @@ const SESSION_WORDS: Record<string, string> = { bmo: "before the open", amc: "af
 /** 0039: a report that's out, said plainly before the next one. */
 function JustReported({ j, today }: { j: NonNullable<TickerResponse["justReported"]>; today: string }) {
   // 0049: one EPS judgment everywhere; an actual on another basis from its estimate isn't a beat or a miss.
-  const jv = epsVerdict({ eA: j.epsA, eE: j.epsE, nE: j.nE, nA: j.nA, reit: j.reit, ac: j.ac, same: j.same });
+  const jv = epsVerdict({ eA: j.epsA, eE: j.epsE, nE: j.nE, nA: j.nA, reit: j.reit, ac: j.ac, same: j.same, ob: j.ob });
   // 0087: never a bare "—": an ungraded result says why.
   const res = justResult(j);
   return (

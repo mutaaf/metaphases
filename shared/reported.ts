@@ -11,7 +11,7 @@ import type { Reaction, TickerResponse } from "./types";
  */
 
 /** A report day's row, from Finnhub's `symbol=` calendar or the calendar route's cached day. */
-export interface DayRow { date: string; hour: string; quarter: number; year: number; eE: number | null; eA: number | null; rE: number | null; rA: number | null; /** 0049: the calendar row's Nasdaq figure on the actual's basis. */ nE?: number; /** 0058: Nasdaq's actual on the estimate's basis (EarningsEvent.nA). */ nA?: number | null; /** 0087: the estimate is the pre-report bar (snapshot or Nasdaq's), as on the calendar. */ pr?: "s" | "n" }
+export interface DayRow { date: string; hour: string; quarter: number; year: number; eE: number | null; eA: number | null; rE: number | null; rA: number | null; /** 0049: the calendar row's Nasdaq figure on the actual's basis. */ nE?: number; /** 0058: Nasdaq's actual on the estimate's basis (EarningsEvent.nA). */ nA?: number | null; /** 0087: the estimate is the pre-report bar (snapshot or Nasdaq's), as on the calendar. */ pr?: "s" | "n"; /** 0158: the calendar row's `ob`: never graded. */ ob?: 1 }
 
 export type Outcome = { kind: "reported"; row: DayRow } | { kind: "results-pending"; row: DayRow } | null;
 
@@ -46,8 +46,8 @@ export const NOT_GRADED_WHY = "Not graded yet: we're waiting for a second source
  * 0087: the sheet's "Just reported" Result cell. Never a bare "—": an actual that isn't judged yet, or has no estimate,
  * says so. `tone` is "pos"/"neg" for a beat/miss by a clear margin.
  */
-export function justResult(j: { epsA: number | null; epsE: number | null; nE?: number; nA?: number | null; reit?: boolean; ac?: string; same?: "nasdaq" }): { text: string; tone: "" | "pos" | "neg"; why?: string } {
-  const jv = epsVerdict({ eA: j.epsA, eE: j.epsE, nE: j.nE, nA: j.nA, reit: j.reit, ac: j.ac, same: j.same });
+export function justResult(j: { epsA: number | null; epsE: number | null; nE?: number; nA?: number | null; reit?: boolean; ac?: string; same?: "nasdaq"; ob?: 1 }): { text: string; tone: "" | "pos" | "neg"; why?: string } {
+  const jv = epsVerdict({ eA: j.epsA, eE: j.epsE, nE: j.nE, nA: j.nA, reit: j.reit, ac: j.ac, same: j.same, ob: j.ob });
   if (jv.fx) return { text: "Other currency", tone: "" }; // 0140
   const s = jv.pct;
   const tone = s == null || Math.abs(s) < 0.5 ? "" : s > 0 ? "pos" : "neg";
@@ -130,13 +130,13 @@ const longDay = (d: string) => new Date(d + "T12:00:00Z").toLocaleDateString("en
 const onDay = (d: string, today: string) => (d === today ? `today (${longDay(d)})` : `on ${longDay(d)}`);
 
 /** The Read's opening line for a just-reported quarter, in the past tense. `fmt` formats an EPS in its currency. */
-export function reportedLine(name: string, r: { date: string; session: string; quarter: number; epsE: number | null; epsA: number | null; nE?: number; nA?: number | null; reit?: boolean; /** 0140: the actual's currency when it isn't the estimate's. */ ac?: string; /** 0141: Nasdaq's own pair (0094). */ same?: "nasdaq" }, today: string, fmt: (v: number) => string, actFmt: (v: number) => string = fmt): string {
+export function reportedLine(name: string, r: { date: string; session: string; quarter: number; epsE: number | null; epsA: number | null; nE?: number; nA?: number | null; reit?: boolean; /** 0140: the actual's currency when it isn't the estimate's. */ ac?: string; /** 0141: Nasdaq's own pair (0094). */ same?: "nasdaq"; /** 0158: see TickerResponse.justReported.ob. */ ob?: 1 }, today: string, fmt: (v: number) => string, actFmt: (v: number) => string = fmt): string {
   const when = [onDay(r.date, today), WHEN[r.session] ?? ""].filter(Boolean).join(" ");
   const head = `${name} reported Q${r.quarter} ${when}`;
   if (r.epsA == null) return `${head}; the per-share result isn't in our data yet.`;
   // 0140: a currency difference, not a basis one: each figure in its own currency, and no beat or miss.
   if (r.ac !== undefined) return `${head}: ${actFmt(r.epsA)} a share, in ${currencyName(r.ac)}.${r.epsE != null ? ` The ${fmt(r.epsE)} estimate is in US dollars, so the two aren't compared and we don't call it a beat or a miss.` : ""}`;
-  const j = epsVerdict({ eA: r.epsA, eE: r.epsE, nE: r.nE, nA: r.nA, reit: r.reit, same: r.same });
+  const j = epsVerdict({ eA: r.epsA, eE: r.epsE, nE: r.nE, nA: r.nA, reit: r.reit, same: r.same, ob: r.ob });
   // 0049: an actual on another basis from its estimate (FFO vs net income, adjusted vs GAAP) is neither a beat nor a miss.
   if (j.v === "not-comparable") return `${head}: ${fmt(r.epsA)} a share. That figure isn't on the same basis as the ${fmt(r.epsE as number)} estimate (for example FFO or adjusted earnings against net income), so we don't call it a beat or a miss.`;
   // 0058: judged on the estimate's own basis (Nasdaq's actual against Nasdaq's estimate); the company's figure is named too.
@@ -174,7 +174,7 @@ export function tickerShareDesc(name: string, d: Pick<TickerResponse, "next" | "
   ].filter(Boolean);
   const j = d.justReported;
   const lead = j
-    ? ` — Reported Q${j.quarter} on ${shortDay(j.date)}${j.epsA != null ? `: ${epsIn(j.epsA, j.ac ?? j.currency)} EPS${(() => { const v = epsVerdict({ eA: j.epsA, eE: j.epsE, nE: j.nE, nA: j.nA, reit: j.reit, ac: j.ac, same: j.same }); return v.v === "not-comparable" ? "" : v.pending ? ", not graded yet" : vsExpected(j, (x) => epsIn(x, j.currency), (x) => `${epsIn(x, j.currency)}${j.estBasis ? ` ${estWord(j).trim()}` : ""}`); })()}` : ""}`
+    ? ` — Reported Q${j.quarter} on ${shortDay(j.date)}${j.epsA != null ? `: ${epsIn(j.epsA, j.ac ?? j.currency)} EPS${(() => { const v = epsVerdict({ eA: j.epsA, eE: j.epsE, nE: j.nE, nA: j.nA, reit: j.reit, ac: j.ac, same: j.same, ob: j.ob }); return v.v === "not-comparable" ? "" : v.pending ? ", not graded yet" : vsExpected(j, (x) => epsIn(x, j.currency), (x) => `${epsIn(x, j.currency)}${j.estBasis ? ` ${estWord(j).trim()}` : ""}`); })()}` : ""}`
     : d.next?.status === "results-pending" ? ` — Q${d.next.quarter} results expected, none in our data yet${d.next.epsE != null && !d.next.epsBasis ? ` (estimate going in ${epsIn(d.next.epsE, d.next.currency)} ${estWord(d.next)}EPS${otherHeadline(d.next)})` : ""}`
     : d.next?.status === "checking" ? ` — no Q${d.next.quarter} figures in our data yet; the report date is still being compared with Nasdaq's calendar`
     : d.next?.epsE != null && !d.next.epsBasis ? ` — Street expects ${epsIn(d.next.epsE, d.next.currency)} ${estWord(d.next)}EPS${otherHeadline(d.next)}` : "";

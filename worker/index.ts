@@ -27,7 +27,7 @@ import { ADS_SHARES, adsMemoEntry, adsMemoKey, fromAdsMemo, mergeAdsMemo, onAdsB
 import { isProjected } from "../shared/projected";
 import { buildIcs, cardSvg, quartersFrom, shapeChart, nyDate, type IcsItem } from "../shared/depth";
 import { contestedSession, isContested, pastSession, projectedSession, reactionMove, sessionHabit, typicalMove, usualSession } from "../shared/reaction";
-import { applyPreReport, feedActualsSplit, snapIsBar, epsVerdict, epsJudged, fillMovedFigures, isReit, judgeReaction, matchQuarters, nasdaqHistoryOffBasis, reitEstimateOffBasis, sameActual, nasdaqDayActuals, nasdaqDayEps, needsEpsBasis, periodKey, pickConsensus, sameEpsUnit, type EstSnapshot } from "../shared/compare";
+import { applyPreReport, feedActualsSplit, snapIsBar, epsVerdict, epsJudged, fillMovedFigures, isReit, judgeReaction, matchQuarters, moveEstimatesDisagree, nasdaqHistoryOffBasis, reitEstimateOffBasis, sameActual, nasdaqDayActuals, nasdaqDayEps, needsEpsBasis, periodKey, pickConsensus, sameEpsUnit, type EstSnapshot } from "../shared/compare";
 import { shareEps, yahooSymbol } from "../shared/shareClass";
 import overridesFile from "../data/date-overrides.json" with { type: "json" };
 import settledFile from "../data/settled-sessions.json" with { type: "json" };
@@ -505,7 +505,12 @@ async function preReportMoved(events: EarningsEvent[], today: string, ctx: Execu
   // rows unproven: the calendar marks them and warns once every other step has had its chance to fill them.
   // A day Nasdaq refused or never answered (a spent budget, a timeout) warns, so the client asks again (0026).
   days.forEach((d, i) => { if (!got[i]) for (const e of events) if (want(e) && e.d === d) miss(d, unreadKey(e.s, d)); });
-  const filled = days.reduce((out, d, i) => { const nq = got[i]; return nq && nq.e ? fillMovedFigures(out, d, nq, dollarFigures) : out; }, events);
+  // 0158: the pre-report snapshots of the rows about to be filled (the feed's day `sd`, else the company's), cache only,
+  // so a row is graded against the bar the sheet grades it against. An unreadable snapshot reads as none.
+  const snapDays = [...new Set(events.filter((e) => want(e) && days.some((d, i) => got[i]?.a && e.d === d)).map((e) => e.sd ?? e.d))];
+  const snaps = new Map(await Promise.all(snapDays.map(async (d) => [d, await readSnap(d)] as const)));
+  const snapOf = (e: EarningsEvent) => snaps.get(e.sd ?? e.d)?.[e.s];
+  const filled = days.reduce((out, d, i) => { const nq = got[i]; return nq && nq.e ? fillMovedFigures(out, d, nq, dollarFigures, undefined, snapOf) : out; }, events);
   // 0129: listed on its day but not judged in this copy: a row old enough for the report-history check depends on
   // that read, so it is unproven until the history answers (settlePast clears it). A newer one is truly pending.
   days.forEach((d, i) => { const nq = got[i]; if (nq?.e) for (const e of filled) if (want(e) && e.d === d && (e.s in nq.e || e.s in (nq.a ?? {})) && needsPastCheck(e, today)) miss(d, unreadKey(e.s, d)); });
@@ -522,7 +527,9 @@ async function preReportMoved(events: EarningsEvent[], today: string, ctx: Execu
   const prevGot = await Promise.all(eve.map((x) => one(x.prev)));
   // A market holiday before the company's day has no Nasdaq day to read: that's no evidence lost.
   eve.forEach((x, i) => { if (!prevGot[i] && !HOLIDAYS.some((h) => h.date === x.prev)) for (const s of x.unlisted) miss(x.prev, unreadKey(s, x.d)); });
-  return eve.reduce((out, x, i) => { const nq = prevGot[i]; return nq && nq.e ? fillMovedFigures(out, x.d, nq, dollarFigures, x.unlisted) : out; }, filled);
+  const eveDays = [...new Set(filled.filter((e) => want(e) && eve.some((x, i) => prevGot[i]?.a && x.d === e.d && x.unlisted.has(e.s))).map((e) => e.sd ?? e.d))].filter((d) => !snaps.has(d));
+  for (const [d, v] of await Promise.all(eveDays.map(async (d) => [d, await readSnap(d)] as const))) snaps.set(d, v);
+  return eve.reduce((out, x, i) => { const nq = prevGot[i]; return nq && nq.e ? fillMovedFigures(out, x.d, nq, dollarFigures, x.unlisted, snapOf) : out; }, filled);
 }
 /** 0129: Nasdaq itself answered with a failure (an error status, a body that isn't JSON), as opposed
  *  to a read that never reached it (the invocation's subrequests spent, a timeout): only the latter is worth a retry. */
@@ -2006,6 +2013,12 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     const move = reactionMove(session, date, closeOn);
     const nq = { estimate: r.consensusForecast, actual: r.eps, surprisePct: r.percentageSurprise };
     let pick = pickConsensus(nq, f, isLast(date) ? lastSnap : null);
+    // 0158: a company-dated report the feed has no actual for, and no pre-report snapshot: the calendar fills its row
+    // with Nasdaq's pair (0097's `fillMovedFigures`), so the sheet reads that pair too, never the feed's estimate against
+    // Nasdaq's actual. A feed estimate that isn't Nasdaq's figure leaves it ungraded on both ("basis differs").
+    const movedPair = usd && isLast(date) && !!lastE.source && lastSnap == null && lastE.epsActual == null && f != null && Number.isFinite(parseFloat(String(r.eps)));
+    if (movedPair) pick = pickConsensus(nq, undefined);
+    const movedOff = movedPair && moveEstimatesDisagree(typeof f?.estimate === "number" ? f.estimate : null, Number.isFinite(parseFloat(String(nq.estimate))) ? parseFloat(String(nq.estimate)) : null);
     // 0049: an actual on another basis from its estimate gets no surprise; Nasdaq's consensus stands in when it matches.
     const nE = typeof r.consensusForecast === "number" ? r.consensusForecast : parseFloat(r.consensusForecast);
     // 0120: Finnhub's pair that can't be judged (KSS −$0.0017 → $0.32) beside the same actual in Nasdaq's table: Nasdaq's
@@ -2045,6 +2058,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     // `basis: "differs"`, the calendar's `ob`), so the sheet never grades it either (CRDO: $1.03 → $0.86 read −16.5%).
     if (isLast(date) && lastE.offBasis && h.epsA != null) Object.assign(h, { surprisePct: null, basis: "differs" as const });
     if (splitOut && h.epsA != null) Object.assign(h, { surprisePct: null, basis: "differs" as const });
+    if (movedOff && h.epsA != null) Object.assign(h, { surprisePct: null, basis: "differs" as const });
     // 0152: a dollar report the company's release settled (`data/settled-figures.json`) is that pair here too, whatever
     // either feed said: EIX's Finnhub $0.14 put "versus $0.14 last quarter" in The Read beside the release's core $1.92.
     // The calendar (applySettledFigures) and the non-dollar sheets (0139) already read the file.
@@ -2102,6 +2116,8 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
       epsE: reportedUsd ? reported.eE : null, epsA: reportedUsd ? reported.eA : null, surprisePct: reportedUsd ? surprisePct(reported.eE, reported.eA) : null,
       move: settled ? reactionMove(rs, reported.date, closeOn) : null,
     } as Reaction, reportedUsd ? reported.nE : null, reit, reportedUsd ? reported.nA : undefined), reportedUsd ? reported.eA : null));
+    // 0158: the calendar row's `ob` (Nasdaq's pair beside a feed estimate that isn't its figure) reads "basis differs" here too.
+    if (reportedUsd && reported.ob && history[0].epsA != null) Object.assign(history[0], { surprisePct: null, basis: "differs" as const });
   }
 
   // 0100: a non-dollar reporter's newest report takes the calendar's own-currency pair (one report, one answer), and
@@ -2252,7 +2268,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   const ovNext = upNext?.source ? activeOverrides(OVERRIDES, today)[symbol] : undefined;
   const call = ovNext && ovNext.date === upNext!.date ? ovNext.call : undefined;
   if (latest) read.push(reportedLine(name, { date: latest.date, session: latest.session, quarter: latest.quarter, epsE: latest.eE, epsA: latest.eA, reit, same: latest.same }, today, (v) => epsIn(v, currency)));
-  if (reported) read.push(reportedLine(name, { date: reported.date, session: settledOn(reported.date) ?? reported.hour, quarter: reported.quarter, epsE: reported.eE, epsA: reported.eA, nE: reportedUsd ? reported.nE : undefined, nA: reportedUsd ? reported.nA : undefined, reit, ...(outAc !== undefined ? { ac: outAc } : {}) }, today, (v) => epsIn(v, currency), (v) => epsIn(v, outAc ?? currency)));
+  if (reported) read.push(reportedLine(name, { date: reported.date, session: settledOn(reported.date) ?? reported.hour, quarter: reported.quarter, epsE: reported.eE, epsA: reported.eA, nE: reportedUsd ? reported.nE : undefined, nA: reportedUsd ? reported.nA : undefined, reit, ...(outAc !== undefined ? { ac: outAc } : {}), ...(reportedUsd && reported.ob ? { ob: 1 as const } : {}) }, today, (v) => epsIn(v, currency), (v) => epsIn(v, outAc ?? currency)));
   // 0149: the estimate a just-reported quarter was judged against was on another basis from the company's headline EPS.
   { const eb = ffo ? undefined : estimateBasis(EPS_BASIS, symbol); const jr = reported && tradingDaysSince(reported.date, today) <= JUST_DAYS ? reported : latest; if (eb && jr && jr.eE != null && jr.eA != null) read.push(`The ${epsIn(jr.eE, currency)} estimate it was measured against is on ${eb.estimate === "gaap" ? "GAAP (official)" : "adjusted"} earnings a share. ${name} headlines ${eb.headline === "adjusted" ? "adjusted EPS" : "GAAP EPS"}, a different figure, so its headline number and this estimate aren't like for like.`); }
   // 0139: a figure settled from the release says where it came from.
@@ -2329,7 +2345,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
       : upNext && sessionLead ? { date: upNext.date, session: sessionLead.h, quarter: upNext.quarter, year: upNext.year, epsE: upNext.epsEstimate, revE: upNext.revenueEstimate, currency, hs: "n", feedSession: sessionLead.f }
       : upNext ? { date: upNext.date, session: (upNext.hour || "") as Session, quarter: upNext.quarter, year: upNext.year, epsE: upNext.epsEstimate, revE: upNext.revenueEstimate, currency, ...(upNext.source ? { confirmed: upNext.source } : {}), ...((upNext.hs === "n" || (upNext.hs === "h" && !upNext.source)) && upNext.hour ? { hs: upNext.hs as "n" | "h" } : {}), ...(closed ? { closed } : {}), ...(nqNext ? { nasdaq: nqNext } : {}), ...(projected ? { projected: true as const } : {}), ...(timeUnchecked ? { unchecked: true as const } : {}), ...(usual ? { usual } : {}), ...(call ? { call } : {}) } : null,
     ...(latest ? { justReported: { date: latest.date, session: latest.session, quarter: latest.quarter, year: latest.year, epsE: latest.eE, epsA: latest.eA, currency, ...(reit ? { reit: true as const } : {}), ...(latest.same ? { same: latest.same } : {}) } } : {}),
-    ...(reported && tradingDaysSince(reported.date, today) <= JUST_DAYS ? { justReported: { date: reported.date, session: (settledOn(reported.date) ?? reported.hour) as Session, quarter: reported.quarter, year: reported.year, epsE: reported.eE, epsA: reported.eA, currency, ...(outAc !== undefined ? { ac: outAc } : {}), ...(reportedUsd && reported.nE != null ? { nE: reported.nE } : {}), ...(reportedUsd && reported.nA !== undefined ? { nA: reported.nA } : {}), ...(reit ? { reit: true as const } : {}) } } : {}),
+    ...(reported && tradingDaysSince(reported.date, today) <= JUST_DAYS ? { justReported: { date: reported.date, session: (settledOn(reported.date) ?? reported.hour) as Session, quarter: reported.quarter, year: reported.year, epsE: reported.eE, epsA: reported.eA, currency, ...(outAc !== undefined ? { ac: outAc } : {}), ...(reportedUsd && reported.nE != null ? { nE: reported.nE } : {}), ...(reportedUsd && reported.nA !== undefined ? { nA: reported.nA } : {}), ...(reportedUsd && reported.ob ? { ob: 1 as const } : {}), ...(reit ? { reit: true as const } : {}) } } : {}),
     compass, setup, history, expectedMove, beatRate, street,
     ...(contest && chart ? { moveSession: { feed: contest.feed, nasdaq: contest.nasdaq, session: habit } } : {}),
     spark: chart ? chart.c.slice(-126) : [],
@@ -2408,19 +2424,19 @@ async function recentCalendarReport(symbol: string, a: { today: string; lastE: a
     // The calendar's own row for the company's day (or a day either side: the feed's day can be one off), as /api/calendar
     // serves it: settled figures first, an unvouched non-dollar figure withheld (0139).
     const r = await calendarRowNear(symbol, lastE.date);
-    let fig: { eE: number | null; eA: number | null; rE?: number | null; rA?: number | null; pr?: "s" | "n" } | null = r && r.d < today && Math.abs(daysApart(r.d, lastE.date)) <= 1 && !(r.ec && r.ec !== a.currency) ? r : null;
+    let fig: { eE: number | null; eA: number | null; rE?: number | null; rA?: number | null; pr?: "s" | "n"; ob?: 1 } | null = r && r.d < today && Math.abs(daysApart(r.d, lastE.date)) <= 1 && !(r.ec && r.ec !== a.currency) ? r : null;
     // Live check of 0157: a company-dated row's figures aren't in the day's cache at all. /api/calendar fills them as it
     // serves (0097's `preReportMoved`, Nasdaq's per-date copy of that day or the weekday before), so the sheet runs the
     // same step, cache only (at most two reads), and quotes the pair the calendar row shows (THOR $0.03 vs $0.17).
     if (!fig) {
-      const ev = { s: symbol, d: lastE.date, h: lastE.hour || "", q: lastE.quarter, y: lastE.year, eE: lastE.epsEstimate ?? null, eA: null, rE: lastE.revenueEstimate ?? null, rA: null, o: lastE.source, t: 0 } as unknown as EarningsEvent;
+      const ev = { s: symbol, d: lastE.date, h: lastE.hour || "", q: lastE.quarter, y: lastE.year, eE: lastE.epsEstimate ?? null, eA: null, rE: lastE.revenueEstimate ?? null, rA: null, o: lastE.source, t: 0, ...(lastE.feedDate ? { sd: lastE.feedDate } : {}) } as unknown as EarningsEvent;
       const m = (await preReportMoved([ev], today, a.ctx, false))[0];
-      if (m && m.eA != null && !(m.ec && m.ec !== a.currency)) fig = { eE: m.eE ?? null, eA: m.eA, rE: m.rE ?? null, rA: m.rA ?? null, ...(m.pr ? { pr: m.pr } : {}) };
+      if (m && m.eA != null && !(m.ec && m.ec !== a.currency)) fig = { eE: m.eE ?? null, eA: m.eA, rE: m.rE ?? null, rA: m.rA ?? null, ...(m.pr ? { pr: m.pr } : {}), ...(m.ob ? { ob: m.ob } : {}) };
     }
     return {
       said: true,
       // No cached day: the feed row the company's date moved (its figures fit that date, 0081), else none.
-      row: { date: lastE.date, hour: (lastE.hour || "") as string, quarter: lastE.quarter, year: lastE.year, eE: fig ? fig.eE : lastE.epsEstimate ?? null, eA: fig ? fig.eA : lastE.epsActual ?? null, rE: fig ? fig.rE ?? null : lastE.revenueEstimate ?? null, rA: fig ? fig.rA ?? null : lastE.revenueActual ?? null, ...(fig?.pr ? { pr: fig.pr } : {}) },
+      row: { date: lastE.date, hour: (lastE.hour || "") as string, quarter: lastE.quarter, year: lastE.year, eE: fig ? fig.eE : lastE.epsEstimate ?? null, eA: fig ? fig.eA : lastE.epsActual ?? null, rE: fig ? fig.rE ?? null : lastE.revenueEstimate ?? null, rA: fig ? fig.rA ?? null : lastE.revenueActual ?? null, ...(fig?.pr ? { pr: fig.pr } : {}), ...(fig?.ob ? { ob: 1 as const } : {}) },
     };
   }
   // THOR without its notice: the feed projects Q2 on Mar 1, 160 days after Nasdaq's Sep 22, so Q1 is in between.

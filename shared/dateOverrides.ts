@@ -132,7 +132,7 @@ export function applyToEvents(events: EarningsEvent[], all: DateOverrides, from:
     const twin = est.get(s);
     const base = chosen && twin && chosen.eE == null && chosen.rE == null ? { ...chosen, ...pickEstimates(twin) } : chosen;
     out.push(base
-      ? { ...base, d: o.date, h: overrideSession(o), o: o.source, ...(figuresFit(base.d, o, today) ? {} : { eA: null, rA: null }), ...(o.basis === "differs" ? { ob: 1 as const } : {}) }
+      ? { ...base, d: o.date, h: overrideSession(o), o: o.source, ...(base.d !== o.date ? { sd: base.d } : {}), ...(figuresFit(base.d, o, today) ? {} : { eA: null, rA: null }), ...(o.basis === "differs" ? { ob: 1 as const } : {}) }
       : { s, d: o.date, h: overrideSession(o), q: o.quarter, y: o.year, eE: null, eA: null, rE: null, rA: null, t: tracked(s) ? 1 : 0, o: o.source, ...(o.basis === "differs" ? { ob: 1 as const } : {}) });
   }
   return out;
