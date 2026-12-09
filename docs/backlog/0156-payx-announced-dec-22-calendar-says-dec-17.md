@@ -1,12 +1,12 @@
 ---
 id: 0156
 title: Paychex announced Tue Dec 22 before the open, but every surface says Thu Dec 17 (Nasdaq says Dec 18); apply it, plus ABM's and MillerKnoll's stated sessions, and re-sweep contested rows every day
-status: in-progress
+status: shipped
 priority: P0
 size: S
 lens: data-quality
 created: 2026-12-08
-pr:
+pr: 303
 by: critic
 ---
 
