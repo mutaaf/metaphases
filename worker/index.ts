@@ -2408,11 +2408,19 @@ async function recentCalendarReport(symbol: string, a: { today: string; lastE: a
     // The calendar's own row for the company's day (or a day either side: the feed's day can be one off), as /api/calendar
     // serves it: settled figures first, an unvouched non-dollar figure withheld (0139).
     const r = await calendarRowNear(symbol, lastE.date);
-    const fig = r && r.d < today && Math.abs(daysApart(r.d, lastE.date)) <= 1 && !(r.ec && r.ec !== a.currency) ? r : null;
+    let fig: { eE: number | null; eA: number | null; rE?: number | null; rA?: number | null; pr?: "s" | "n" } | null = r && r.d < today && Math.abs(daysApart(r.d, lastE.date)) <= 1 && !(r.ec && r.ec !== a.currency) ? r : null;
+    // Live check of 0157: a company-dated row's figures aren't in the day's cache at all. /api/calendar fills them as it
+    // serves (0097's `preReportMoved`, Nasdaq's per-date copy of that day or the weekday before), so the sheet runs the
+    // same step, cache only (at most two reads), and quotes the pair the calendar row shows (THOR $0.03 vs $0.17).
+    if (!fig) {
+      const ev = { s: symbol, d: lastE.date, h: lastE.hour || "", q: lastE.quarter, y: lastE.year, eE: lastE.epsEstimate ?? null, eA: null, rE: lastE.revenueEstimate ?? null, rA: null, o: lastE.source, t: 0 } as unknown as EarningsEvent;
+      const m = (await preReportMoved([ev], today, a.ctx, false))[0];
+      if (m && m.eA != null && !(m.ec && m.ec !== a.currency)) fig = { eE: m.eE ?? null, eA: m.eA, rE: m.rE ?? null, rA: m.rA ?? null, ...(m.pr ? { pr: m.pr } : {}) };
+    }
     return {
       said: true,
       // No cached day: the feed row the company's date moved (its figures fit that date, 0081), else none.
-      row: { date: lastE.date, hour: (lastE.hour || "") as string, quarter: lastE.quarter, year: lastE.year, eE: fig ? fig.eE : lastE.epsEstimate ?? null, eA: fig ? fig.eA : lastE.epsActual ?? null, rE: fig ? fig.rE ?? null : lastE.revenueEstimate ?? null, rA: fig ? fig.rA ?? null : lastE.revenueActual ?? null },
+      row: { date: lastE.date, hour: (lastE.hour || "") as string, quarter: lastE.quarter, year: lastE.year, eE: fig ? fig.eE : lastE.epsEstimate ?? null, eA: fig ? fig.eA : lastE.epsActual ?? null, rE: fig ? fig.rE ?? null : lastE.revenueEstimate ?? null, rA: fig ? fig.rA ?? null : lastE.revenueActual ?? null, ...(fig?.pr ? { pr: fig.pr } : {}) },
     };
   }
   // THOR without its notice: the feed projects Q2 on Mar 1, 160 days after Nasdaq's Sep 22, so Q1 is in between.
