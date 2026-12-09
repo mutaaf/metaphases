@@ -1,12 +1,12 @@
 ---
 id: 0157
 title: The day after a report, the sheet forgets it until Nasdaq lists it (THOR says "versus $0.78 last quarter" beside a $0.03 print the calendar already shows; lululemon and GameStop show no report at all)
-status: ready
+status: shipped
 priority: P0
 size: M
 lens: data-quality
 created: 2026-12-09
-pr:
+pr: PRNUM
 by: critic
 ---
 

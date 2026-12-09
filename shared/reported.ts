@@ -110,11 +110,13 @@ export function beatRecord(history: Pick<Reaction, "epsE" | "epsA" | "surprisePc
 }
 
 /** 0151: the record in a few words for the unfurl, the sheet's share line and the AI facts: "1 of its last 4, 2 in line". */
-export const recordShort = (b: { beats: number; total: number; inLine?: number }) => `${b.beats} of its last ${b.total}${b.inLine ? `, ${b.inLine} in line` : ""}`;
+export const recordShort = (b: { beats: number; total: number; inLine?: number; before?: string }) => `${b.beats} of its last ${b.total}${b.inLine ? `, ${b.inLine} in line` : ""}${b.before ? " before this report" : ""}`;
 
 /** 0151: The Read's sentence for the record. */
-export const recordLine = (b: { beats: number; total: number; inLine?: number }) =>
-  `It has beaten the estimate in ${b.beats} of its last ${b.total} reports${b.inLine ? `, and come in line with it in ${b.inLine}` : ""}.`;
+export const recordLine = (b: { beats: number; total: number; inLine?: number; before?: string }) => b.before
+  // 0157: the report just out isn't in the history yet, so the record is said to stop before it, never as if it were the latest.
+  ? `Before the ${shortDay(b.before)} report, which isn't counted yet, it had beaten the estimate in ${b.beats} of its last ${b.total}${b.inLine ? `, and come in line with it in ${b.inLine}` : ""}.`
+  : `It has beaten the estimate in ${b.beats} of its last ${b.total} reports${b.inLine ? `, and come in line with it in ${b.inLine}` : ""}.`;
 
 /** 0142: a history row's surprise to one decimal, or "in line" when it would print "+0.0%"; "—" when unknown. */
 export const surpriseCell = (s: number | null | undefined) => (s == null ? "—" : Math.abs(s) < 0.05 ? "in line" : `${s > 0 ? "+" : "-"}${Math.abs(s).toFixed(1)}%`);
