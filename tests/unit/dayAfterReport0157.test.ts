@@ -130,6 +130,13 @@ describe("0157: a company-dated report with no figures in yet (lululemon, Dec 8 
     expect(tickerShareDesc("lululemon athletica inc.", r)).toMatch(/^lululemon athletica inc\. — Reported Q3 on Tue, Dec 8\. Beat 4 of its last 4 before this report/);
   });
 
+  it("takes Nasdaq's per-date figures the calendar fills a company-dated row with (they're never in the day cache)", async () => {
+    cache.store.set(CAL("nq:cal:v3:2026-12-08"), JSON.stringify({ e: { LULU: 0.99 }, a: { LULU: 1.18 } }));
+    const r = await get("/api/ticker/LULU");
+    expect(r.justReported).toMatchObject({ date: "2026-12-08", session: "amc", epsE: 0.99, epsA: 1.18 });
+    expect(r.read[0]).toMatch(/after the close: \$1\.18 a share/);
+  });
+
   it("takes the calendar's figures once its cached day has them", async () => {
     calDay([{ s: "LULU", d: "2026-12-08", h: "amc", q: 3, y: 2027, eE: 0.99, eA: 1.18, rE: null, rA: null, t: 1, o: "https://corporate.lululemon.com/x", pr: "n" }]);
     const r = await get("/api/ticker/LULU");
