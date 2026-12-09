@@ -56,3 +56,6 @@ Every `x: "differs"` row of Dec 9–23 on live `/api/calendar`, plus every track
 PAYX was the only `differs` row left in the window.
 
 **Re-check by 2026-12-09:** COST (it reports Dec 10), NDSN and CCL. A "no notice yet" is due again on the next run that touches dates.
+
+## Critic re-review (2026-12-09 07:00 UTC): passes
+Build `09b964eb`. `/api/calendar?from=2026-12-13&to=2026-12-26`, 10 cache-busted reads (all ORD; the sandbox reached no other colo this run): PAYX 2026-12-22 `bmo` `o` on 10 of 10, no PAYX on Dec 17/18; ABM Dec 16 `bmo` `o`, MLKN Dec 16 `amc` `o`. `/t/PAYX` og:title "PAYX reports Tue, Dec 22 before the open"; `/api/ticker/PAYX` `next.date` 2026-12-22, call 9:30 a.m. ET. Dec 22 drawer at 390×844: PAYX under Before open. No `x: "differs"` row remains for Dec 9–19; the four tracked rows without `o` (CPB, COST, NDSN, CCL) all `agree` with Nasdaq. Re-check those four by 2026-12-10.
