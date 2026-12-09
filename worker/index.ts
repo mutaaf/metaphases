@@ -507,9 +507,13 @@ async function preReportMoved(events: EarningsEvent[], today: string, ctx: Execu
   days.forEach((d, i) => { if (!got[i]) for (const e of events) if (want(e) && e.d === d) miss(d, unreadKey(e.s, d)); });
   // 0158: the pre-report snapshots of the rows about to be filled (the feed's day `sd`, else the company's), cache only,
   // so a row is graded against the bar the sheet grades it against. An unreadable snapshot reads as none.
-  const snapDays = [...new Set(events.filter((e) => want(e) && days.some((d, i) => got[i]?.a && e.d === d)).map((e) => e.sd ?? e.d))];
+  // Review: a row the range built without the feed's row (0085: a single day, or a 7-day chunk that splits the company's
+  // day from the feed's) has no `sd` and no estimate; its snapshot sits on a nearby weekday, nearest first.
+  const bare = (e: EarningsEvent) => !e.sd && e.eE == null && e.rE == null;
+  const near = (d: string) => [1, -1, 2, -2, 3, -3, 4, -4].map((k) => addDays(d, k)).filter((x) => ![0, 6].includes(new Date(x + "T12:00:00Z").getUTCDay()));
+  const snapDays = [...new Set(events.filter((e) => want(e) && days.some((d, i) => got[i]?.a && e.d === d)).flatMap((e) => [e.sd ?? e.d, ...(bare(e) ? near(e.d) : [])]))];
   const snaps = new Map(await Promise.all(snapDays.map(async (d) => [d, await readSnap(d)] as const)));
-  const snapOf = (e: EarningsEvent) => snaps.get(e.sd ?? e.d)?.[e.s];
+  const snapOf = (e: EarningsEvent) => snaps.get(e.sd ?? e.d)?.[e.s] ?? (bare(e) ? near(e.d).map((d) => snaps.get(d)?.[e.s]).find((x) => x && (x.eE != null || x.rE != null)) : undefined);
   const filled = days.reduce((out, d, i) => { const nq = got[i]; return nq && nq.e ? fillMovedFigures(out, d, nq, dollarFigures, undefined, snapOf) : out; }, events);
   // 0129: listed on its day but not judged in this copy: a row old enough for the report-history check depends on
   // that read, so it is unproven until the history answers (settlePast clears it). A newer one is truly pending.
@@ -527,7 +531,7 @@ async function preReportMoved(events: EarningsEvent[], today: string, ctx: Execu
   const prevGot = await Promise.all(eve.map((x) => one(x.prev)));
   // A market holiday before the company's day has no Nasdaq day to read: that's no evidence lost.
   eve.forEach((x, i) => { if (!prevGot[i] && !HOLIDAYS.some((h) => h.date === x.prev)) for (const s of x.unlisted) miss(x.prev, unreadKey(s, x.d)); });
-  const eveDays = [...new Set(filled.filter((e) => want(e) && eve.some((x, i) => prevGot[i]?.a && x.d === e.d && x.unlisted.has(e.s))).map((e) => e.sd ?? e.d))].filter((d) => !snaps.has(d));
+  const eveDays = [...new Set(filled.filter((e) => want(e) && eve.some((x, i) => prevGot[i]?.a && x.d === e.d && x.unlisted.has(e.s))).flatMap((e) => [e.sd ?? e.d, ...(bare(e) ? near(e.d) : [])]))].filter((d) => !snaps.has(d));
   for (const [d, v] of await Promise.all(eveDays.map(async (d) => [d, await readSnap(d)] as const))) snaps.set(d, v);
   return eve.reduce((out, x, i) => { const nq = prevGot[i]; return nq && nq.e ? fillMovedFigures(out, x.d, nq, dollarFigures, x.unlisted, snapOf) : out; }, filled);
 }

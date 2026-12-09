@@ -156,6 +156,23 @@ describe("0158 through the worker: one estimate per report on the calendar and t
     expect(epsVerdict(e!).v).toBe("beat");
   });
 
+  it.each([["2026-12-08", "2026-12-08"], ["2026-12-01", "2026-12-08"]])("LULU with the snapshot on a range that leaves out the feed's day (%s – %s)", async (from, to) => {
+    setSnap("2026-12-09", { LULU: { eE: 1.1296, rE: 2.47e9 } });
+    const e = ((await get(`/api/calendar?from=${from}&to=${to}`)).events as EarningsEvent[]).find((x) => x.s === "LULU" && x.d === "2026-12-08");
+    expect(e).toMatchObject({ eE: 1.1296, eA: 1.18, pr: "s" });
+    const r = await get("/api/ticker/LULU");
+    expect(r.justReported.epsE).toBe(e!.eE);
+  });
+
+  it("LULU with no snapshot anywhere: both surfaces grade Nasdaq's $0.99 (the feed's $1.15 is on the same figure)", async () => {
+    const e = await calRow("LULU");
+    expect(e).toMatchObject({ eE: 0.99, eA: 1.18, pr: "n" });
+    expect(e!.ob).toBeUndefined();
+    const r = await get("/api/ticker/LULU");
+    expect(r.justReported).toMatchObject({ epsE: 0.99, epsA: 1.18 });
+    expect(justResult(r.justReported).text).toBe("Beat by 19%");
+  });
+
   it("LULU with the snapshot, once Nasdaq's history lists the report at $0.99", async () => {
     setSnap("2026-12-09", { LULU: { eE: 1.1296, rE: 2.47e9 } });
     nqSurprise.LULU = [nqh("Oct 2026", "12/8/2026", 1.18, "0.99"), ...OLDER.LULU];
