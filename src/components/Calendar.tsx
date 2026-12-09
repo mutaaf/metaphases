@@ -40,7 +40,7 @@ const PER_CELL = 3;
  *  the phone agenda), Home/End jump to the first and last day; at an edge focus stays put. */
 function gridKeys(e: KeyboardEvent<HTMLDivElement>) {
   const from = e.target as HTMLElement;
-  if (!from.classList?.contains("cell-day")) return;
+  if (!from.classList?.contains("cell-day") || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
   const days = Array.from(e.currentTarget.querySelectorAll<HTMLElement>(".cell-day")).filter((b) => b.offsetParent !== null);
   const i = days.indexOf(from);
   if (i < 0) return;
@@ -181,13 +181,13 @@ function DayCell({ day, events, all = events, inMonth, today, next, macro, onOpe
   // 0005: what a screen reader hears after the visible date on the day's button.
   const said = unconfirmedN > 0 ? `market closed for ${holiday}. ${unconfirmedN} report date${unconfirmedN === 1 ? "" : "s"} not confirmed inside`
     : holiday ? `market closed for ${holiday}`
-    : dated > 0 ? `${dated} reporting${others > 0 ? `, ${others} more outside this filter` : ""}`
+    : dated > 0 ? `${dated} reporting`
     : others > 0 ? `none with this filter, ${others} other ${others === 1 ? "company reports" : "companies report"}` : undefined;
   const open = events.length > 0 || others > 0;
   // 0005: the cell isn't a button wrapped around the tile buttons (nested-interactive); the date is the
   // day's own button. A click anywhere else in the cell still opens it for mouse and touch.
   return (
-    <div className={`cell ${inMonth ? "" : "out"} ${isNext ? "next" : ""} ${past ? "past" : ""} ${holiday ? "holiday" : ""} ${open ? "open" : ""}`} onClick={open ? onOpen : undefined}>
+    <div className={`cell ${inMonth ? "" : "out"} ${isNext ? "next" : ""} ${past ? "past" : ""} ${holiday ? "holiday" : ""} ${open ? "open" : ""}`} onClick={open ? (e) => { e.currentTarget.querySelector<HTMLElement>(".cell-day")?.focus({ preventScroll: true }); onOpen(); } : undefined}>
       <div className="cell-head">
         <button type="button" className="cell-day" data-day={day} tabIndex={open ? 0 : -1} aria-disabled={open ? undefined : true} onClick={(e) => { e.stopPropagation(); if (open) onOpen(); }}>
           {isNext ? (

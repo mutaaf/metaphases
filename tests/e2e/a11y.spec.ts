@@ -59,7 +59,11 @@ test("the month grid works from the keyboard: arrows between days, Enter opens, 
   expect(await dayOf()).toBe(desktop ? "2026-11-09" : "2026-11-03");
   await page.keyboard.press("ArrowUp");
   expect(await dayOf()).toBe("2026-11-02");
-  // The arrows don't scroll the page or leave the grid at its edges.
+  // Home/End jump to the ends without scrolling the page; arrows don't leave the grid at its edges.
+  await page.locator('.cell-day[data-day="2026-11-10"]').focus();
+  const y = await page.evaluate(() => scrollY);
+  await page.keyboard.press("ArrowRight");
+  expect(await page.evaluate(() => scrollY)).toBe(y);
   await page.keyboard.press("Home");
   const firstDay = await days.first().getAttribute("data-day");
   expect(await dayOf()).toBe(firstDay);
@@ -76,6 +80,14 @@ test("the month grid works from the keyboard: arrows between days, Enter opens, 
   await page.keyboard.press("Escape");
   await expect(drawer).toBeHidden();
   expect(await dayOf()).toBe("2026-11-03");
+
+  // A mouse click on the cell's body opens it too, and closing returns focus to that day.
+  await page.locator('.cell.open:has(.cell-day[data-day="2026-11-04"])').click({ position: { x: 4, y: 4 } });
+  await expect(drawer).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+  expect(await dayOf()).toBe("2026-11-04");
+  await page.locator('.cell-day[data-day="2026-11-03"]').focus();
 
   // Tab from the day reaches its first company; Enter opens the sheet; Escape returns focus to the tile.
   await page.keyboard.press("Tab");
@@ -94,8 +106,13 @@ test("a day cell is not a button wrapped around buttons, and tiles name their ti
   await expect(page.locator(".tbtn").first()).toBeVisible();
   await expect(page.locator(".cell[role=button]")).toHaveCount(0);
   // An empty day still takes arrow-key focus but says it has nothing to open.
-  const empty = page.locator(".grid.month .cell-day[aria-disabled=true]").first();
-  if (await empty.count()) await expect(empty).toHaveAttribute("tabindex", "-1");
+  const days = await page.locator(".grid.month .cell-day").evaluateAll((els) => els.map((b) => [b.getAttribute("aria-disabled"), b.getAttribute("tabindex")]));
+  expect(days.length).toBeGreaterThan(19);
+  for (const [dis, tab] of days) expect(tab).toBe(dis === "true" ? "-1" : "0");
+  // A modified arrow (Alt+Left is the browser's Back) is left alone.
+  await page.locator(".cell.next .cell-day").focus();
+  await page.keyboard.press("Alt+ArrowRight");
+  expect(await page.evaluate(() => (document.activeElement as HTMLElement).dataset.day)).toBe("2026-11-02");
   // The tile's visible ticker is part of its accessible name (WCAG 2.5.3 label in name).
   await page.getByRole("button", { name: /show tickers/i }).click();
   const t = page.locator(".tbtn").first();

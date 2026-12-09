@@ -54,6 +54,8 @@ button.chip:hover { border-color: var(--ink); }
 .cell.out { background: repeating-linear-gradient(135deg, transparent 0 7px, color-mix(in srgb, var(--line) 35%, transparent) 7px 8px); }
 .cell.out .cell-date { color: var(--muted); }
 .cell.next { background: var(--next); box-shadow: inset 0 0 0 2px var(--ink); }
+/* 0005: the weekday text tokens are measured on paper; on the darker next-day fill, small labels read in ink. */
+.cell.next .mtag, .cell.next .more, .cell.next .empty-tag { color: var(--ink); }
 .cell-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .cell-date { font: 400 11px var(--mono); letter-spacing: .14em; }
 /* 0005: the date is the day's button; its focus ring outlines the whole cell. */
