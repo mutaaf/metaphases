@@ -126,3 +126,89 @@ describe("0156 through the worker, with Nasdaq unread", () => {
     });
   }
 });
+
+// Production's real conflict: Nasdaq lists Paychex on Fri Dec 18 (x: "differs" against the feed's Dec 17). The company's
+// Dec 22 must win everywhere, with no "unconfirmed" and no Nasdaq day. QQPX is PAYX's shape with no company notice: a
+// control proving Nasdaq's Dec 18 listing was read and would have contested PAYX without the override.
+const store = () => (globalThis as any).caches.default.store as Map<string, string>;
+const unlock = () => { for (const k of [...store().keys()]) if (k.includes("nq%3Ax%3Alock")) store().delete(k); };
+const warm = async (path: string) => {
+  let r: any;
+  for (let i = 0; i < 6; i++) {
+    unlock();
+    r = await get(path);
+    if (r?.fill) { const q = new URL(`https://x${path}`).searchParams; await get(`/api/xcheck/fill?from=${q.get("from")}&to=${q.get("to")}`); }
+  }
+  return r;
+};
+const feedNq = [...feed, { symbol: "QQPX", date: "2026-12-17", hour: "", quarter: 2, year: 2027, epsEstimate: 1.2, epsActual: null, revenueEstimate: 1.6e9, revenueActual: null }];
+
+describe("0156 through the worker, with Nasdaq listing PAYX on Dec 18", () => {
+  beforeEach(() => {
+    pending = [];
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-08T23:30:00Z"));
+    (globalThis as any).caches = { default: new MemCache() };
+    vi.stubGlobal("fetch", vi.fn(async (u: string) => {
+      const url = new URL(u);
+      if (url.hostname === "api.nasdaq.com" && url.pathname === "/api/calendar/earnings") {
+        const rows = url.searchParams.get("date") === "2026-12-18"
+          ? [{ symbol: "PAYX", time: "time-not-supplied", marketCap: "$45,000,000,000" }, { symbol: "QQPX", time: "time-not-supplied", marketCap: "$45,000,000,000" }]
+          : [{ symbol: "FILLER", time: "time-not-supplied", marketCap: "$5,000,000,000" }];
+        return new Response(JSON.stringify({ data: { asOf: "", headers: {}, rows: rows.map((r) => ({ name: r.symbol, epsForecast: "", ...r })) } }));
+      }
+      if (url.hostname === "api.nasdaq.com") return new Response(JSON.stringify({ data: { earningsSurpriseTable: { rows: [] } } }));
+      if (url.pathname.endsWith("/calendar/earnings")) {
+        const from = url.searchParams.get("from") ?? "0000", to = url.searchParams.get("to") ?? "9999";
+        const sym = url.searchParams.get("symbol");
+        const rows = feedNq.filter((r) => sym ? r.symbol === sym : r.date >= from && r.date <= to);
+        return new Response(JSON.stringify({ earningsCalendar: rows }));
+      }
+      return new Response("{}", { status: 404 });
+    }));
+  });
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+  it("/api/calendar Dec 14–18: the control is contested, PAYX is gone from both Dec 17 and Dec 18", async () => {
+    const r = await warm("/api/calendar?from=2026-12-14&to=2026-12-18");
+    const ctl = r.events.filter((e: any) => e.s === "QQPX");
+    expect(ctl.length, "control row present").toBeGreaterThan(0);
+    expect(ctl.some((e: any) => e.x === "differs" || e.d === "2026-12-18"), "Nasdaq's Dec 18 was read").toBe(true);
+    expect(r.events.filter((e: any) => e.s === "PAYX")).toEqual([]);
+  });
+
+  it("/api/calendar Dec 21–25: PAYX on Dec 22 before the open, the company's link, uncontested", async () => {
+    const r = await warm("/api/calendar?from=2026-12-21&to=2026-12-25");
+    const rows = r.events.filter((e: any) => e.s === "PAYX");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ d: "2026-12-22", h: "bmo", o: FILE.PAYX.source });
+    expect(rows[0].x).toBeUndefined();
+  });
+
+  it("/api/ticker/PAYX: next is Dec 22 bmo, confirmed, with no Nasdaq day or feed day", async () => {
+    await warm("/api/calendar?from=2026-12-14&to=2026-12-18");
+    const r = await get("/api/ticker/PAYX");
+    expect(r.next).toMatchObject({ date: "2026-12-22", session: "bmo", confirmed: FILE.PAYX.source, call: "9:30 a.m. ET" });
+    expect(r.next.nasdaq).toBeUndefined();
+    expect(r.next.feedDay).toBeUndefined();
+    expect(r.next.projected).toBeUndefined();
+  });
+
+  it("/t/PAYX unfurls Tue, Dec 22 before the open, never unconfirmed, Dec 17 or Dec 18", async () => {
+    await warm("/api/calendar?from=2026-12-14&to=2026-12-18");
+    vi.stubGlobal("HTMLRewriter", class {
+      hs: [string, any][] = [];
+      on(sel: string, h: any) { this.hs.push([sel, h]); return this; }
+      transform(res: Response) {
+        const out: Record<string, string> = {};
+        for (const [sel, h] of this.hs) h.element?.({ setInnerContent: (v: string) => { out[sel] = v; }, setAttribute: (_a: string, v: string) => { out[sel] = v; }, getAttribute: (a: string) => (sel.includes("og:title") && a === "property" ? "og:title" : null), append: (v: string) => { out[sel] = v; } });
+        return new Response(JSON.stringify(out), { status: res.status, headers: res.headers });
+      }
+    });
+    const r = await worker.fetch(new Request("https://mutaafaziz.com/metaphases/t/PAYX"), env, ctx);
+    await Promise.all(pending); pending = [];
+    const out = (await r.json()) as Record<string, string>;
+    expect(out['meta[property="og:title"], meta[name="twitter:title"]']).toMatch(/^PAYX reports Tue, Dec 22 before the open/);
+    expect(JSON.stringify(out)).not.toMatch(/unconfirmed|Dec 17|Dec 18/i);
+  });
+});
