@@ -27,7 +27,16 @@ const num = (v: unknown) => typeof v === "number" && Number.isFinite(v);
  *  a report against the same bar. */
 export function withBundledSnap(cached: EstSnapshot, file: EstSnapshotsFile | null | undefined, day: string): EstSnapshot {
   const b = file?.days?.[day];
-  return b ? { ...cached, ...b } : cached;
+  if (!b) return cached;
+  const out = { ...cached };
+  // Review: a committed entry missing a figure the colo's own has (the feed dropped `rE` for a read) would fail
+  // `snapIsBar` and push every colo to Nasdaq's estimate; the colo's complete one stays.
+  for (const [s, v] of Object.entries(b)) {
+    const o = cached[s];
+    if (o && ((o.eE != null && v.eE == null) || (o.rE != null && v.rE == null))) continue;
+    out[s] = v;
+  }
+  return out;
 }
 
 /**
@@ -46,9 +55,12 @@ export function harvestSnapshots(file: EstSnapshotsFile, events: EarningsEvent[]
     const day = e.sd ?? e.d;
     const reported = e.eA != null || e.rA != null;
     const have = file.days[day]?.[e.s];
-    const entry = { eE: num(e.eE) ? e.eE! : null, rE: num(e.rE) ? e.rE! : null };
+    // Review: a read missing a figure never wipes the stored one.
+    const entry = { eE: num(e.eE) ? e.eE! : have?.eE ?? null, rE: num(e.rE) ? e.rE! : have?.rE ?? null };
     let take = false;
-    if (!reported && day > today) take = !have || have.eE !== entry.eE || have.rE !== entry.rE;
+    // Review: both the row's day and its feed day ahead. A company-dated row reporting today from a later feed day
+    // (`d` today, `sd` tomorrow) may be out with the feed's estimate already revised.
+    if (!reported && day > today && e.d > today) take = !have || have.eE !== entry.eE || have.rE !== entry.rE;
     else if (reported && e.pr === "s" && day <= today && day >= addDays(today, -EST_HARVEST_DAYS)) take = !have;
     if (!take) continue;
     (file.days[day] ??= {})[e.s] = entry;

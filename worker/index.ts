@@ -398,9 +398,12 @@ const EST_TTL = 180 * 86400;
 const EST_BUNDLE = estSnapshotsFile as unknown as EstSnapshotsFile;
 /** This colo's snapshot of `day`, under the committed one: wherever the file has a bar, every colo grades against it. */
 async function readSnap(day: string): Promise<EstSnapshot> {
-  let own: EstSnapshot = {};
-  try { const hit = await caches.default.match(EST(day)); if (hit) own = (await hit.json()) as EstSnapshot; } catch { /* none */ }
-  return withBundledSnap(own, EST_BUNDLE, day);
+  return withBundledSnap(await readOwnSnap(day), EST_BUNDLE, day);
+}
+/** Review: this colo's own snapshot only. The record step compares and writes against it, so a committed bar is never
+ *  copied into the colo's cache and a feed that moved since the Keeper's run is written once, not on every read. */
+async function readOwnSnap(day: string): Promise<EstSnapshot> {
+  try { const hit = await caches.default.match(EST(day)); return hit ? ((await hit.json()) as EstSnapshot) : {}; } catch { return {}; }
 }
 
 /** Nasdaq's day calendar: pre-report EPS consensus (`e`) and, on the same basis, the reported EPS (`a`, 0058) for that day's reporters (one call per day, cached). */
@@ -433,7 +436,8 @@ const usdEstimates = (s: string) => s in U && isUsd(U[s].ec ?? "USD");
  * pre-report consensus. Never fails the day: a Nasdaq error leaves Finnhub's figures as they were.
  */
 async function preReportDay(day: string, events: EarningsEvent[], today: string, ctx: ExecutionContext): Promise<EarningsEvent[]> {
-  const snap = await readSnap(day);
+  const own = await readOwnSnap(day);
+  const snap = withBundledSnap(own, EST_BUNDLE, day);
   // Also for a reported row whose EPS is on another basis from its estimate (0049): Nasdaq's figure may settle it.
   const figured = (e: EarningsEvent) => e.eA != null || e.rA != null;
   // 0080: a past day with figures always reads it (one cached call per day), to see who Nasdaq lists that day.
@@ -441,7 +445,8 @@ async function preReportDay(day: string, events: EarningsEvent[], today: string,
   const needNq = pastFigures || events.some((e) => (figured(e) && !snap[e.s] && e.eE != null) || (usdEstimates(e.s) && needsEpsBasis(e, snap[e.s]?.eE)));
   const nq = needNq ? await nasdaqDay(day, today, ctx).catch(() => null) : null;
   const pre = applyPreReport(events, snap, nq?.e ?? {}, usdEstimates, day > today, nq?.a);
-  const updates = pre.updates;
+  // Review of 0158 bounce 2: what to record is decided against this colo's own copy, never the committed bars.
+  const updates = day > today ? applyPreReport(events, own, {}, usdEstimates, true).updates : pre.updates;
   // 0080: a row with figures that Nasdaq's day calendar doesn't list is a suspect (`nx`): settlePast checks it
   // against the company's report history. Most are a next-morning listing; the history check tells them apart.
   const listed = pastFigures && nq ? new Set([...Object.keys(nq.e), ...Object.keys(nq.a ?? {})]) : null;
@@ -449,7 +454,7 @@ async function preReportDay(day: string, events: EarningsEvent[], today: string,
   if (Object.keys(updates).length) {
     // Re-read just before writing and add only our entries: another request's newer snapshot survives (0047).
     ctx.waitUntil((async () => {
-      const latest = await readSnap(day);
+      const latest = await readOwnSnap(day);
       await caches.default.put(EST(day), new Response(JSON.stringify({ ...latest, ...updates }), { headers: { "Cache-Control": `public, max-age=${EST_TTL}`, "Content-Type": "application/json" } }));
     })().catch(() => {}));
   }

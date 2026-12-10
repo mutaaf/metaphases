@@ -28,6 +28,10 @@ describe("0158 bounce 2: the committed pre-report bars", () => {
     const file: EstSnapshotsFile = { days: { [DAY]: { CIEN: BAR } } };
     expect(withBundledSnap({ CIEN: { eE: 2.2, rE: 1.8e9 }, BIRK: { eE: 0.4, rE: 5e8 } }, file, DAY)).toEqual({ CIEN: BAR, BIRK: { eE: 0.4, rE: 5e8 } });
     expect(withBundledSnap({ BIRK: { eE: 0.4, rE: 5e8 } }, file, "2026-12-11")).toEqual({ BIRK: { eE: 0.4, rE: 5e8 } });
+    // A committed entry missing a figure the colo's own has doesn't replace it (snapIsBar would refuse it).
+    const thin: EstSnapshotsFile = { days: { [DAY]: { CIEN: { eE: 2.1299, rE: null } } } };
+    expect(withBundledSnap({ CIEN: { eE: 2.2, rE: 1.8e9 } }, thin, DAY).CIEN).toEqual({ eE: 2.2, rE: 1.8e9 });
+    expect(withBundledSnap({}, thin, DAY).CIEN).toEqual({ eE: 2.1299, rE: null });
   });
 
   it("harvest: before the print the newest estimate; after it only a colo's snapshot", () => {
@@ -43,11 +47,16 @@ describe("0158 bounce 2: the committed pre-report bars", () => {
       ev("GGG", "2026-12-16", { sd: "2026-12-15" }), // a moved row: under its feed day
       ev("HHH", "2026-12-11", { ns: 1 } as Partial<EarningsEvent>), // a Nasdaq fill: never
       ev("III", "2026-11-20", { eA: 1.2, pr: "s" }), // older than the harvest window
+      ev("JJJ", DAY, { sd: "2026-12-11" }), // reports today from tomorrow's feed day: may be out already, never
     ], DAY);
     expect(wrote.sort()).toEqual(["2026-12-09 DDD", "2026-12-11 AAA", "2026-12-15 GGG"]);
     expect(file.days[DAY].BBB.eE).toBe(3);
     expect(file.days["2026-12-11"].AAA.eE).toBe(1.1);
     expect(validateEstSnapshots(file)).toEqual([]);
+    // A read missing a figure keeps the stored one.
+    file.days["2026-12-11"].AAA = { eE: 1.1, rE: 5e8 };
+    harvestSnapshots(file, [ev("AAA", "2026-12-11", { eE: 1.2, rE: null })], DAY);
+    expect(file.days["2026-12-11"].AAA).toEqual({ eE: 1.2, rE: 5e8 });
     pruneSnapshots(file, "2027-04-20");
     expect(Object.keys(file.days)).toEqual([]);
     expect(validateEstSnapshots({ days: { "12/10": { cien: { eE: "x", rE: null } } } } as any).length).toBe(3);
@@ -112,6 +121,25 @@ const calRow = async () => ((await get("/api/calendar?from=2026-12-07&to=2026-12
 const read = async () => ({ row: await calRow(), sheet: (await get("/api/ticker/CIEN")).justReported });
 
 describe("0158 bounce 2 through the worker: CIEN reads one bar on every colo", () => {
+  it("review: before the print the record step writes the colo's own copy once, never the committed bars", async () => {
+    // Dec 9, CIEN still ahead: the committed bar is $2.10 (an earlier Keeper run), the feed now says $2.1299.
+    vi.setSystemTime(new Date("2026-12-09T20:00:00Z"));
+    BUNDLE.days[DAY] = { CIEN: { eE: 2.1, rE: 1.79e9 }, ZZZ: { eE: 1, rE: null } };
+    const feed = { ...FEED, epsActual: null, revenueActual: null };
+    vi.stubGlobal("fetch", vi.fn(async (u: string) => {
+      const url = new URL(u);
+      if (url.pathname.endsWith("/calendar/earnings")) return new Response(JSON.stringify({ earningsCalendar: [feed] }));
+      return new Response(JSON.stringify({ data: { rows: null } }));
+    }));
+    colo(false);
+    let puts = 0;
+    const put = cache.put.bind(cache);
+    cache.put = async (req: Request, res: Response) => { if (req.url === CAL(`est:v1:${DAY}`)) puts++; return put(req, res); };
+    await get(`/api/calendar?from=${DAY}&to=${DAY}`);
+    expect(JSON.parse(cache.store.get(CAL(`est:v1:${DAY}`))!)).toEqual({ CIEN: { eE: 2.1299, rE: 1794467956 } });
+    expect(puts).toBe(1);
+  });
+
   it("without a committed bar, the colos disagree (the failure the critic saw)", async () => {
     colo(true);
     const ewr = await read();

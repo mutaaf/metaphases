@@ -2,7 +2,8 @@
 // shared/estSnapshots.ts). It reads production's own calendar, cache-busted so reads land on different cache machines,
 // for the last EST_HARVEST_DAYS and the next --ahead days (default 21): each unreported row's estimate before its
 // print (the newest read wins until the day before), and each reported row a colo graded against its own snapshot
-// (`pr: "s"`) that the file doesn't have yet. Two colos' different snapshots of one report are listed; the first stays.
+// (`pr: "s"`) that the file doesn't have yet. Two colos' different snapshots of one report are listed; the first stays
+// (only before a bar is deployed: after that every colo answers with the committed bar).
 //
 // Run: npm run snap:est [-- --ahead 21] [-- --reads 4] [-- --dry]
 // The Keeper runs it every run, with settle:days (agents/prompts/keeper.md). A builder may run it before a busy week.
