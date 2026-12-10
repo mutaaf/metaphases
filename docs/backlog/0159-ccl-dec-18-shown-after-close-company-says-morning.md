@@ -1,12 +1,12 @@
 ---
 id: 0159
 title: Carnival reports Fri Dec 18 in the morning (call 10 a.m. ET), but the calendar, sheet and share card say after the close
-status: ready
+status: shipped
 priority: P0
 size: S
 lens: data-quality
 created: 2026-12-10
-pr:
+pr: 312
 by: scout
 ---
 
@@ -33,3 +33,16 @@ The existing `date-overrides` validation (https source, `checked` within 30 days
 
 ## Out of scope
 Automating the notice search; FedEx's date until the company publishes it.
+
+## Sweep (builder, 2026-12-10 ~03:30 UTC, build `86050778`)
+Every row of live `/api/calendar` for Dec 11–24 without `o` (company link), after `/api/xcheck/fill` settled, against the companies' notices (read 2026-12-09 evening ET). No `x: "differs"` row remains in the window; Dec 11 has no rows.
+| Ticker | Calendar | Company | Entry |
+|---|---|---|---|
+| CCL | Dec 18 `amc`, tracked, `agree` | **Fri Dec 18, release "expected … that morning"**, call 10 a.m. ET (Carnival, Dec 9, [PR Newswire copy](https://www.stocktitan.net/news/CCL/carnival-corporation-ltd-to-hold-conference-call-on-fourth-quarter-8g0np1hy5yuo.html)) | added, `bmo` |
+| NDSN | Dec 15 `amc`, tracked, `agree` | Tue Dec 15 "after the close of the market", webcast Wed Dec 16 8:30 AM ET (Nordson, Nov 6, [investors.nordson.com](https://investors.nordson.com/news/news-details/2026/Nordson-Corporation-Announces-Earnings-Release-and-Webcast-for-Fourth-Quarter-and-Fiscal-Year-2026/default.aspx)) | added (same date and session, now with the company's link) |
+| WS | **Dec 23**, no session, untracked | **Wed Jan 6, 2027 after the market closes**, call Thu Jan 7 8:30 a.m. ET (Worthington Steel, Dec 7, [Business Wire copy](https://finviz.com/news/430841/worthington-steel-to-webcast-discussion-of-second-quarter-2027-results-on-january-7)) | added; the Dec 23 phantom goes |
+| FDX | no December row (sheet projects 2027-03-17) | no notice yet (checked 2026-12-09 ET); no date release on the wire | none |
+
+**Re-check by 2026-12-11:** FDX. A "no notice yet" is due again on the next run that touches dates.
+
+**Session judgment (builder):** Carnival's notice says "that morning", not "before the open". The `_readme` says to leave `hour` out when a release names no session, and CAG (same wording) did. Here, leaving it out would let 0108's fill show Nasdaq's after-close listing as expected, which the company's notice rules out. So `hour: "bmo"` is set from the company's words, and the entry's note says why. If Carnival's 8-K is accepted after 9:30 a.m. ET on Dec 18, the settled-sessions check will show it; correct the row then.
