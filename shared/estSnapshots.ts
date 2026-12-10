@@ -1,0 +1,91 @@
+// 0158 bounce 2 (CIEN): the pre-report snapshot (0035, `EST(day)`) is a per-colo cache entry, written only where
+// someone read the day before the print. This site is quiet, so most colos have none: CIEN's Dec 10 report read
+// $2.13 → $1.89 (the feed's snapshot, a miss) at EWR and Nasdaq's $1.76 (pending) at DFW, two bars for one report,
+// and no rule that only one colo can see can make them agree. `data/est-snapshots.json` is the copy every colo reads
+// the same way (0148's lesson: the bundle is the one store all colos share). `scripts/snap-estimates.ts` writes it
+// from production's calendar before each print; the worker reads it first, and a colo's own cache only fills the gaps.
+import type { EarningsEvent } from "./types";
+import type { EstSnapshot } from "./compare";
+
+export interface EstSnapshotsFile {
+  _readme?: string;
+  /** The day whose `EST` key holds the estimate (a company-dated row's feed day, `sd`, else its own) → symbol → the
+   *  feed's estimates as they stood before the print. */
+  days: Record<string, EstSnapshot>;
+}
+
+/** Kept a season and a half (the sheet's history and Retrace read the bar this far back); the file is bundled. */
+export const EST_SNAPSHOT_KEEP_DAYS = 120;
+/** A colo's recorded snapshot of a reported row (`pr: "s"`) is taken into the file this many days back at most. */
+export const EST_HARVEST_DAYS = 14;
+
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+const addDays = (d: string, n: number) => { const x = new Date(d + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+const num = (v: unknown) => typeof v === "number" && Number.isFinite(v);
+
+/** The committed snapshot of `day` over this colo's own: the file wins wherever it has an entry, so every colo grades
+ *  a report against the same bar. */
+export function withBundledSnap(cached: EstSnapshot, file: EstSnapshotsFile | null | undefined, day: string): EstSnapshot {
+  const b = file?.days?.[day];
+  if (!b) return cached;
+  const out = { ...cached };
+  // Review: a committed entry missing a figure the colo's own has (the feed dropped `rE` for a read) would fail
+  // `snapIsBar` and push every colo to Nasdaq's estimate; the colo's complete one stays.
+  for (const [s, v] of Object.entries(b)) {
+    const o = cached[s];
+    if (o && ((o.eE != null && v.eE == null) || (o.rE != null && v.rE == null))) continue;
+    out[s] = v;
+  }
+  return out;
+}
+
+/**
+ * What a read of production's calendar adds to the file. Before the print (an unreported row on a day after today) the
+ * feed's current estimate is the bar, and a newer read replaces an older one. Nothing is taken from report day's
+ * unreported rows: a morning release may be out before the feed posts its actual, and the feed can revise its estimate
+ * by then (BIRK, Dec 10). A reported row whose bar is a colo's snapshot
+ * (`pr: "s"`) from the last EST_HARVEST_DAYS is added when the file has none, so a colo that did record it shares it.
+ * Never a Nasdaq estimate (`pr: "n"`), a Nasdaq-filled row (`ns`), a non-dollar row filled in dollars (`ec`), or a
+ * reported row graded on the feed's current (maybe revised) estimate. Returns the keys it wrote.
+ */
+export function harvestSnapshots(file: EstSnapshotsFile, events: EarningsEvent[], today: string): string[] {
+  const wrote: string[] = [];
+  for (const e of events) {
+    if (e.ns || e.ec || (e.eE == null && e.rE == null)) continue;
+    const day = e.sd ?? e.d;
+    const reported = e.eA != null || e.rA != null;
+    const have = file.days[day]?.[e.s];
+    // Review: a read missing a figure never wipes the stored one.
+    const entry = { eE: num(e.eE) ? e.eE! : have?.eE ?? null, rE: num(e.rE) ? e.rE! : have?.rE ?? null };
+    let take = false;
+    // Review: both the row's day and its feed day ahead. A company-dated row reporting today from a later feed day
+    // (`d` today, `sd` tomorrow) may be out with the feed's estimate already revised.
+    if (!reported && day > today && e.d > today) take = !have || have.eE !== entry.eE || have.rE !== entry.rE;
+    else if (reported && e.pr === "s" && day <= today && day >= addDays(today, -EST_HARVEST_DAYS)) take = !have;
+    if (!take) continue;
+    (file.days[day] ??= {})[e.s] = entry;
+    wrote.push(`${day} ${e.s}`);
+  }
+  return wrote;
+}
+
+/** Drops days older than EST_SNAPSHOT_KEEP_DAYS. */
+export function pruneSnapshots(file: EstSnapshotsFile, today: string): void {
+  const edge = addDays(today, -EST_SNAPSHOT_KEEP_DAYS);
+  for (const d of Object.keys(file.days)) if (d < edge) delete file.days[d];
+}
+
+export function validateEstSnapshots(file: EstSnapshotsFile): string[] {
+  const errs: string[] = [];
+  if (!file || typeof file.days !== "object" || Array.isArray(file.days)) return ["days must be an object"];
+  for (const [d, m] of Object.entries(file.days)) {
+    if (!ISO.test(d)) errs.push(`${d}: not a YYYY-MM-DD day`);
+    if (!m || typeof m !== "object" || Array.isArray(m)) { errs.push(`${d}: must map symbols to estimates`); continue; }
+    for (const [s, v] of Object.entries(m)) {
+      if (!/^[A-Z0-9.\-]{1,12}$/.test(s)) errs.push(`${d} ${s}: not a symbol`);
+      if (!v || (v.eE !== null && !num(v.eE)) || (v.rE !== null && !num(v.rE))) errs.push(`${d} ${s}: eE and rE must be numbers or null`);
+      else if (v.eE === null && v.rE === null) errs.push(`${d} ${s}: an entry with no estimate`);
+    }
+  }
+  return errs;
+}

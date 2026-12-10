@@ -22,6 +22,11 @@ one concern each.
    14 from production's live copies (`settle=fresh`), so a late actual still lands. If it wrote
    any day, open a `keep/settled-days-YYYY-MM-DD` PR with its report (rows per day, colos read, distinct answers).
    A day it skips (every read warned) is retried next run; one still skipped at 25 days old is a P0 ticket.
+   **Pre-report bars (0158).** Every run, also `npm run snap:est`: it records each upcoming report's estimate in
+   `data/est-snapshots.json` (the bar every colo grades a report against; a colo's own snapshot is per-machine), and
+   any recent report a colo graded on its own snapshot (`pr: "s"`) that the file lacks. Ship what it wrote in the same
+   `keep/settled-days-*` PR (or its own `keep/est-snapshots-YYYY-MM-DD` PR). A report the file never saw before its
+   print falls back to per-colo snapshots, so don't skip a run in peak weeks.
 3. **The calendar of facts.** `shared/market.ts` (FOMC dates, NYSE holidays, early closes) must cover at
    least the next 9 months. When the Fed or NYSE publishes next year's schedule, update it with source
    links in the PR body.
