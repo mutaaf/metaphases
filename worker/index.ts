@@ -59,6 +59,8 @@ import { borrowHistory, CALENDAR_NEXT, isDegraded, sheetTtl, staleUsable, standI
 import { feedGoneDays, goneWarning, isGoneWarning, mustHaveRows } from "../shared/feedHorizon";
 import { nasdaqFillRows, nasdaqListsDay } from "../shared/nasdaqFill";
 import settledDaysFile from "../data/settled-days.json" with { type: "json" };
+import estSnapshotsFile from "../data/est-snapshots.json" with { type: "json" };
+import { withBundledSnap, type EstSnapshotsFile } from "../shared/estSnapshots";
 import { settledDayRows, settledPulls, SETTLED_FINAL_AGE_DAYS, type SettledDaysFile } from "../shared/settledDays";
 import { rsiLine, trendLine } from "../shared/trend";
 
@@ -392,8 +394,13 @@ const EST = (day: string) => CAL(`est:v1:${day}`);
 /** Kept well past a season: the snapshot is the only record of the bar before the print. */
 const EST_TTL = 180 * 86400;
 
+/** 0158 bounce 2: the committed bars (`data/est-snapshots.json`), which every colo reads the same way. */
+const EST_BUNDLE = estSnapshotsFile as unknown as EstSnapshotsFile;
+/** This colo's snapshot of `day`, under the committed one: wherever the file has a bar, every colo grades against it. */
 async function readSnap(day: string): Promise<EstSnapshot> {
-  try { const hit = await caches.default.match(EST(day)); return hit ? ((await hit.json()) as EstSnapshot) : {}; } catch { return {}; }
+  let own: EstSnapshot = {};
+  try { const hit = await caches.default.match(EST(day)); if (hit) own = (await hit.json()) as EstSnapshot; } catch { /* none */ }
+  return withBundledSnap(own, EST_BUNDLE, day);
 }
 
 /** Nasdaq's day calendar: pre-report EPS consensus (`e`) and, on the same basis, the reported EPS (`a`, 0058) for that day's reporters (one call per day, cached). */

@@ -1,0 +1,78 @@
+{
+  "_readme": "0158: the feed's estimates as they stood before each print, by the day whose EST snapshot holds them (a company-dated row's feed day, else its own) and symbol. Every colo grades a report against this bar first. Written by `npm run snap:est` (scripts/snap-estimates.ts) from production's calendar; the Keeper runs it every run. A hand entry seeds a bar a colo recorded and must say where it was read: CIEN 2026-12-10 is the snapshot EWR graded against (critic 2026-12-10 19:00, 8 of 10 reads, pr s), equal to the feed's own estimate read at DFW the same evening.",
+  "days": {
+    "2026-11-30": {
+      "RBRK": {"eE":0.0838,"rE":439013865}
+    },
+    "2026-12-01": {
+      "ASAN": {"eE":0.0824,"rE":222510623},
+      "CPRT": {"eE":0.4057,"rE":1215628860},
+      "GTLB": {"eE":0.2036,"rE":287958199},
+      "MDB": {"eE":1.6274,"rE":770202305},
+      "MRVL": {"eE":1.1133,"rE":3220033175},
+      "NTAP": {"eE":2.6603,"rE":2147955004},
+      "OKTA": {"eE":0.9528,"rE":833961873}
+    },
+    "2026-12-02": {
+      "AEO": {"eE":0.5167,"rE":1467577015},
+      "AI": {"eE":-0.2195,"rE":54668280},
+      "CRM": {"eE":3.4717,"rE":11570800208},
+      "DCI": {"eE":0.984,"rE":1025972140},
+      "FIVE": {"eE":1.1983,"rE":1262472768},
+      "NTSK": {"eE":-0.0344,"rE":232734022},
+      "SIG": {"eE":0.8394,"rE":1413365720},
+      "SNOW": {"eE":0.6092,"rE":1685591616},
+      "VFS": {"eE":-0.3569,"rE":1225163663}
+    },
+    "2026-12-03": {
+      "BF.B": {"eE":0.4712,"rE":1061885932},
+      "CHPT": {"eE":-0.5202,"rE":112985542},
+      "DG": {"eE":1.4569,"rE":11472686703},
+      "DOCU": {"eE":1.2009,"rE":906546930},
+      "GWRE": {"eE":0.7576,"rE":383911108},
+      "HRL": {"eE":0.376,"rE":3159275960},
+      "IOT": {"eE":0.1903,"rE":520352333},
+      "KR": {"eE":1.1953,"rE":35596188499},
+      "PATH": {"eE":0.1954,"rE":451950780},
+      "S": {"eE":0.0941,"rE":316354050},
+      "SAIC": {"eE":2.3959,"rE":1854039271},
+      "ULTA": {"eE":5.7928,"rE":3063486829},
+      "VEEV": {"eE":2.3901,"rE":953766259},
+      "VSXY": {"eE":0.0085,"rE":1647332558}
+    },
+    "2026-12-10": {
+      "CIEN": {"eE":2.1299,"rE":1794467956}
+    },
+    "2026-12-14": {
+      "ORCL": {"eE":1.9338,"rE":21747851113}
+    },
+    "2026-12-15": {
+      "GIS": {"eE":0.9483,"rE":4757089839},
+      "HEI": {"eE":1.6618,"rE":1444866711},
+      "NDSN": {"eE":3.5292,"rE":845543076},
+      "TTC": {"eE":0.9831,"rE":1119134873}
+    },
+    "2026-12-16": {
+      "ABM": {"eE":1.2575,"rE":2394401071},
+      "FCEL": {"eE":-0.3999,"rE":47714916},
+      "JBL": {"eE":4.0907,"rE":11029594910},
+      "LEN": {"eE":1.5028,"rE":8927871305},
+      "MLKN": {"eE":0.4641,"rE":1006403400},
+      "NKE": {"eE":0.3801,"rE":11218942013}
+    },
+    "2026-12-17": {
+      "ACN": {"eE":3.9896,"rE":19577876107},
+      "CTAS": {"eE":1.393,"rE":3089232863},
+      "FDS": {"eE":5.0447,"rE":649545604},
+      "KMX": {"eE":0.4653,"rE":6679597710},
+      "MU": {"eE":39.3915,"rE":63819965208}
+    },
+    "2026-12-18": {
+      "CCL": {"eE":0.2214,"rE":6457063320},
+      "DRI": {"eE":2.2831,"rE":3304317010}
+    },
+    "2026-12-22": {
+      "PAYX": {"eE":1.3009,"rE":1654488603}
+    }
+  }
+}

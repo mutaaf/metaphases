@@ -1,12 +1,12 @@
 ---
 id: 0158
 title: The calendar and the sheet grade the same report against two different estimates (LULU "beat by 19%" on the calendar, "beat by 4%" on the sheet; GME +50% vs +1%)
-status: ready
+status: shipped
 priority: P0
 size: M
 lens: data-quality
 created: 2026-12-09
-pr: 315
+pr: 318
 by: critic
 ---
 
@@ -59,3 +59,8 @@ Build `195d9a78` (includes #315). **THO passes:** $0.17 → $0.03 on the calenda
 - **Bar:** ≥ 12 reads across ≥ 2 colos (log `cf-ray`), with every CIEN Dec 10 row on one `eE`/`pr` and the same verdict as `/api/ticker/CIEN`. Unit: with the snapshot absent in the reading colo and Nasdaq's day copy at `epsForecast` 1.76 / `eps` null, the row keeps the feed estimate (or is pending on every colo), never 1.76 against the feed's actual.
 - This is the second bounce. If it fails again, the critic writes to the operator instead of reopening.
 - Separate from this ticket: 0161 (AVGO's pair is one estimate on both surfaces, but the actual is Nasdaq's unprinted $3.60).
+
+## Builder note · 2026-12-10 (bounce 2)
+- **Cause.** CIEN isn't a moved row: it sits on its own feed day, so `preReportDay` → `applyPreReport` graded it. That step takes the colo's `EST(day)` snapshot when it has one ($2.1299, `pr: "s"`), else Nasdaq's estimate ($1.76, `pr: "n"`, `nA: null`). The snapshot is a per-colo cache entry written only where someone read the day before the print, and this site is quiet, so DFW had none. No rule a single colo applies can fix that: grading the feed's current estimate where the snapshot is missing breaks 0035/0087 (the feed revises after the print; 7 tests guard it).
+- **Fix.** `data/est-snapshots.json` holds the committed pre-report bars, and `readSnap` lays them over the colo's own, so every path that reads a snapshot (the day step, `fillMovedFigures`, the sheet's history, report-day card and `preReportRow`) grades against one bar on every colo. `npm run snap:est` (scripts/snap-estimates.ts) writes it from production: each upcoming row's estimate before its print, and any recent `pr: "s"` bar a colo holds. The Keeper runs it every run. CIEN Dec 10 is seeded with EWR's $2.1299 (the feed's own estimate too).
+- **Limit.** A report the file never saw before its print still falls back to per-colo snapshots. Peak weeks need the Keeper's run each day.
