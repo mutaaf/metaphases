@@ -1956,6 +1956,9 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   const outAc = outcome ? actualCurrency(symbol, outcome.row, currency) : undefined;
   const reported = outcome?.kind === "reported" ? outcome.row : null;
   const reportedUsd = usd && outAc === undefined;
+  // 0158 bounce 1: a calendar row on Nasdaq's own pair (`pr: "n"`, no separate Nasdaq actual) is one source's figures, so the
+  // card, the Read and the history row grade it as the calendar does (THO $0.17 → $0.03), never as a mix of feeds.
+  const reportedSame = !!reported && reportedUsd && reported.pr === "n" && reported.nA === undefined;
   const duePending = outcome?.kind === "results-pending" ? outcome.row : null;
   // What the sheet calls "next": after a same-day report, the following quarter (if the feed lists one).
   const upNext = reported && nextE && reported.date === nextE.date
@@ -2125,7 +2128,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
       date: reported.date, session: rs, period: periodOf(reported.quarter, reported.year, reported.date),
       epsE: reportedUsd ? reported.eE : null, epsA: reportedUsd ? reported.eA : null, surprisePct: reportedUsd ? surprisePct(reported.eE, reported.eA) : null,
       move: settled ? reactionMove(rs, reported.date, closeOn) : null,
-    } as Reaction, reportedUsd ? reported.nE : null, reit, reportedUsd ? reported.nA : undefined), reportedUsd ? reported.eA : null));
+    } as Reaction, reportedUsd ? reported.nE : null, reit, reportedUsd ? reported.nA : undefined, reportedSame), reportedUsd ? reported.eA : null));
     // 0158: the calendar row's `ob` (Nasdaq's pair beside a feed estimate that isn't its figure) reads "basis differs" here too.
     if (reportedUsd && reported.ob && history[0].epsA != null) Object.assign(history[0], { surprisePct: null, basis: "differs" as const });
   }
@@ -2278,7 +2281,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   const ovNext = upNext?.source ? activeOverrides(OVERRIDES, today)[symbol] : undefined;
   const call = ovNext && ovNext.date === upNext!.date ? ovNext.call : undefined;
   if (latest) read.push(reportedLine(name, { date: latest.date, session: latest.session, quarter: latest.quarter, epsE: latest.eE, epsA: latest.eA, reit, same: latest.same }, today, (v) => epsIn(v, currency)));
-  if (reported) read.push(reportedLine(name, { date: reported.date, session: settledOn(reported.date) ?? reported.hour, quarter: reported.quarter, epsE: reported.eE, epsA: reported.eA, nE: reportedUsd ? reported.nE : undefined, nA: reportedUsd ? reported.nA : undefined, reit, ...(outAc !== undefined ? { ac: outAc } : {}), ...(reportedUsd && reported.ob ? { ob: 1 as const } : {}) }, today, (v) => epsIn(v, currency), (v) => epsIn(v, outAc ?? currency)));
+  if (reported) read.push(reportedLine(name, { date: reported.date, session: settledOn(reported.date) ?? reported.hour, quarter: reported.quarter, epsE: reported.eE, epsA: reported.eA, nE: reportedUsd ? reported.nE : undefined, nA: reportedUsd ? reported.nA : undefined, reit, ...(outAc !== undefined ? { ac: outAc } : {}), ...(reportedUsd && reported.ob ? { ob: 1 as const } : {}), ...(reportedSame ? { same: "nasdaq" as const } : {}) }, today, (v) => epsIn(v, currency), (v) => epsIn(v, outAc ?? currency)));
   // 0149: the estimate a just-reported quarter was judged against was on another basis from the company's headline EPS.
   { const eb = ffo ? undefined : estimateBasis(EPS_BASIS, symbol); const jr = reported && tradingDaysSince(reported.date, today) <= JUST_DAYS ? reported : latest; if (eb && jr && jr.eE != null && jr.eA != null) read.push(`The ${epsIn(jr.eE, currency)} estimate it was measured against is on ${eb.estimate === "gaap" ? "GAAP (official)" : "adjusted"} earnings a share. ${name} headlines ${eb.headline === "adjusted" ? "adjusted EPS" : "GAAP EPS"}, a different figure, so its headline number and this estimate aren't like for like.`); }
   // 0139: a figure settled from the release says where it came from.
@@ -2355,7 +2358,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
       : upNext && sessionLead ? { date: upNext.date, session: sessionLead.h, quarter: upNext.quarter, year: upNext.year, epsE: upNext.epsEstimate, revE: upNext.revenueEstimate, currency, hs: "n", feedSession: sessionLead.f }
       : upNext ? { date: upNext.date, session: (upNext.hour || "") as Session, quarter: upNext.quarter, year: upNext.year, epsE: upNext.epsEstimate, revE: upNext.revenueEstimate, currency, ...(upNext.source ? { confirmed: upNext.source } : {}), ...((upNext.hs === "n" || (upNext.hs === "h" && !upNext.source)) && upNext.hour ? { hs: upNext.hs as "n" | "h" } : {}), ...(closed ? { closed } : {}), ...(nqNext ? { nasdaq: nqNext } : {}), ...(projected ? { projected: true as const } : {}), ...(timeUnchecked ? { unchecked: true as const } : {}), ...(usual ? { usual } : {}), ...(call ? { call } : {}) } : null,
     ...(latest ? { justReported: { date: latest.date, session: latest.session, quarter: latest.quarter, year: latest.year, epsE: latest.eE, epsA: latest.eA, currency, ...(reit ? { reit: true as const } : {}), ...(latest.same ? { same: latest.same } : {}) } } : {}),
-    ...(reported && tradingDaysSince(reported.date, today) <= JUST_DAYS ? { justReported: { date: reported.date, session: (settledOn(reported.date) ?? reported.hour) as Session, quarter: reported.quarter, year: reported.year, epsE: reported.eE, epsA: reported.eA, currency, ...(outAc !== undefined ? { ac: outAc } : {}), ...(reportedUsd && reported.nE != null ? { nE: reported.nE } : {}), ...(reportedUsd && reported.nA !== undefined ? { nA: reported.nA } : {}), ...(reportedUsd && reported.ob ? { ob: 1 as const } : {}), ...(reit ? { reit: true as const } : {}) } } : {}),
+    ...(reported && tradingDaysSince(reported.date, today) <= JUST_DAYS ? { justReported: { date: reported.date, session: (settledOn(reported.date) ?? reported.hour) as Session, quarter: reported.quarter, year: reported.year, epsE: reported.eE, epsA: reported.eA, currency, ...(outAc !== undefined ? { ac: outAc } : {}), ...(reportedUsd && reported.nE != null ? { nE: reported.nE } : {}), ...(reportedUsd && reported.nA !== undefined ? { nA: reported.nA } : {}), ...(reportedUsd && reported.ob ? { ob: 1 as const } : {}), ...(reportedSame ? { same: "nasdaq" as const } : {}), ...(reit ? { reit: true as const } : {}) } } : {}),
     compass, setup, history, expectedMove, beatRate, street,
     ...(contest && chart ? { moveSession: { feed: contest.feed, nasdaq: contest.nasdaq, session: habit } } : {}),
     spark: chart ? chart.c.slice(-126) : [],
