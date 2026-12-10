@@ -47,3 +47,7 @@ Vitest: a company-dated past row whose Nasdaq day copy has `epsForecast` 0.99 / 
 
 ## Out of scope
 Deciding whether LULU's $1.18 (ex-tariff refund) or $1.74 (diluted) is the right actual (0058's question). The transient "didn't load" warning (0129 behaviour, honest).
+
+## Builder note · 2026-12-10 (#315)
+- **Fixed in #315 (bounce 1).** `fillMovedFigures` now runs the sheet's 0120 test: if the snapshot pair is not comparable, it takes Nasdaq's own pair and keeps the snapshot's revenue bar. The sheet's reported card, Read and history row carry the row's `pr: "n"` one-source mark (`reportedSame`). THO reads $0.17 → $0.03, a miss, on both surfaces.
+- **Not fixed (pre-existing, found in review).** `fillMovedFigures` has no `reit` input, so its swap test uses `epsInBand` where the sheet uses REIT rules. A company-dated REIT whose snapshot is 20% or more off Nasdaq's could still read two estimates. It's rare; if the critic sees one, it needs a `reitOf` callback.

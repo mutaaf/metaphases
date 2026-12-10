@@ -61,6 +61,15 @@ describe("0158 fillMovedFigures and pickConsensus agree on one report", () => {
     expect(epsVerdict(e).v).toBe("miss");
   });
 
+  it("bounce 1 review: the swap follows the sheet's test even when Nasdaq's own pair can't be graded either", () => {
+    const nq = { e: { X: 0.4 }, a: { X: -0.2 } };
+    const snap = { eE: 0.5, rE: 1e9 };
+    const [e] = fillMovedFigures([row("X", 0.5, { rE: 1.1e9 })], "2026-12-08", nq, () => true, undefined, () => snap);
+    expect(epsVerdict({ eA: -0.2, eE: 0.5, nE: 0.4 }).v).toBe("not-comparable"); // the sheet swaps to Nasdaq's pair here (0120)
+    expect(e).toMatchObject({ eE: 0.4, eA: -0.2, rE: 1e9, pr: "n" }); // one estimate, and the pre-report revenue bar
+    expect(epsVerdict(e).v).toBe("not-comparable");
+  });
+
   it("a snapshot in another unit or missing a figure the row has isn't the bar (snapIsBar, as on the sheet)", () => {
     const [e] = fillMovedFigures([row("LULU", 1.1296)], "2026-12-08", NQ, () => true, undefined, () => ({ eE: 1.1296, rE: null }));
     expect(e).toMatchObject({ eE: 0.99, pr: "n" });
