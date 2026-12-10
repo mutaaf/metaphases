@@ -281,7 +281,7 @@ export const moveEstimatesDisagree = (feedE: number | null | undefined, nqE: num
  * same-source rule), and the yuan revenue estimate is dropped so the row never mixes currencies. `only` limits it to those symbols (the release-eve
  * pass, where `nq` is the weekday before `day`: Helmerich & Payne released Nov 18 after the close, called Nov 19).
  */
-export function fillMovedFigures(events: EarningsEvent[], day: string, nq: { e: Record<string, number>; a: Record<string, number> | null }, usd: (s: string) => boolean, only?: Set<string>, snap?: (e: EarningsEvent) => { eE: number | null; rE: number | null } | undefined): EarningsEvent[] {
+export function fillMovedFigures(events: EarningsEvent[], day: string, nq: { e: Record<string, number>; a: Record<string, number> | null }, usd: (s: string) => boolean, only?: Set<string>, snap?: (e: EarningsEvent) => { eE: number | null; rE: number | null } | undefined, feedE?: (e: EarningsEvent) => number | null | undefined): EarningsEvent[] {
   if (!nq.a) return events;
   return events.map((e) => {
     if (!e.o || e.d !== day || (only && !only.has(e.s)) || e.eA != null || e.rA != null || e.c) return e;
@@ -298,7 +298,9 @@ export function fillMovedFigures(events: EarningsEvent[], day: string, nq: { e: 
       // an override's `basis: "differs"` mark (set before this) stays. 0158: with no snapshot, so does a feed estimate
       // that isn't Nasdaq's figure (GME $0.298 against $0.20): the sheet then reads Nasdaq's pair as "basis differs" too
       // (`moveEstimatesDisagree`), never a 50% beat on one page and a 1% beat on the other.
-      return { ...rest, eA: a, eE: est, pr: "n" as const, ...(e.ob || feedEstOffBasis(e.eE, est) || moveEstimatesDisagree(e.eE, est) ? { ob: 1 as const } : {}) };
+      // A row built without the feed's row (0085) takes the feed's estimate from `feedE` for this check only.
+      const fE = e.eE ?? feedE?.(e);
+      return { ...rest, eA: a, eE: est, pr: "n" as const, ...(e.ob || feedEstOffBasis(fE, est) || moveEstimatesDisagree(fE, est) ? { ob: 1 as const } : {}) };
     }
     // A non-dollar estimate (PDD's yuan) is another currency, not evidence about the basis.
     return { ...rest, eA: a, eE: est, rE: null, rA: null, pr: "n" as const, ec: "USD" as const };

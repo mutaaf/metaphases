@@ -164,6 +164,16 @@ describe("0158 through the worker: one estimate per report on the calendar and t
     expect(r.justReported.epsE).toBe(e!.eE);
   });
 
+  it.each([["2026-12-08", "2026-12-08"], ["2026-12-01", "2026-12-08"]])("GME with no snapshot on a range that leaves out the feed's day (%s – %s): the feed's cached day still marks the basis", async (from, to) => {
+    await get("/api/calendar?from=2026-12-09&to=2026-12-09"); // the feed's own day, cached as any read of it leaves it
+    const e = ((await get(`/api/calendar?from=${from}&to=${to}`)).events as EarningsEvent[]).find((x) => x.s === "GME" && x.d === "2026-12-08");
+    expect(e).toMatchObject({ eE: 0.2, eA: 0.3, ob: 1 });
+    expect(epsVerdict(e!).v).toBe("not-comparable");
+    expect((e as any).sd).toBeUndefined();
+    const r = await get("/api/ticker/GME");
+    expect(justResult(r.justReported).text).toBe("Different basis");
+  });
+
   it("LULU with no snapshot anywhere: both surfaces grade Nasdaq's $0.99 (the feed's $1.15 is on the same figure)", async () => {
     const e = await calRow("LULU");
     expect(e).toMatchObject({ eE: 0.99, eA: 1.18, pr: "n" });

@@ -514,7 +514,13 @@ async function preReportMoved(events: EarningsEvent[], today: string, ctx: Execu
   const snapDays = [...new Set(events.filter((e) => want(e) && days.some((d, i) => got[i]?.a && e.d === d)).flatMap((e) => [e.sd ?? e.d, ...(bare(e) ? near(e.d) : [])]))];
   const snaps = new Map(await Promise.all(snapDays.map(async (d) => [d, await readSnap(d)] as const)));
   const snapOf = (e: EarningsEvent) => snaps.get(e.sd ?? e.d)?.[e.s] ?? (bare(e) ? near(e.d).map((d) => snaps.get(d)?.[e.s]).find((x) => x && (x.eE != null || x.rE != null)) : undefined);
-  const filled = days.reduce((out, d, i) => { const nq = got[i]; return nq && nq.e ? fillMovedFigures(out, d, nq, dollarFigures, undefined, snapOf) : out; }, events);
+  // Review 2: a bare row with no snapshot can't tell a feed estimate that isn't Nasdaq's figure (GME $0.298 against $0.20)
+  // and would grade the pair the sheet marks "basis differs". The feed's estimate is read from the nearby weekdays'
+  // cached rows (cache only, same report), as a read of the feed's own day left them. A cold neighbour leaves it unknown.
+  const feedDays = [...new Set(events.filter((e) => want(e) && bare(e) && !snapOf(e) && days.some((d, i) => got[i]?.a && e.d === d)).flatMap((e) => near(e.d).slice(0, 4)))];
+  const feedRows = (await Promise.all(feedDays.map((d) => cachedDayRows(d).catch(() => null)))).flatMap((r) => r ?? []);
+  const feedEst = (e: EarningsEvent) => (bare(e) ? feedRows.find((x) => x.s === e.s && x.q === e.q && x.y === e.y && x.eE != null)?.eE : undefined);
+  const filled = days.reduce((out, d, i) => { const nq = got[i]; return nq && nq.e ? fillMovedFigures(out, d, nq, dollarFigures, undefined, snapOf, feedEst) : out; }, events);
   // 0129: listed on its day but not judged in this copy: a row old enough for the report-history check depends on
   // that read, so it is unproven until the history answers (settlePast clears it). A newer one is truly pending.
   days.forEach((d, i) => { const nq = got[i]; if (nq?.e) for (const e of filled) if (want(e) && e.d === d && (e.s in nq.e || e.s in (nq.a ?? {})) && needsPastCheck(e, today)) miss(d, unreadKey(e.s, d)); });
@@ -533,7 +539,7 @@ async function preReportMoved(events: EarningsEvent[], today: string, ctx: Execu
   eve.forEach((x, i) => { if (!prevGot[i] && !HOLIDAYS.some((h) => h.date === x.prev)) for (const s of x.unlisted) miss(x.prev, unreadKey(s, x.d)); });
   const eveDays = [...new Set(filled.filter((e) => want(e) && eve.some((x, i) => prevGot[i]?.a && x.d === e.d && x.unlisted.has(e.s))).flatMap((e) => [e.sd ?? e.d, ...(bare(e) ? near(e.d) : [])]))].filter((d) => !snaps.has(d));
   for (const [d, v] of await Promise.all(eveDays.map(async (d) => [d, await readSnap(d)] as const))) snaps.set(d, v);
-  return eve.reduce((out, x, i) => { const nq = prevGot[i]; return nq && nq.e ? fillMovedFigures(out, x.d, nq, dollarFigures, x.unlisted, snapOf) : out; }, filled);
+  return eve.reduce((out, x, i) => { const nq = prevGot[i]; return nq && nq.e ? fillMovedFigures(out, x.d, nq, dollarFigures, x.unlisted, snapOf, feedEst) : out; }, filled);
 }
 /** 0129: Nasdaq itself answered with a failure (an error status, a body that isn't JSON), as opposed
  *  to a read that never reached it (the invocation's subrequests spent, a timeout): only the latter is worth a retry. */
