@@ -293,6 +293,10 @@ export function fillMovedFigures(events: EarningsEvent[], day: string, nq: { e: 
       // ticker sheet's `pickConsensus` takes it, so the row and the sheet grade one report against one estimate
       // (LULU: the sheet's $1.13 snapshot against the row's Nasdaq $0.99, "beat by 4%" beside "beat by 19%").
       const s = snap?.(e);
+      // 0158 bounce 1 (THO): a snapshot pair that can't be graded ($0.158 → $0.03) gives way to Nasdaq's own pair, as the
+      // sheet's 0120 rule swaps it ($0.17 → $0.03), so both read one estimate; the override's `ob` mark still stands.
+      // The same test as the sheet's, whether or not Nasdaq's own pair can be graded; the snapshot's revenue bar stays.
+      if (s && s.eE != null && snapIsBar(e, s) && epsVerdict({ eA: a, eE: s.eE, nE: est }).v === "not-comparable") return { ...rest, eA: a, eE: est, rE: s.rE, pr: "n" as const, ...(e.ob ? { ob: 1 as const } : {}) };
       if (s && s.eE != null && snapIsBar(e, s)) return withNasdaqBasis({ ...rest, eA: a, eE: s.eE, rE: s.rE, pr: "s" as const, ...(e.ob ? { ob: 1 as const } : {}) }, est, usd);
       // 0125: a dollar feed estimate on another basis from Nasdaq's consensus (ZS, CRWD Nov 23) marks the pair `ob`, and
       // an override's `basis: "differs"` mark (set before this) stays. 0158: with no snapshot, so does a feed estimate

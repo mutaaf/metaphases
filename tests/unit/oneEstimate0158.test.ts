@@ -15,8 +15,8 @@ import type { EarningsEvent } from "../../shared/types";
 const SRC = "https://corporate.lululemon.com/newsroom/press-releases/2026/11-24-2026-113020277";
 const row = (s: string, eE: number | null, extra: Partial<EarningsEvent> = {}): EarningsEvent =>
   ({ s, d: "2026-12-08", h: "", q: 3, y: 2027, eE, eA: null, rE: 2.4e9, rA: null, t: 1, o: SRC, ...extra });
-const NQ = { e: { LULU: 0.99, GME: 0.2 }, a: { LULU: 1.18, GME: 0.3 } };
-const nqRow = (s: "LULU" | "GME") => ({ estimate: NQ.e[s], actual: NQ.a[s], surprisePct: null });
+const NQ = { e: { LULU: 0.99, GME: 0.2, THO: 0.17 }, a: { LULU: 1.18, GME: 0.3, THO: 0.03 } };
+const nqRow = (s: "LULU" | "GME" | "THO") => ({ estimate: NQ.e[s], actual: NQ.a[s], surprisePct: null });
 
 describe("0158 fillMovedFigures and pickConsensus agree on one report", () => {
   it("with the pre-report snapshot, both grade against it (LULU $1.1296, a beat of 4%)", () => {
@@ -46,6 +46,28 @@ describe("0158 fillMovedFigures and pickConsensus agree on one report", () => {
     expect(moveEstimatesDisagree(0.298, 0.2)).toBe(true);
     expect(moveEstimatesDisagree(-0.0017, -0.01)).toBe(false); // KSS (0120): a cent apart near zero is one figure
     expect(moveEstimatesDisagree(null, 0.2)).toBe(false); // no feed estimate: no evidence
+  });
+
+  it("bounce 1 (THO): a snapshot pair that can't be graded gives way to Nasdaq's own pair, as on the sheet ($0.17, not $0.158)", () => {
+    const snap = { eE: 0.158, rE: 2.28e9 };
+    const [e] = fillMovedFigures([row("THO", 0.158, { sd: "2026-12-09", rE: 2.28e9 })], "2026-12-08", NQ, () => true, undefined, () => snap);
+    const sheet = pickConsensus(nqRow("THO"), { estimate: 0.158, actual: null }, snap.eE);
+    // The sheet's 0120 rule: Finnhub's (snapshot) pair against Nasdaq's actual can't be judged, so Nasdaq's own pair stands.
+    expect(epsVerdict({ eA: sheet.epsA, eE: sheet.epsE, nE: 0.17 }).v).toBe("not-comparable");
+    const settled = pickConsensus(nqRow("THO"), undefined);
+    expect(e).toMatchObject({ eE: settled.epsE, eA: 0.03, pr: "n" });
+    expect(e.eE).toBe(0.17);
+    expect(e.ob).toBeUndefined();
+    expect(epsVerdict(e).v).toBe("miss");
+  });
+
+  it("bounce 1 review: the swap follows the sheet's test even when Nasdaq's own pair can't be graded either", () => {
+    const nq = { e: { X: 0.4 }, a: { X: -0.2 } };
+    const snap = { eE: 0.5, rE: 1e9 };
+    const [e] = fillMovedFigures([row("X", 0.5, { rE: 1.1e9 })], "2026-12-08", nq, () => true, undefined, () => snap);
+    expect(epsVerdict({ eA: -0.2, eE: 0.5, nE: 0.4 }).v).toBe("not-comparable"); // the sheet swaps to Nasdaq's pair here (0120)
+    expect(e).toMatchObject({ eE: 0.4, eA: -0.2, rE: 1e9, pr: "n" }); // one estimate, and the pre-report revenue bar
+    expect(epsVerdict(e).v).toBe("not-comparable");
   });
 
   it("a snapshot in another unit or missing a figure the row has isn't the bar (snapIsBar, as on the sheet)", () => {
@@ -111,6 +133,7 @@ beforeEach(() => {
   feedRows = [
     { symbol: "LULU", date: "2026-12-09", hour: "amc", quarter: 3, year: 2027, epsEstimate: 1.15, epsActual: null, revenueEstimate: 2.47e9, revenueActual: null },
     { symbol: "GME", date: "2026-12-09", hour: "", quarter: 3, year: 2027, epsEstimate: 0.298, epsActual: null, revenueEstimate: 9.9e8, revenueActual: null },
+    { symbol: "THO", date: "2026-12-09", hour: "bmo", quarter: 1, year: 2027, epsEstimate: 0.158, epsActual: null, revenueEstimate: 2.28e9, revenueActual: null },
   ];
   cache.store.set(CAL("nq:cal:v3:2026-12-08"), JSON.stringify(NQ));
   vi.stubGlobal("fetch", vi.fn(async (u: string) => {
@@ -190,6 +213,22 @@ describe("0158 through the worker: one estimate per report on the calendar and t
     const r = await get("/api/ticker/LULU");
     expect(sheetPair(r).epsE).toBe(e!.eE);
     expect(e!.eE).toBe(1.1296);
+  });
+
+  it("bounce 1 (THO): snapshot $0.158 against Nasdaq's $0.17 → $0.03: both surfaces read $0.17, one verdict", async () => {
+    setSnap("2026-12-09", { THO: { eE: 0.158, rE: 2.28e9 } });
+    const e = await calRow("THO");
+    const r = await get("/api/ticker/THO");
+    expect(sheetPair(r).epsE).toBe(0.17);
+    expect(e).toMatchObject({ eE: 0.17, eA: 0.03, pr: "n" });
+    expect(epsVerdict(e!).v).toBe("miss");
+    expect(epsVerdict({ eA: r.justReported.epsA, eE: r.justReported.epsE, same: r.justReported.same, ob: r.justReported.ob }).v).toBe("miss");
+    expect(justResult(r.justReported).text).toBe("Below the estimate");
+    expect(r.read[0]).toMatch(/\$0\.17 expected/);
+    // Once Nasdaq's history lists the report, the sheet's 0120 swap gives the same $0.17.
+    nqSurprise.THO = [nqh("Oct 2026", "12/8/2026", 0.03, "0.17")];
+    const after = await get("/api/ticker/THO");
+    expect(sheetPair(after).epsE).toBe(e!.eE);
   });
 
   it("GME with no snapshot and a feed estimate that isn't Nasdaq's: neither surface grades it", async () => {
