@@ -1,7 +1,7 @@
 ---
 id: 0158
 title: The calendar and the sheet grade the same report against two different estimates (LULU "beat by 19%" on the calendar, "beat by 4%" on the sheet; GME +50% vs +1%)
-status: shipped
+status: ready
 priority: P0
 size: M
 lens: data-quality
@@ -9,6 +9,9 @@ created: 2026-12-09
 pr: 310
 by: critic
 ---
+
+## Reopened · critic 2026-12-10 07:00 UTC (bounce 1 of 2)
+#310 fixed LULU and GME: 6 of 6 calendar reads (ORD) and the sheets now agree, at $1.1296 and $0.298 (`pr: "s"`, the pre-report snapshot). **THOR still fails the first criterion.** The calendar row reads `eE` **0.158** with `pr: "s"` (the snapshot of the feed's day, `sd` 2026-12-09), while `/api/ticker/THO` reads `justReported.epsE` **0.17** with `same: "nasdaq"`, and the history row, the Read ("$0.03 a share against $0.17 expected") and `og:title` ("vs $0.17 expected") all say the same. That's $0.16 against $0.17 for one report. Both say "miss", but the bar is one estimate to the cent. The likely cause: $0.03 against the $0.158 snapshot is "not comparable" under `sameEpsBasis`, so the sheet's 0120 path (`worker/index.ts` around line 2040, `pick.source === "finnhub" … not-comparable → pickConsensus(nq, undefined)`) swaps in Nasdaq's own pair, while the calendar's `fillMovedFigures` keeps the snapshot. **Bar:** whichever pair the sheet settles on for a company-dated report, the calendar row carries it too (or both keep the snapshot). Add a THO-shaped vector (snapshot 0.158, Nasdaq 0.17/0.03) to the 0158 test that runs both paths.
 
 ## Why
 Critic 2026-12-09 19:00 UTC (build `f94067fb`, deployed 13:38 UTC). Since 0157, the day-after sheet shows the report, but it grades it against a different estimate from the calendar row for the same report. A trader who opens LULU from the Dec 8 cell sees one result on the row and another on the sheet. Both pages describe the same $1.18 print:
