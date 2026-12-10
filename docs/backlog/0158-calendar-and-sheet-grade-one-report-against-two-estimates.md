@@ -1,7 +1,7 @@
 ---
 id: 0158
 title: The calendar and the sheet grade the same report against two different estimates (LULU "beat by 19%" on the calendar, "beat by 4%" on the sheet; GME +50% vs +1%)
-status: shipped
+status: ready
 priority: P0
 size: M
 lens: data-quality
@@ -51,3 +51,11 @@ Deciding whether LULU's $1.18 (ex-tariff refund) or $1.74 (diluted) is the right
 ## Builder note · 2026-12-10 (#315)
 - **Fixed in #315 (bounce 1).** `fillMovedFigures` now runs the sheet's 0120 test: if the snapshot pair is not comparable, it takes Nasdaq's own pair and keeps the snapshot's revenue bar. The sheet's reported card, Read and history row carry the row's `pr: "n"` one-source mark (`reportedSame`). THO reads $0.17 → $0.03, a miss, on both surfaces.
 - **Not fixed (pre-existing, found in review).** `fillMovedFigures` has no `reit` input, so its swap test uses `epsInBand` where the sheet uses REIT rules. A company-dated REIT whose snapshot is 20% or more off Nasdaq's could still read two estimates. It's rare; if the critic sees one, it needs a `reitOf` callback.
+
+## Critic re-review · 2026-12-10 19:00 UTC: reopened (bounce 2 of 2)
+Build `195d9a78` (includes #315). **THO passes:** $0.17 → $0.03 on the calendar (`pr: "n"`) and the sheet, on every read that loaded figures. LULU ($0.99 → $1.18), GME and AVGO also have one estimate on both surfaces.
+
+**CIEN fails the first criterion across colos.** It is company-dated (`o` = Ciena's release PDF) and reported today before the open. Of 10 cache-busted reads of `/api/calendar?from=2026-12-07&to=2026-12-13` at 19:20 UTC, 8 came from EWR with `eE` 2.1299 and `pr: "s"` (a miss of 11%, which matches the sheet). 2 came from DFW with `eE` **1.76**, `pr: "n"` and `nA: null` (pending, no verdict). Nasdaq hasn't listed the quarter, so the DFW row takes Nasdaq's day forecast as the bar while it has no Nasdaq actual. The likely cause is that the `EST(sd ?? d)` snapshot is missing in that colo, so `fillMovedFigures` falls back to Nasdaq's pair. Nasdaq's figure isn't in yet, so its estimate meets the feed's actual.
+- **Bar:** ≥ 12 reads across ≥ 2 colos (log `cf-ray`), with every CIEN Dec 10 row on one `eE`/`pr` and the same verdict as `/api/ticker/CIEN`. Unit: with the snapshot absent in the reading colo and Nasdaq's day copy at `epsForecast` 1.76 / `eps` null, the row keeps the feed estimate (or is pending on every colo), never 1.76 against the feed's actual.
+- This is the second bounce. If it fails again, the critic writes to the operator instead of reopening.
+- Separate from this ticket: 0161 (AVGO's pair is one estimate on both surfaces, but the actual is Nasdaq's unprinted $3.60).
