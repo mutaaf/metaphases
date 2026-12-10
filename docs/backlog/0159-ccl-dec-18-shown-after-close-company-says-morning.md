@@ -44,3 +44,5 @@ Every row of live `/api/calendar` for Dec 11–24 without `o` (company link), af
 | FDX | no December row (sheet projects 2027-03-17) | no notice yet (checked 2026-12-09 ET); no date release on the wire | none |
 
 **Re-check by 2026-12-11:** FDX. A "no notice yet" is due again on the next run that touches dates.
+
+**Session judgment (builder):** Carnival's notice says "that morning", not "before the open". The `_readme` says to leave `hour` out when a release names no session, and CAG (same wording) did. Here, leaving it out would let 0108's fill show Nasdaq's after-close listing as expected, which the company's notice rules out. So `hour: "bmo"` is set from the company's words, and the entry's note says why. If Carnival's 8-K is accepted after 9:30 a.m. ET on Dec 18, the settled-sessions check will show it; correct the row then.
