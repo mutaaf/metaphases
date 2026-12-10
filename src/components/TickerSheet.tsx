@@ -198,7 +198,7 @@ export function TickerSheet({ symbol, onClose }: { symbol: string; onClose: () =
           <div className="sheet-id">
             <span className="eyebrow">{symbol} · {data?.profile?.industry || c?.sec || "—"}{capText ? <span className="sheet-cap" title={capTitle}>{` · ${capText}`}</span> : null}</span>
             <h2>{name}</h2>
-            {everyday && <p className="sheet-does">{whatTheyDo(name, data?.profile?.industry ?? c?.ind)}</p>}
+            {everyday && <p className="sheet-does">{whatTheyDo(name, data?.profile?.industry ?? c?.ind, symbol)}</p>}
             {data?.quote ? (
               <span className="quote"><b>${data.quote.price.toFixed(2)}</b> <span className={up ? "pos" : "neg"}>{pct(data.quote.changePct, 2)}</span> <Spark data={data.spark} w={90} h={22} /></span>
             ) : loading ? <Skeleton w={160} h={18} /> : null}

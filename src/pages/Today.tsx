@@ -46,7 +46,7 @@ function ReportCard({ s, today }: { s: Extract<Story, { kind: "report" }>; today
     <>
       <span className="st-why">{why}</span>
       <div className="st-co"><Tile s={s.e.s} size={64} force="logo" /><div><h2>{name}</h2><span className="eyebrow">{s.e.s}</span></div></div>
-      <p className="st-does">{whatTheyDo(name, data?.profile?.industry ?? UNIVERSE[s.e.s]?.ind)}</p>
+      <p className="st-does">{whatTheyDo(name, data?.profile?.industry ?? UNIVERSE[s.e.s]?.ind, s.e.s)}</p>
       <p className="st-when">{s.e.c ? <Phase h="" size={26} projected /> : <Phase h={s.e.h} size={26} projected={!!s.e.xf} />} {s.e.c ? "Report date not confirmed yet" : <>Reports {whenPlain(s.e.d, s.e.h, today)}{s.e.xf ? " (date unconfirmed)" : ""}</>}</p>
       <dl className="st-stats">
         <div><dt>Wall Street expects</dt><dd>{s.e.eE != null ? `${epsIn(s.e.eE, rowCur(s.e))} a share` : "—"}{s.e.eE != null && estTagOf(s.e.s) && <span className="muted small"> {estTagOf(s.e.s)}, not the figure it headlines</span>}{s.e.eE != null && !isUsd(rowCur(s.e)) && <span className="muted small"> in {currencyName(rowCur(s.e))}, not US dollars</span>}</dd></div>
