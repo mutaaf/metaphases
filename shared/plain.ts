@@ -5,15 +5,17 @@ import type { Session } from "./types";
 const parse = (s: string) => { const [y, m, d] = s.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d, 12)); };
 const daysBetween = (a: string, b: string) => Math.round((parse(b).getTime() - parse(a).getTime()) / 86400000);
 
-/** Finnhub / GICS industry → what the company actually does, in words a non-investor uses. */
+/** Finnhub / GICS industry → what the company actually does, in words a non-investor uses.
+ *  Order matters: specific patterns first. 0160: "Biotechnology" and "Health Care Technology" contain "technology",
+ *  so health is tested before the software line, and that line is anchored to Finnhub's bare "Technology". */
 const INDUSTRY: [RegExp, string][] = [
   [/semiconductor/i, "designs or makes computer chips"],
-  [/software|technology|information technology/i, "sells software and tech services"],
+  [/pharma|biotech|health|life sciences|medical/i, "works on medicines, healthcare or medical devices"],
+  [/^technology$|software|information technology|it services/i, "sells software and tech services"],
   [/internet|interactive media|media/i, "runs websites, apps or media people use every day"],
   [/retail|consumer discretionary/i, "sells things people buy for themselves"],
-  [/consumer staples|food|beverage|household/i, "makes everyday things people buy every week"],
+  [/consumer staples|food|beverage|household|consumer products|personal (care )?products/i, "makes everyday things people buy every week"],
   [/bank|financial|capital markets|insurance/i, "handles money — banking, investing or insurance"],
-  [/pharma|biotech|health|life sciences|medical/i, "works on medicines, healthcare or medical devices"],
   [/oil|gas|energy/i, "produces or moves oil, gas or other energy"],
   [/utilit/i, "supplies electricity, gas or water"],
   [/real estate|reit/i, "owns and rents out buildings"],
@@ -21,13 +23,38 @@ const INDUSTRY: [RegExp, string][] = [
   [/automobile|auto/i, "makes cars or car parts"],
   [/aerospace|defense/i, "builds planes, rockets or defense equipment"],
   [/telecom|communication/i, "runs phone, internet or TV networks"],
+  [/distributor|trading compan/i, "supplies other businesses with parts, tools and equipment"],
+  [/^building/i, "makes heating, cooling, locks and other building parts"],
+  [/packaging|containers/i, "makes boxes, cans, labels and other packaging"],
+  [/professional services/i, "helps businesses with payroll, data or engineering"],
+  [/commercial services/i, "handles trash pickup, uniforms and pest control for businesses"],
+  [/tobacco/i, "makes cigarettes and other tobacco and nicotine products"],
+  [/textiles|apparel|luxury/i, "makes clothes, shoes or accessories"],
+  [/leisure products/i, "makes toys, games or fitness gear"],
+  [/consumer services/i, "sells services people sign up for themselves, like classes or learning apps"],
   [/machinery|industrial|electrical equipment|construction|logistics|road|rail|marine/i, "builds or moves the physical stuff the economy runs on"],
   [/hotel|restaurant|leisure/i, "runs hotels, restaurants or entertainment"],
   [/chemical|metal|mining|materials/i, "produces raw materials like metals and chemicals"],
 ];
 
-export function whatTheyDo(name: string, industry?: string | null): string {
+/** 0160: companies whose listed industry misdescribes them. Keep this short; each line follows the company's own description. */
+const BY_SYMBOL: Record<string, string> = {
+  THO: "makes RVs and camper trailers",
+  DHI: "builds and sells new homes",
+  LEN: "builds and sells new homes",
+  NVR: "builds and sells new homes",
+  PHM: "builds and sells new homes",
+  SONY: "makes electronics, video games, music and movies",
+  GRMN: "makes GPS devices, smartwatches and other gadgets",
+  BR: "runs the back office for banks and brokers",
+  CPRT: "runs online auctions for used and damaged cars",
+  VLTO: "makes water-testing and product-labeling equipment",
+};
+
+export function whatTheyDo(name: string, industry?: string | null, symbol?: string | null): string {
   const n = name.replace(/,?\s+(Inc\.?|Corporation|Corp\.?|Co\.?|Ltd\.?|plc|Holdings?|Group)$/i, "").trim() || name;
+  const own = symbol ? BY_SYMBOL[symbol.toUpperCase()] : undefined;
+  if (own) return `${n} ${own}.`;
   const hit = industry ? INDUSTRY.find(([re]) => re.test(industry)) : undefined;
   return hit ? `${n} ${hit[1]}.` : industry ? `${n} is a ${industry.toLowerCase()} company.` : `${n} is a publicly traded company.`;
 }
