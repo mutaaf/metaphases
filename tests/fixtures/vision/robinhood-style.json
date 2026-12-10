@@ -1,0 +1,1 @@
+{"id":"msg_redacted","type":"message","role":"assistant","model":"claude-haiku-5-5","content":[{"type":"text","text":"{\"holdings\":[{\"symbol\":\"VOO\",\"value\":\"$25,012.40\",\"shares\":43.1},{\"symbol\":\"NVDA\",\"value\":\"$3,104.88\"},{\"symbol\":\"AAPL\",\"value\":4021.5},{\"symbol\":\"TSLA\",\"value\":\"$1.2K\"}]}"}],"stop_reason":"end_turn"}

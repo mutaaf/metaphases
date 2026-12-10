@@ -1,0 +1,1 @@
+{"id":"chatcmpl-redacted","object":"chat.completion","model":"gpt-5-mini","choices":[{"index":0,"message":{"role":"assistant","content":"```json\n{\"holdings\":[{\"symbol\":\"SPAXX**\",\"value\":1520.33},{\"symbol\":\"FXAIX\",\"value\":18250},{\"symbol\":\"BRK/B\",\"value\":\"6,400.00\"},{\"symbol\":\"QQQ\",\"value\":12000}]}\n```"},"finish_reason":"stop"}]}

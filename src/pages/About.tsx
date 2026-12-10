@@ -54,6 +54,7 @@ export default function AboutPage() {
         <section className="card">
           <h4 className="eyebrow">Bring your own key</h4>
           <p>The AI features run on a free built-in model, or on your own Anthropic, OpenAI, Google Gemini or xAI key: tap the AI button in the top bar. The key stays in your browser and is sent only with your request, never stored on our side.</p>
+          <p>Compass can read your holdings from a broker screenshot on your own key: the image is shrunk in your browser, passed to your AI provider for that one request and never stored by us. You check and edit every row before anything is saved, and the holdings stay in this browser.</p>
         </section>
       </div>
 
