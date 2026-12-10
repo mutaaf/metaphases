@@ -24,6 +24,16 @@ test.describe("what they do (0160)", () => {
     expect(box!.height).toBeLessThanOrEqual(lh * 2 + 1); // still fits in two lines under the name
   });
 
+  test("a long name plus its line (Broadridge) still fits in two lines under the name", async ({ page }) => {
+    await page.route("**/api/ticker/BR", (r) => r.fulfill({ contentType: "application/json", body: as("BR", "Broadridge Financial Solutions Inc", "Professional Services") }));
+    await page.goto("./?t=BR");
+    const does = page.locator(".sheet .sheet-does");
+    await expect(does).toContainText("back office");
+    const box = await does.boundingBox();
+    const lh = parseFloat(await does.evaluate((el) => getComputedStyle(el).lineHeight));
+    expect(box!.height).toBeLessThanOrEqual(lh * 2 + 1);
+  });
+
   test("Hype Check's 'What it is' for Gilead says medicines", async ({ page }) => {
     await page.route("**/api/ticker/GILD", (r) => r.fulfill({ contentType: "application/json", body: as("GILD", "Gilead Sciences, Inc.", "Biotechnology") }));
     await page.goto("./check?text=" + encodeURIComponent("$GILD"));

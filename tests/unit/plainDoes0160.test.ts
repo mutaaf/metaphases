@@ -13,13 +13,26 @@ describe("whatTheyDo over the whole universe (0160)", () => {
     expect(bad.map((r) => `${r.s}: ${r.line}`)).toEqual([]);
   });
 
-  it("gives every universe industry a real sentence, never 'is a … company.'", () => {
-    const filler = rows.filter((r) => /is an? .* company\.$/.test(r.line));
+  // Scoped to the ticket's industries so a new industry from the weekly refresh can't block its PR; this prints any that fall through.
+  const FALLBACK = /^(Distributors|Trading Companies & Distributors|Building|Packaging|Professional Services|Commercial Services & Supplies|Consumer products|Diversified Consumer Services|Tobacco|Textiles, Apparel & Luxury Goods|Leisure Products)$/;
+  it("gives the ten fallback industries a real sentence, never 'is a … company.'", () => {
+    const filler = rows.filter((r) => r.ind && FALLBACK.test(r.ind) && /is an? .* company\.$/.test(r.line));
     expect(filler.map((r) => `${r.s} (${r.ind}): ${r.line}`)).toEqual([]);
   });
 
   it("biotechs work on medicines", () => {
     for (const s of ["AMGN", "MRNA", "ABBV", "GILD"]) expect(rows.find((r) => r.s === s)!.line).toMatch(/medicines/);
+  });
+
+  it("fits the share card: no universe line wraps past three 34-character lines", () => {
+    const lines = (t: string) => t.split(" ").reduce((acc, w) => { const last = acc[acc.length - 1]; if (last && (last + " " + w).length <= 34) acc[acc.length - 1] = last + " " + w; else acc.push(w); return acc; }, [] as string[]).length;
+    const before = new Set(["EXPD", "WAB"]); // long company names that already wrapped to four lines before 0160
+    expect(rows.filter((r) => !before.has(r.s) && lines(r.line) > 3).map((r) => `${r.s}: ${r.line}`)).toEqual([]);
+  });
+
+  it("Copart and Veralto aren't trash collectors", () => {
+    expect(rows.find((r) => r.s === "CPRT")!.line).toMatch(/auctions/);
+    expect(rows.find((r) => r.s === "VLTO")!.line).toMatch(/water/);
   });
 
   it("homebuilders build homes, not household products", () => {

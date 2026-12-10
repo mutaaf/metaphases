@@ -14,7 +14,7 @@ const INDUSTRY: [RegExp, string][] = [
   [/^technology$|software|information technology|it services/i, "sells software and tech services"],
   [/internet|interactive media|media/i, "runs websites, apps or media people use every day"],
   [/retail|consumer discretionary/i, "sells things people buy for themselves"],
-  [/consumer staples|food|beverage|household|consumer products|personal (care )?products/i, "makes everyday things people buy for themselves and their homes"],
+  [/consumer staples|food|beverage|household|consumer products|personal (care )?products/i, "makes everyday things people buy every week"],
   [/bank|financial|capital markets|insurance/i, "handles money — banking, investing or insurance"],
   [/oil|gas|energy/i, "produces or moves oil, gas or other energy"],
   [/utilit/i, "supplies electricity, gas or water"],
@@ -24,10 +24,10 @@ const INDUSTRY: [RegExp, string][] = [
   [/aerospace|defense/i, "builds planes, rockets or defense equipment"],
   [/telecom|communication/i, "runs phone, internet or TV networks"],
   [/distributor|trading compan/i, "supplies other businesses with parts, tools and equipment"],
-  [/^building/i, "makes heating, cooling, plumbing and other parts of buildings"],
+  [/^building/i, "makes heating, cooling, locks and other building parts"],
   [/packaging|containers/i, "makes boxes, cans, labels and other packaging"],
-  [/professional services/i, "sells services to other businesses, like payroll, data or engineering"],
-  [/commercial services/i, "provides services businesses rely on, like trash pickup, uniforms or pest control"],
+  [/professional services/i, "helps businesses with payroll, data or engineering"],
+  [/commercial services/i, "handles trash pickup, uniforms and pest control for businesses"],
   [/tobacco/i, "makes cigarettes and other tobacco and nicotine products"],
   [/textiles|apparel|luxury/i, "makes clothes, shoes or accessories"],
   [/leisure products/i, "makes toys, games or fitness gear"],
@@ -46,6 +46,9 @@ const BY_SYMBOL: Record<string, string> = {
   PHM: "builds and sells new homes",
   SONY: "makes electronics, video games, music and movies",
   GRMN: "makes GPS devices, smartwatches and other gadgets",
+  BR: "runs the back office for banks and brokers",
+  CPRT: "runs online auctions for used and damaged cars",
+  VLTO: "makes water-testing and product-labeling equipment",
 };
 
 export function whatTheyDo(name: string, industry?: string | null, symbol?: string | null): string {
