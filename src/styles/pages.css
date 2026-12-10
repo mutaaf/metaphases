@@ -15,6 +15,18 @@
 .wl-grades { display: flex; gap: 6px; justify-content: end; }
 .compass { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; } /* 0132: a wide week strip scrolls inside its card, never widens the page */
 .holdings-input { width: 100%; font-family: var(--mono); font-size: 13px; resize: vertical; margin: 6px 0 12px; }
+/* 0018: Add from a screenshot, then an editable confirmation table */
+.shot { display: grid; gap: 10px; margin-top: 10px; min-width: 0; }
+.shot .shot-pick { justify-self: start; padding: 0; }
+.shot-review { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 12px; min-width: 0; }
+.shot-review .eyebrow, .shot-review p { margin: 0; }
+.shot-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.shot-table th { text-align: left; font: 500 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); padding: 0 6px 4px 0; }
+.shot-table th:last-child { width: 44px; }
+.shot-table td { padding: 3px 6px 3px 0; }
+.shot-table input { width: 100%; min-height: 40px; font: 500 14px var(--mono); padding: 0 8px; }
+.shot-x { width: 40px; height: 40px; font-size: 20px; line-height: 1; color: var(--ink-2); background: transparent; border: 1px solid var(--line-2); }
+.shot-x:hover { color: var(--miss); border-color: var(--miss); }
 .stat-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); border: 1px solid var(--line-2); background: var(--paper); }
 .stat { display: grid; gap: 4px; padding: 16px 18px; border-right: 1px solid var(--line); }
 .stat:last-child { border-right: 0; }
