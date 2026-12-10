@@ -46,7 +46,7 @@ export function buildVisionRequest(provider: VisionProvider, key: string, model:
         method: "POST",
         headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
         body: JSON.stringify({
-          model, max_tokens: 2000,
+          model, max_tokens: 4000,
           messages: [{ role: "user", content: [
             { type: "image", source: { type: "base64", media_type: image.mediaType, data: image.data } },
             { type: "text", text: VISION_PROMPT },
@@ -64,7 +64,7 @@ export function buildVisionRequest(provider: VisionProvider, key: string, model:
   };
   const reasoning = (provider === "openai" && /^(gpt-5|o\d)/.test(model)) || (provider === "gemini" && /^gemini-(2\.5|[3-9])/.test(model));
   if (reasoning) body.reasoning_effort = "low";
-  else body.max_tokens = 2000;
+  else body.max_tokens = 4000;
   return {
     url: `${p.base}/chat/completions`,
     init: { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify(body) },
@@ -102,7 +102,9 @@ export function parseVisionHoldings(text: string): { holdings: { s: string; v: n
     rows = Array.isArray(j) ? j : Array.isArray(j?.holdings) ? j.holdings : [];
   } catch {
     const s = raw.indexOf("["), e = raw.lastIndexOf("]");
-    try { raw = raw.slice(s, e + 1); const j = JSON.parse(raw); if (Array.isArray(j)) rows = j; } catch { rows = []; }
+    try { const j = JSON.parse(raw.slice(s, e + 1)); if (Array.isArray(j)) rows = j; } catch { rows = []; }
+    // A reply cut off mid-list still holds whole rows: keep each complete {…} object.
+    if (!rows.length) for (const m of raw.matchAll(/\{[^{}]*\}/g)) { try { rows.push(JSON.parse(m[0])); } catch { /* a partial row */ } }
   }
   const sums = new Map<string, number>();
   let skipped = 0;
@@ -138,9 +140,13 @@ export async function handleVision(req: Request): Promise<Response> {
   try {
     const { url, init } = buildVisionRequest(provider, key, model, image);
     const r = await fetch(url, { ...init, signal: AbortSignal.timeout(60_000) });
+    // A 400 here is almost always a model that can't take images (or an image it refused), not a network blip.
+    if (r.status === 400) return json({ error: `${PROVIDERS[provider].label} couldn't read an image with ${model}. Pick another model in AI settings, or try a PNG or JPEG.` }, 502);
     if (!r.ok) throw new ProviderError(r.status);
-    const { holdings, skipped } = parseVisionHoldings(visionText(await r.json()));
+    const reply = await r.json() as any;
+    const { holdings, skipped } = parseVisionHoldings(visionText(reply));
     const warnings: string[] = [];
+    if (reply?.stop_reason === "max_tokens" || reply?.choices?.[0]?.finish_reason === "length") warnings.push("The answer was cut short, so some positions near the bottom may be missing. Check the list against your screenshot.");
     if (skipped) warnings.push(`${skipped === 1 ? "One line" : `${skipped} lines`} couldn't be read as a ticker and a dollar value, so ${skipped === 1 ? "it was" : "they were"} left out.`);
     return json({ holdings, warnings });
   } catch (e) {

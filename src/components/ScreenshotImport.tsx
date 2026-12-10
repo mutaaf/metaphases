@@ -1,6 +1,6 @@
 // 0018: "Add from a screenshot" in My Money (Compass). Pick or paste a broker screenshot → your own AI key reads
 // it → an editable table you confirm. Nothing is saved without a tap; the image is never stored anywhere.
-import { useRef, useState, type ClipboardEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { openAiSettings, PROVIDER_INFO, useAiSettings } from "../lib/ai";
 import { money } from "../lib/format";
 import { draftToHoldings, mergeHoldings, readScreenshot, shrinkImage, visionBlocker, type DraftRow } from "../lib/screenshot";
@@ -16,26 +16,42 @@ export function ScreenshotImport({ holdings, onSaved }: { holdings: Holding[]; o
   const [st, setSt] = useState<St>({ k: "idle" });
   const [why, setWhy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const inflight = useRef<AbortController | null>(null);
+  // Leaving the page mid-read cancels the call, so it doesn't keep spending the viewer's key.
+  useEffect(() => () => inflight.current?.abort(), []);
 
   async function read(file: Blob | null | undefined) {
-    if (!file) return;
+    if (!file || inflight.current) return;
     if (blocker) { setWhy(true); return; }
+    const ctl = new AbortController();
+    inflight.current = ctl;
     setSt({ k: "reading" });
     try {
       const img = await shrinkImage(file);
-      const { holdings: got, warnings } = await readScreenshot(img);
+      const { holdings: got, warnings } = await readScreenshot(img, ctl.signal);
+      if (ctl.signal.aborted) return;
       if (!got.length) { setSt({ k: "error", msg: "We couldn't read any positions in that screenshot. Try one that shows each ticker and its value, or type them below." }); return; }
       setSt({ k: "review", rows: got.map((h) => ({ s: h.s, v: String(h.v) })), warnings });
     } catch (e) {
-      setSt({ k: "error", msg: (e as Error).message || "We couldn't read that screenshot." });
+      if (ctl.signal.aborted) return;
+      const msg = e instanceof TypeError ? "We couldn't reach Metaphases. Check your connection and try again." : (e as Error).message;
+      setSt({ k: "error", msg: msg || "We couldn't read that screenshot." });
     } finally {
+      inflight.current = null;
       if (fileRef.current) fileRef.current.value = "";
     }
   }
-  const onPaste = (e: ClipboardEvent) => {
-    const item = [...e.clipboardData.items].find((i) => i.type.startsWith("image/"));
-    if (item) { e.preventDefault(); void read(item.getAsFile()); }
-  };
+  // Paste a screenshot anywhere on My Money, the holdings box included (text pastes are left alone).
+  const readRef = useRef(read);
+  readRef.current = read;
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const item = [...(e.clipboardData?.items ?? [])].find((i) => i.type.startsWith("image/"));
+      if (item) { e.preventDefault(); void readRef.current(item.getAsFile()); }
+    };
+    document.addEventListener("paste", onPaste);
+    return () => document.removeEventListener("paste", onPaste);
+  }, []);
   const pick = () => { if (blocker) { setWhy(true); return; } fileRef.current?.click(); };
 
   const rows = st.k === "review" ? st.rows : [];
@@ -49,7 +65,7 @@ export function ScreenshotImport({ holdings, onSaved }: { holdings: Holding[]; o
   };
 
   return (
-    <div className="shot" onPaste={onPaste} data-testid="shot">
+    <div className="shot" data-testid="shot">
       <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/heic,image/*" className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => void read(e.target.files?.[0])} data-testid="shot-file" />
       {st.k !== "review" && (
         <button className="cta cta-ghost shot-pick" onClick={pick} disabled={st.k === "reading"}>

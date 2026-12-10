@@ -47,6 +47,8 @@ export async function shrinkImage(file: Blob): Promise<string> {
   if (file.size > 40 * 1024 * 1024) throw new Error("That image is too big to read. Try a regular screenshot.");
   let bmp: ImageBitmap;
   try { bmp = await createImageBitmap(file); } catch { throw new Error("We couldn't open that image. Try a PNG or JPEG screenshot."); }
+  // A full-page capture (say 1179×9000) shrunk to fit would be too narrow to read: ask for a crop instead.
+  if (bmp.height > bmp.width * 4 || bmp.width > bmp.height * 4) { bmp.close?.(); throw new Error("That screenshot is very long. Crop it to one screen of positions (send a few if you need to)."); }
   const scale = Math.min(1, MAX_EDGE / Math.max(bmp.width, bmp.height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(bmp.width * scale));

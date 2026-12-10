@@ -116,3 +116,41 @@ describe("/api/ai/vision", () => {
     expect(last!.status).toBe(429);
   });
 });
+
+describe("0018 review follow-ups", () => {
+  const store = new Map<string, string>();
+  const mk = (body: unknown, extra: Record<string, string> = {}) => new Request("https://x/metaphases/api/ai/vision", { method: "POST", headers: { "cf-connecting-ip": "8.8.8.8", "x-mp-key": SECRET, ...extra }, body: JSON.stringify(body) });
+  beforeEach(() => {
+    store.clear();
+    (globalThis as any).caches = { default: { match: async (r: Request) => (store.has(r.url) ? new Response(store.get(r.url)) : undefined), put: async (r: Request, res: Response) => { store.set(r.url, await res.text()); } } };
+  });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it("a cut-off reply keeps every whole row and warns", async () => {
+    const cut = { content: [{ type: "text", text: '{"holdings":[{"symbol":"VOO","value":100},{"symbol":"QQQ","value":200},{"symbol":"AA' }], stop_reason: "max_tokens" };
+    expect(parseVisionHoldings(visionText(cut)).holdings).toEqual([{ s: "VOO", v: 100 }, { s: "QQQ", v: 200 }]);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(cut), { status: 200 })));
+    const j = await (await handleAi("/api/ai/vision", mk({ provider: "anthropic", image: PNG }), {}))!.json();
+    expect(j.holdings).toHaveLength(2);
+    expect(j.warnings.join(" ")).toMatch(/cut short/);
+  });
+
+  it("a provider 400 says the model can't read images, not 'try again'", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(`no images ${SECRET}`, { status: 400 })));
+    const res = (await handleAi("/api/ai/vision", mk({ provider: "openai", model: "gpt-3.5-turbo", image: PNG }), {}))!;
+    const t = await res.text();
+    expect(t).toMatch(/couldn't read an image with gpt-3.5-turbo/);
+    expect(t).not.toContain(SECRET);
+  });
+
+  it("an oversize body is refused before any provider call", async () => {
+    const f = vi.fn(); vi.stubGlobal("fetch", f);
+    const res = (await handleAi("/api/ai/vision", mk({ provider: "anthropic", image: PNG }, { "content-length": String(10 * 1024 * 1024) }), {}))!;
+    expect(res.status).toBe(413);
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it("visionText reads array content parts", () => {
+    expect(visionText({ choices: [{ message: { content: [{ type: "text", text: '{"holdings":' }, { type: "text", text: "[]}" }] } }] })).toBe('{"holdings":[]}');
+  });
+});

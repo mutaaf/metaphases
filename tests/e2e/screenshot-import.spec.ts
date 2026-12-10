@@ -81,3 +81,27 @@ test("a provider error shows in plain words and keeps your holdings", async ({ p
   await expect(page.getByText("Anthropic didn't accept that key")).toBeVisible();
   expect(await saved(page)).toEqual([{ s: "VOO", v: 100 }]);
 });
+
+/** Paste an image made in the page (w×h) into the holdings box, the way a phone or desktop paste arrives. */
+const pasteImage = (page: Page, w: number, h: number) => page.evaluate(async ([w, h]) => {
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  c.getContext("2d")!.fillRect(0, 0, w / 2, h / 2);
+  const blob: Blob = await new Promise((r) => c.toBlob((b) => r(b!), "image/png"));
+  const dt = new DataTransfer();
+  dt.items.add(new File([blob], "shot.png", { type: "image/png" }));
+  const ta = document.getElementById("holdings-input")!;
+  ta.focus();
+  ta.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+}, [w, h] as const);
+
+test("pasting a screenshot into the holdings box reads it; a full-page capture asks for a crop", async ({ page }) => {
+  let calls = 0;
+  await page.route("**/api/ai/vision", (r) => { calls++; r.fulfill({ contentType: "application/json", body: JSON.stringify({ holdings: [{ s: "QQQ", v: 12000 }], warnings: [] }) }); });
+  await open(page, KEY);
+  await pasteImage(page, 300, 4000);
+  await expect(page.getByText("That screenshot is very long")).toBeVisible();
+  expect(calls).toBe(0);
+  await pasteImage(page, 400, 800);
+  await expect(page.getByRole("region", { name: "Check what we read" }).getByLabel("Ticker 1")).toHaveValue("QQQ");
+  expect(calls).toBe(1);
+});
