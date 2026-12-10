@@ -266,6 +266,11 @@ export function applyPreReport(events: EarningsEvent[], snap: EstSnapshot, nasda
   return { events: out, updates };
 }
 
+/** 0158: a company-dated report with no pre-report snapshot, whose feed estimate isn't Nasdaq's consensus figure (more
+ *  than sameActual's band apart: GME $0.298 against $0.20). Its Nasdaq pair is then shown, never graded, on the calendar
+ *  and the sheet alike. Within the band (LULU $1.13 against $0.99, URBN, KSS near zero), Nasdaq's pair is graded on both. */
+export const moveEstimatesDisagree = (feedE: number | null | undefined, nqE: number | null | undefined) => fin(feedE) && fin(nqE) && !sameActual(feedE, nqE);
+
 /**
  * 0097: a company-dated row (`o`) the override moved onto `day` from another feed day never met `day`'s pre-report step
  * (`preReportDay` runs per feed day, before `applyToEvents`), so it stayed "Figures pending" after the company reported.
@@ -276,17 +281,28 @@ export function applyPreReport(events: EarningsEvent[], snap: EstSnapshot, nasda
  * same-source rule), and the yuan revenue estimate is dropped so the row never mixes currencies. `only` limits it to those symbols (the release-eve
  * pass, where `nq` is the weekday before `day`: Helmerich & Payne released Nov 18 after the close, called Nov 19).
  */
-export function fillMovedFigures(events: EarningsEvent[], day: string, nq: { e: Record<string, number>; a: Record<string, number> | null }, usd: (s: string) => boolean, only?: Set<string>): EarningsEvent[] {
+export function fillMovedFigures(events: EarningsEvent[], day: string, nq: { e: Record<string, number>; a: Record<string, number> | null }, usd: (s: string) => boolean, only?: Set<string>, snap?: (e: EarningsEvent) => { eE: number | null; rE: number | null } | undefined, feedE?: (e: EarningsEvent) => number | null | undefined): EarningsEvent[] {
   if (!nq.a) return events;
   return events.map((e) => {
     if (!e.o || e.d !== day || (only && !only.has(e.s)) || e.eA != null || e.rA != null || e.c) return e;
     const a = nq.a?.[e.s], est = nq.e[e.s];
     if (a == null || est == null) return e;
-    const { nA: _nA, nE: _nE, ...rest } = e;
-    // 0125: a dollar feed estimate on another basis from Nasdaq's consensus (ZS, CRWD Nov 23) marks the pair `ob`, and an
-    // override's `basis: "differs"` mark (set before this) stays. A non-dollar estimate (PDD's yuan) is another
-    // currency, not evidence about the basis.
-    if (usd(e.s)) return { ...rest, eA: a, eE: est, pr: "n" as const, ...(e.ob || feedEstOffBasis(e.eE, est) ? { ob: 1 as const } : {}) };
+    const { nA: _nA, nE: _nE, sd: _sd, ...rest } = e;
+    if (usd(e.s)) {
+      // 0158: the feed's estimate recorded before the print (0035, `EST` of the feed's day: `sd`) is the bar, as the
+      // ticker sheet's `pickConsensus` takes it, so the row and the sheet grade one report against one estimate
+      // (LULU: the sheet's $1.13 snapshot against the row's Nasdaq $0.99, "beat by 4%" beside "beat by 19%").
+      const s = snap?.(e);
+      if (s && s.eE != null && snapIsBar(e, s)) return withNasdaqBasis({ ...rest, eA: a, eE: s.eE, rE: s.rE, pr: "s" as const, ...(e.ob ? { ob: 1 as const } : {}) }, est, usd);
+      // 0125: a dollar feed estimate on another basis from Nasdaq's consensus (ZS, CRWD Nov 23) marks the pair `ob`, and
+      // an override's `basis: "differs"` mark (set before this) stays. 0158: with no snapshot, so does a feed estimate
+      // that isn't Nasdaq's figure (GME $0.298 against $0.20): the sheet then reads Nasdaq's pair as "basis differs" too
+      // (`moveEstimatesDisagree`), never a 50% beat on one page and a 1% beat on the other.
+      // A row built without the feed's row (0085) takes the feed's estimate from `feedE` for this check only.
+      const fE = e.eE ?? feedE?.(e);
+      return { ...rest, eA: a, eE: est, pr: "n" as const, ...(e.ob || feedEstOffBasis(fE, est) || moveEstimatesDisagree(fE, est) ? { ob: 1 as const } : {}) };
+    }
+    // A non-dollar estimate (PDD's yuan) is another currency, not evidence about the basis.
     return { ...rest, eA: a, eE: est, rE: null, rA: null, pr: "n" as const, ec: "USD" as const };
   });
 }
@@ -369,8 +385,8 @@ export interface EpsJudgment {
 }
 
 /** 0058: " vs $X expected" for a title or share line, on one basis: the judged pair's actual is named, a pending pair says nothing. */
-export function vsExpected(r: { epsA: number | null; epsE: number | null; nE?: number | null; nA?: number | null; reit?: boolean; ac?: string; same?: "nasdaq" }, fmt: (v: number) => string, estFmt: (v: number) => string = fmt): string {
-  const j = epsVerdict({ eA: r.epsA, eE: r.epsE, nE: r.nE, nA: r.nA, reit: r.reit, ac: r.ac, same: r.same });
+export function vsExpected(r: { epsA: number | null; epsE: number | null; nE?: number | null; nA?: number | null; reit?: boolean; ac?: string; same?: "nasdaq"; ob?: 1 }, fmt: (v: number) => string, estFmt: (v: number) => string = fmt): string {
+  const j = epsVerdict({ eA: r.epsA, eE: r.epsE, nE: r.nE, nA: r.nA, reit: r.reit, ac: r.ac, same: r.same, ob: r.ob });
   // 0140: an actual in another currency is never set beside the estimate.
   if (j.pending || j.fx || j.est == null || r.epsA == null) return "";
   return j.act != null ? ` (${fmt(j.act)} on the estimate's basis) vs ${fmt(j.est)} expected` : ` vs ${j.via ? fmt(j.est) : estFmt(r.epsE as number)} expected`;
