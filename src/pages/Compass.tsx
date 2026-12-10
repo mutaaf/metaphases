@@ -9,6 +9,7 @@ import { setParam } from "../lib/router";
 import { actions, useStore, type Holding } from "../lib/store";
 import { Notice, Phase, Skeleton, Term, Tile } from "../components/bits";
 import { PageHero } from "../components/Hero";
+import { ScreenshotImport } from "../components/ScreenshotImport";
 
 const SAMPLE = "VOO 25000\nQQQ 12000\nSCHD 8000\nAAPL 4000\nNVDA 3000";
 
@@ -73,6 +74,7 @@ export default function CompassPage() {
             <button className="cta cta-primary" onClick={() => actions.setHoldings(parseHoldings(text))}>Map my exposure</button>
             {holdings.length > 0 && <button className="cta cta-ghost" onClick={() => { setText(""); actions.setHoldings([]); }}>Clear</button>}
           </div>
+          <ScreenshotImport holdings={holdings} onSaved={(h) => setText(h.map((x) => `${x.s} ${x.v}`).join("\n"))} />
           <p className="muted small">Saved only in this browser. Funds we can see inside: {Object.keys(ETFS).sort().join(", ")} (top 10 holdings as of {ETF_ASOF}).</p>
         </section>
 

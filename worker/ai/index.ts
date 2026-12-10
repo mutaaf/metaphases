@@ -2,11 +2,13 @@
 //   POST /api/ai/stream  {task, context, question?, history?, provider?, model?}  (+ x-mp-key for BYOK)
 //        → text/event-stream: data: {"t":"…"} … data: {"done":true,"provider","model"}  |  data: {"error":"…"}
 //   POST /api/ai/models  {provider}  + x-mp-key → {provider, models, suggested}   (BYOK connect test)
+//   POST /api/ai/vision  {provider, model?, image: data URL} + x-mp-key → {holdings, warnings}  (0018, BYOK only)
 //   POST /api/ai/speak   {provider: openai|gemini, voice, text} + x-mp-key → audio (kids read-aloud, TTS only)
 //   GET  /api/ai/status  → {edge, models, freeLimitPerHour, providers}
 // The free brain (Workers AI) is rate-limited per IP; BYOK calls are the user's own spend and aren't.
 import { buildMessages, FREE_ONLY, isTask } from "./prompts";
 import { handleSpeak } from "./speak";
+import { handleVision } from "./vision";
 import { describeError, EDGE_MODELS, isProvider, listModels, pickModel, PROVIDERS, streamChat, type ProviderId } from "./providers";
 
 export interface AiEnv { AI?: { run(model: string, input: unknown, opts?: unknown): Promise<unknown> } }
@@ -51,6 +53,12 @@ export async function handleAi(p: string, req: Request, env: AiEnv): Promise<Res
   if (p === "/api/ai/speak" && req.method === "POST") {
     if ((await bump(`speak:${await ipHash(req)}:${hourKey()}`, 3600)) > 240) return json({ error: "That's a lot of reading this hour. Try again soon, or use the device voice." }, 429);
     return handleSpeak(req);
+  }
+
+  // 0018: a broker screenshot → draft holdings, on the viewer's own key only (the client confirms before saving).
+  if (p === "/api/ai/vision" && req.method === "POST") {
+    if ((await bump(`vision:${await ipHash(req)}:${hourKey()}`, 3600)) > 20) return json({ error: "That's a lot of screenshots this hour. Try again in a few minutes." }, 429);
+    return handleVision(req);
   }
 
   if (p === "/api/ai/models" && req.method === "POST") {
