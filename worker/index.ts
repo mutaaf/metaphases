@@ -2984,7 +2984,7 @@ async function storyCard(kind: string, req: Request, env: Env, ctx: ExecutionCon
         const d = (await (await ticker(sym, env, ctx)).json()) as TickerResponse;
         const name = d.profile?.name ?? U[sym]?.n ?? sym;
         return storyTickerSvg({
-          symbol: sym, name, does: whatTheyDo(name, d.profile?.industry),
+          symbol: sym, name, does: whatTheyDo(name, d.profile?.industry, sym),
           // 0007: a projected date is "expected around", with no session glyph.
           // 0099: Nasdaq's day leading over the feed's projection is never drawn as settled.
           when: isDated(d.next) ? (d.next.feedDay ? `${new Date(d.next.date + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" })} (date not confirmed)` : d.next.projected && !d.next.nasdaq ? `expected around ${new Date(d.next.date + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" })} (not yet confirmed)` : `${whenPlain(d.next.date, shownSession(d.next), day)}${d.next.hs === "n" && shownSession(d.next) ? " (expected)" : ""}`) : d.next ? "date not confirmed yet" : "date not announced yet",

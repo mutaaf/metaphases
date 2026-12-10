@@ -88,7 +88,7 @@ function HypeCard({ sym, caption }: { sym: string; caption: string }) {
         <div><h3>{name}</h3><span className="eyebrow">{sym}{data.quote ? ` · $${data.quote.price.toFixed(2)}` : ""}</span></div>
         <span className={`hc-verdict ${v.tone}`}>{v.label}</span>
       </header>
-      <p className="hc-does"><b>What it is:</b> {whatTheyDo(name, data.profile?.industry ?? UNIVERSE[sym]?.ind)}</p>
+      <p className="hc-does"><b>What it is:</b> {whatTheyDo(name, data.profile?.industry ?? UNIVERSE[sym]?.ind, sym)}</p>
       <dl className="hc-facts">
         <div><dt>Next report</dt><dd>{data.next?.status === "results-pending" ? "Results expected, none in yet" : data.next?.status === "checking" ? "No figures yet, date being checked" : data.next?.closed || data.next?.overdue ? "Not confirmed yet" : data.next ? data.next.projected && !data.next.nasdaq ? <><Phase h={data.next.session} size={14} projected /> Around {fmtShort(data.next.date)} <span className="muted small">(not confirmed by the company yet)</span></> : <><Phase h={shownSession(data.next)} size={14} projected={!!data.next.feedDay} /> {whenPlain(data.next.date, shownSession(data.next), today)}{data.next.hs === "n" && shownSession(data.next) && !data.next.feedDay && <span className="muted small"> (expected: Nasdaq's calendar, not the company)</span>}{data.next.feedDay && <span className="muted small"> (date not confirmed: Nasdaq's calendar, not the company)</span>}</> : "Not announced yet"}</dd></div>
         <div><dt><Term k="compass">Quality grade</Term></dt><dd><GradeBadge g={data.compass.grade} /> <span className="muted small">long-term business quality</span></dd></div>

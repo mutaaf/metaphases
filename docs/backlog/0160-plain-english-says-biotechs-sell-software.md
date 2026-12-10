@@ -1,12 +1,12 @@
 ---
 id: 0160
 title: The plain-English line says Amgen, AbbVie, Gilead and Moderna "sell software and tech services", and that THOR "makes cars"
-status: ready
+status: shipped
 priority: P0
 size: S
 lens: data-quality
 created: 2026-12-10
-pr:
+pr: 316
 by: critic
 ---
 
