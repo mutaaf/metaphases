@@ -3116,7 +3116,7 @@ async function health(env: Env, ctx: ExecutionContext): Promise<Response> {
   const ok = sources.every((x) => x.ok);
   // 0146: committed data files' age. A stale file is a warning for agents and the operator, not an outage, so it
   // doesn't change `ok` or the status code.
-  return new Response(JSON.stringify({ ok, build: env.CF_VERSION?.id ?? "dev", deployedAt: env.CF_VERSION?.timestamp ?? null, universe: Object.keys(U).length, sources, ...healthData(etfHoldings as { asOf?: string }, U, today), asOf: new Date().toISOString() }), {
+  return new Response(JSON.stringify({ ok, build: env.CF_VERSION?.id ?? "dev", deployedAt: env.CF_VERSION?.timestamp ?? null, universe: Object.keys(U).length, sources, ...healthData(etfHoldings as { asOf?: string }, U, today, EST_BUNDLE), asOf: new Date().toISOString() }), {
     status: ok ? 200 : 503, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
   });
 }

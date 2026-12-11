@@ -64,7 +64,9 @@ const errs = validateEstSnapshots(file);
 if (errs.length) { console.error(errs.slice(0, 20).join("\n")); process.exit(1); }
 const days = Object.keys(file.days).sort();
 // One day per line block, one symbol per line, sorted, so a review sees each bar.
-const body = `{\n  "_readme": ${JSON.stringify(file._readme ?? "")},\n  "days": {${days.length ? "\n" : ""}${days.map((d) => `    ${JSON.stringify(d)}: {\n${Object.keys(file.days[d]).sort().map((s) => `      ${JSON.stringify(s)}: ${JSON.stringify(file.days[d][s])}`).join(",\n")}\n    }`).join(",\n")}${days.length ? "\n  " : ""}}\n}\n`;
+// 0164: the run's day, so /api/health can tell a week with no reports from a missed run.
+if (!flag("dry")) file.harvested = today;
+const body = `{\n  "_readme": ${JSON.stringify(file._readme ?? "")},\n${file.harvested ? `  "harvested": ${JSON.stringify(file.harvested)},\n` : ""}  "days": {${days.length ? "\n" : ""}${days.map((d) => `    ${JSON.stringify(d)}: {\n${Object.keys(file.days[d]).sort().map((s) => `      ${JSON.stringify(s)}: ${JSON.stringify(file.days[d][s])}`).join(",\n")}\n    }`).join(",\n")}${days.length ? "\n  " : ""}}\n}\n`;
 console.log(report.join("\n"));
 if (conflicts.length) console.log(`colos with another snapshot (the file's stays):\n${[...new Set(conflicts)].join("\n")}`);
 if (flag("dry")) console.log(`snap-estimates: dry run, ${wrote} entr${wrote === 1 ? "y" : "ies"} not written`);

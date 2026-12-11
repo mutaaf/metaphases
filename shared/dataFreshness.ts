@@ -6,6 +6,9 @@ export const STALE_DATA_DAYS = 10;
 
 export interface DataAge { name: string; asOf: string | null; ageDays: number | null; stale: boolean }
 
+import { tradingDaysSince } from "./pending";
+import { EST_SNAPSHOT_STALE_TRADING_DAYS, snapshotsAsOf, type EstSnapshotsFile } from "./estSnapshots";
+
 const DAY = /^(\d{4}-\d{2}-\d{2})/;
 
 /** The universe's `mcAt` is the last close before the run (`universe_px.py`): Friday for a Sunday run, Thursday
@@ -29,13 +32,22 @@ export function newestStamp(universe: Record<string, { mcAt?: string }>): string
   return best;
 }
 
-export function dataFreshness(holdings: { asOf?: string }, universe: Record<string, { mcAt?: string }>, today: string): DataAge[] {
-  return [dataAge("etf_holdings", holdings?.asOf, today), dataAge("universe", newestStamp(universe), today, UNIVERSE_STAMP_LAG_DAYS)];
+/** 0164: the committed pre-report bars (`data/est-snapshots.json`) are refreshed by hand (`npm run snap:est`), every
+ *  Keeper run, not weekly: stale once more than EST_SNAPSHOT_STALE_TRADING_DAYS trading days pass since `snapshotsAsOf`. */
+export function estSnapshotsAge(file: EstSnapshotsFile | null | undefined, today: string): DataAge {
+  const asOf = snapshotsAsOf(file, today);
+  const base = dataAge("est_snapshots", asOf, today);
+  return asOf ? { ...base, stale: tradingDaysSince(asOf, today) > EST_SNAPSHOT_STALE_TRADING_DAYS } : base;
+}
+
+export function dataFreshness(holdings: { asOf?: string }, universe: Record<string, { mcAt?: string }>, today: string, est?: EstSnapshotsFile | null): DataAge[] {
+  const out = [dataAge("etf_holdings", holdings?.asOf, today), dataAge("universe", newestStamp(universe), today, UNIVERSE_STAMP_LAG_DAYS)];
+  return est === undefined ? out : [...out, estSnapshotsAge(est, today)];
 }
 
 /** The `/api/health` fields: every file's age, plus `stale` naming the old ones (left out when there are none). */
-export function healthData(holdings: { asOf?: string }, universe: Record<string, { mcAt?: string }>, today: string): { data: DataAge[]; stale?: string[] } {
-  const data = dataFreshness(holdings, universe, today);
+export function healthData(holdings: { asOf?: string }, universe: Record<string, { mcAt?: string }>, today: string, est?: EstSnapshotsFile | null): { data: DataAge[]; stale?: string[] } {
+  const data = dataFreshness(holdings, universe, today, est);
   const stale = data.filter((x) => x.stale).map((x) => x.name);
   return stale.length ? { data, stale } : { data };
 }

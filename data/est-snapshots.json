@@ -1,5 +1,6 @@
 {
-  "_readme": "0158: the feed's estimates as they stood before each print, by the day whose EST snapshot holds them (a company-dated row's feed day, else its own) and symbol. Every colo grades a report against this bar first. Written by `npm run snap:est` (scripts/snap-estimates.ts) from production's calendar; the Keeper runs it every run. A hand entry seeds a bar a colo recorded and must say where it was read: CIEN 2026-12-10 is the snapshot EWR graded against (critic 2026-12-10 19:00, 8 of 10 reads, pr s), equal to the feed's own estimate read at DFW the same evening.",
+  "_readme": "0158: the feed's estimates as they stood before each print, by the day whose EST snapshot holds them (a company-dated row's feed day, else its own) and symbol. Every colo grades a report against this bar first. Written by `npm run snap:est` (scripts/snap-estimates.ts) from production's calendar; the Keeper runs it every run. A hand entry seeds a bar a colo recorded and must say where it was read: CIEN 2026-12-10 is the snapshot EWR graded against (critic 2026-12-10 19:00, 8 of 10 reads, pr s), equal to the feed's own estimate read at DFW the same evening. 0164 back-fill (builder, 2026-12-11 21:30 UTC): `snap:est --reads 6` from a CMH colo (cf-ray …-CMH on every read) took the bars CMH graded against (`pr: \"s\"`) for TOL Dec 7, GME and LULU Dec 8 (0.298 and 1.1296, the feed's pre-print estimates; DFW graded Nasdaq's 0.20 and 0.99 instead, critic 2026-12-11 19:00), and ADBE, CHWY and CPB Dec 9. Dec 4 and Dec 11 have no universe reports. Rows CMH graded on the feed's current estimate (no `pr`) or Nasdaq's (`pr: \"n\"`) get no entry, as harvestSnapshots rules. `harvested` is the day snap:est last wrote the file; /api/health reports `est_snapshots` stale 2 trading days after the later of it and the newest past entry.",
+  "harvested": "2026-12-11",
   "days": {
     "2026-11-30": {
       "RBRK": {"eE":0.0838,"rE":439013865}
@@ -39,6 +40,18 @@
       "ULTA": {"eE":5.7928,"rE":3063486829},
       "VEEV": {"eE":2.3901,"rE":953766259},
       "VSXY": {"eE":0.0085,"rE":1647332558}
+    },
+    "2026-12-07": {
+      "TOL": {"eE":4.9526,"rE":3550402904}
+    },
+    "2026-12-08": {
+      "GME": {"eE":0.298,"rE":779332836},
+      "LULU": {"eE":1.1296,"rE":2361046836}
+    },
+    "2026-12-09": {
+      "ADBE": {"eE":6.4551,"rE":6965492239},
+      "CHWY": {"eE":0.1893,"rE":3408179529},
+      "CPB": {"eE":0.4184,"rE":2591204237}
     },
     "2026-12-10": {
       "CIEN": {"eE":2.1299,"rE":1794467956}
