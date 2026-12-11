@@ -278,9 +278,12 @@ export const moveEstimatesDisagree = (feedE: number | null | undefined, nqE: num
  * `fillMovedFigures`) gives none, and neither does an `eA` within half a cent of Nasdaq's actual (`nqA`), which may be
  * Nasdaq's figure filled in, and would read the same either way.
  */
-export function calendarFeedActual(row: Pick<EarningsEvent, "eA" | "pr" | "nA" | "ec"> | null | undefined, nqA: number | null | undefined): number | null {
+export function calendarFeedActual(row: Pick<EarningsEvent, "eA" | "pr" | "nA" | "ec" | "o" | "rA"> | null | undefined, nqA: number | null | undefined): number | null {
   if (!row || !fin(row.eA) || (row.ec && row.ec !== "USD")) return null;
   if (row.pr === "n" && row.nA === undefined) return null;
+  // #319 residual: `fillMovedFigures`'s snapshot fill (a company-dated `o` row, `pr: "s"`, no revenue actual) carries
+  // Nasdaq's day-calendar actual, which can sit a cent or more off its surprise table's: never the feed's.
+  if (row.pr === "s" && row.o && row.rA == null) return null;
   if (fin(nqA) && Math.abs(row.eA - nqA) < 0.005) return null;
   return row.eA;
 }

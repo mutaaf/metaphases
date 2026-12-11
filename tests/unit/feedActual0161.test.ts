@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker from "../../worker/index";
 import figuresFile from "../../data/settled-figures.json" with { type: "json" };
-import { calendarFeedActual, epsVerdict, pickConsensus } from "../../shared/compare";
+import { calendarFeedActual, epsVerdict, fillMovedFigures, pickConsensus } from "../../shared/compare";
 import { justResult } from "../../shared/reported";
 import type { EarningsEvent } from "../../shared/types";
 
@@ -26,6 +26,13 @@ describe("0161 calendarFeedActual", () => {
     expect(calendarFeedActual({ eA: null }, 3.6)).toBeNull();
     expect(calendarFeedActual(null, 3.6)).toBeNull();
     expect(calendarFeedActual({ eA: 25.1, ec: "CNY" }, 3.6)).toBeNull();
+  });
+  it("is none for fillMovedFigures' snapshot fill even a cent off Nasdaq's surprise table (Nasdaq's day actual)", () => {
+    const [filled] = fillMovedFigures([{ s: "XYZ", d: "2026-12-09", o: "https://example.com/ir", eE: 1.1, rE: 5e8, eA: null, rA: null } as unknown as EarningsEvent], "2026-12-09", { e: { XYZ: 1.12 }, a: { XYZ: 1.19 } }, () => true, undefined, () => ({ eE: 1.1, rE: 5e8 }));
+    expect(filled).toMatchObject({ pr: "s", eA: 1.19 });
+    expect(calendarFeedActual(filled, 1.18)).toBeNull();
+    // A company-dated row whose snapshot bar sits beside the feed's own actuals (revenue printed too) keeps them.
+    expect(calendarFeedActual({ eA: 3.91, pr: "s", o: "https://example.com/ir", rA: 35.4e9 }, 3.6)).toBe(3.91);
   });
   it("the sheet's pick with the feed's actual known is the calendar's graded pair, never Nasdaq's alone with no feed figure", () => {
     const p = pickConsensus({ estimate: 3.45, actual: 3.6, surprisePct: 4.35 }, { estimate: 3.8908, actual: 3.91 }, null);
