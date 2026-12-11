@@ -171,9 +171,9 @@ export function seasonScore(events: EarningsEvent[], isMember: (s: string) => bo
 
 // ── Share card (SVG; the worker rasterizes it to PNG) ──────────────────
 export interface CardData { symbol: string; name: string; when: string | null; session: Session; move: number | null; beats: number | null; total: number | null; /** 0151: reports in line with the estimate (in `total`, neither a beat nor a miss). */ inLine?: number; epsE: number | null; cur?: string; /** 0149: the estimate's basis label ("GAAP") when it isn't the company's headline basis. */ estTag?: string; /** 0039: replaces the "Reports …" line once the report is out or due. */ headline?: string; /** Replaces the estimate stat (e.g. the actual). */ stat?: { label: string; value: string } }
-const xml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+export const xml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-function phaseGlyph(h: Session, cx: number, cy: number, r: number, fill: string) {
+export function phaseGlyph(h: Session, cx: number, cy: number, r: number, fill: string) {
   const ring = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${fill}" stroke-width="${(r * 0.16).toFixed(1)}"${h === "" ? ` stroke-dasharray="${(r * 0.35).toFixed(1)} ${(r * 0.3).toFixed(1)}"` : ""}/>`;
   if (h === "dmh") return ring + `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}"/>`;
   if (h === "bmo") return ring + `<path d="M${cx} ${cy - r}a${r} ${r} 0 0 1 0 ${2 * r}a${r / 2} ${r} 0 0 0 0-${2 * r}z" fill="${fill}"/>`;

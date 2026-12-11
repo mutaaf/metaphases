@@ -17,9 +17,9 @@ import { contestedDay, splitClosed, unconfirmedRow } from "../../shared/closedRo
 import { dayCount, dayCountLabel } from "../../shared/dayCount";
 import { addDays, fmtDay, fmtLong, iso, MONTHS, MON3, monthWeeks, nowMinNY, parse, todayISO, weekOf, WEEKDAYS, isWeekend } from "../lib/dates";
 import { currencyName, eps, epsIn, money, moneyIn, pct } from "../lib/format";
-import { navigate, param, setParam, useLocation } from "../lib/router";
+import { BASE, navigate, param, setParam, useLocation } from "../lib/router";
 import { actions, useStore } from "../lib/store";
-import { Icon, Notice, Phase, PHASE_LABEL, sessionLabel, Skeleton, Term, Tile } from "./bits";
+import { Icon, Notice, Phase, PHASE_LABEL, sessionLabel, share, Skeleton, Term, Tile } from "./bits";
 import { WeekBrief } from "./WeekBrief";
 import { AskWeekButton } from "./ai/mount";
 import { briefWeek } from "../lib/brief";
@@ -353,6 +353,9 @@ export function DayDrawer({ day, events, all = events, macro, onClose, unknown, 
   // 0064: holiday rows aren't reporting that day, so a holiday with only those still reads "Market closed".
   const dated = splitClosed(events, todayISO()).dated;
   const count = dayCount(events, all, todayISO());
+  // 0009: the day's own share link (/d/YYYY-MM-DD) unfurls with the day's card: who reports, the five biggest.
+  const [copied, setCopied] = useState(false);
+  const shareDay = () => share(`Earnings on ${fmtLong(day)} · Metaphases`, `Who reports on ${fmtLong(day)}`, `${location.origin}${BASE}/d/${day}`, () => { setCopied(true); setTimeout(() => setCopied(false), 1800); });
   const empty = dated.length ? null : drawerEmpty(day, unknown, !["popular", "everything"].includes(prefs.filter) || !!prefs.sector || !!prefs.time, events.length > 0, events.some((e) => !e.c && !e.od && contestedDay(e, todayISO())), count.more.length, filterKind(prefs.filter, prefs.sector || prefs.time));
   return (
     <div className="drawer-scrim" onClick={onClose}>
@@ -364,9 +367,11 @@ export function DayDrawer({ day, events, all = events, macro, onClose, unknown, 
           </div>
           <div className="drawer-actions">
             <button className="cta cta-secondary sm" onClick={openDayView}>Open day view</button>
+            <button className="icon-btn" onClick={shareDay} aria-label="Share this day" title="Share this day"><Icon name="share" /></button>
             <button className="icon-btn" onClick={onClose} aria-label="Close"><Icon name="close" /></button>
           </div>
         </header>
+        {copied && <div className="toast" role="status">Link copied — it unfurls with who reports that day.</div>}
         {/* 0065: a shared ?day= link skips the picker; the drawer covers the page, so its lens line lives here. */}
         <LensNote />
         {macro.map((m) => <Notice key={m.key}><b>{m.name}.</b> {m.blurb}</Notice>)}

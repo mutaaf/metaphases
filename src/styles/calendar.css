@@ -200,3 +200,10 @@ button.chip:hover { border-color: var(--ink); }
 .more-rows .sess-note { margin: 0 0 4px; }
 /* 0149: the basis label beside an estimate on a week row ("$0.19 GAAP"). */
 .est-tag { font-size: .72em; letter-spacing: .04em; }
+/* 0009: on phones the day drawer's three actions (day view, share, close) take their own row above the date, so the
+   header never runs past the 16px gutter. */
+@media (max-width: 520px) {
+  .day-drawer .drawer-head { flex-wrap: wrap-reverse; row-gap: 10px; }
+  .day-drawer .drawer-head > div:first-child { flex-basis: 100%; }
+  .day-drawer .drawer-actions { margin-left: auto; }
+}

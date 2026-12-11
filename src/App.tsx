@@ -10,7 +10,7 @@ import { mcap } from "./lib/format";
 import { useDialog } from "./lib/dialog";
 import { prefetchTicker } from "./lib/api";
 import { AiLayer, AiTopButton } from "./components/ai/mount";
-import { SHARE_TICKER } from "./lib/deepLink";
+import { isISODay, SHARE_DAY, SHARE_TICKER } from "./lib/deepLink";
 import { isEveryday, LensNote, LensPicker, LensSwitch, TabBar } from "./components/Everyday";
 
 // The calendar ships in the main bundle; every other page loads on demand.
@@ -30,6 +30,10 @@ const TickerSheet = lazy(() => loadSheet().then((m) => ({ default: m.TickerSheet
 // Metaphases Kids has its own child-safe shell (no trader UI, no links out), loaded on demand.
 const KidsApp = lazy(() => import("./pages/Kids"));
 
+// 0009: a shared /d/2026-11-04 opens the calendar on that day's drawer. Rewritten to the drawer's own ?day= link
+// before the first render, so the calendar's 0130 step (move to the shared day's month) sees it.
+{ const d = appPath().match(SHARE_DAY)?.[1]; if (isISODay(d)) { const q = new URLSearchParams(location.search); q.set("day", d); history.replaceState(history.state, "", `${href(`/?${q}`)}${location.hash}`); } }
+
 // Everyday investors on a phone land on Today the first time the app opens (not on later Calendar taps).
 let landed = false;
 
@@ -44,6 +48,19 @@ const NAV = [
   { path: "/kids", label: "Kids" },
   { path: "/about", label: "About" },
 ];
+
+/** 0009: a /d/ link whose date isn't a real day: plain words and a way back, never a 404. */
+function BadDayPage() {
+  useEffect(() => { document.title = "That date isn't on the calendar · Metaphases"; }, []);
+  return (
+    <div className="page" data-testid="bad-day">
+      <span className="eyebrow">Shared day</span>
+      <h1>That date isn't on the calendar</h1>
+      <p className="muted" style={{ maxWidth: "52ch", margin: "12px 0 20px" }}>The link you opened points to a day that doesn't exist, so there's nothing to show for it. The calendar has every report this week and beyond.</p>
+      <a className="cta cta-primary" href={href("/")} onClick={(e) => { e.preventDefault(); navigate("/"); }}>Open the calendar</a>
+    </div>
+  );
+}
 
 /** The sheet's frame (header from the universe), shown while its chunk is on the way or if the chunk can't load. */
 function SheetFrame({ symbol, onClose, failed }: { symbol: string; onClose: () => void; failed?: boolean }) {
@@ -155,6 +172,7 @@ export default function App() {
     path === "/about" ? <AboutPage /> :
     path === "/today" ? <TodayPage /> :
     path === "/check" ? <CheckPage /> :
+    SHARE_DAY.test(path) && !isISODay(path.match(SHARE_DAY)?.[1]) ? <BadDayPage /> :
     <CalendarPage onSearch={openSearch} />;
   const ny = nowNY();
   // Today and Hype Check are single-purpose phone screens: no macro strip, no floating Ask (they have their own).

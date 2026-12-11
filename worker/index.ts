@@ -40,6 +40,7 @@ import { admitUntracked, capsGrow, capUsd, foldCaps, mergeCapDocs, nasdaqDayCaps
 import { mergeShare, NQW_STALE_MS, shareBudgetLeft, shareDocOk, sharedDays, shareGrows, staleDays, type NqShareDay, type NqShareDoc } from "../shared/nqShare";
 import { activeOverrides, applyToEvents, applyToRows, carryEstimates, closedDay, fillFromSheets, flagClosed, hasOpenOverrideRow, newestEstimates, overrideSession, sheetEstimateOf, SHEET_ESTIMATE_KEEP_DAYS, withSheetEstimate, type DateOverrides, type SheetEstimates } from "../shared/dateOverrides";
 import { dayShareText } from "../shared/dayShare";
+import { dayCardData, dayCardInRange, dayCardSvg, dayLabel, isRealDay, SHARE_DAY } from "../shared/dayCard";
 import { unconfirmedRow } from "../shared/closedRows";
 import { periodEndOf, periodWords } from "../shared/quarterLabel";
 import { alreadyReported, daysApart, isDated, lookbackDays, LOOKBACK_DAYS, tickerShareTitle, tradingDaysSince, nqDate, passedQuarter, SAME_REPORT_AFTER, skippedQuarter } from "../shared/pending";
@@ -2741,7 +2742,25 @@ const PAGES: Record<string, { title: string; desc: string; image?: string; kids?
   "/about": { title: "Where Metaphases comes from · Metaphases", desc: "A calmer earnings calendar with a memory: the best ideas from Market Digest and Compass, free, explained, never advice. Data, lineage and how the agents keep it running." },
 };
 
-async function shareMeta(url: URL, env: Env, ctx: ExecutionContext): Promise<{ title: string; desc: string; image?: string; kids?: boolean; ttl?: number } | null> {
+/** The `?day=` / `/d/` unfurl's rows: every dated report (popular first, then by market cap; 0109) and the rows a
+ *  holiday's feed projects there (0067). A cold day costs one cached calendar read; callers keep to `dayCardInRange`. */
+async function dayShareRows(day: string, env: Env, ctx: ExecutionContext): Promise<{ evs: EarningsEvent[]; unconfirmed: string[] }> {
+  const today = iso(todayNY());
+  const withSupp = mergeSupplement(await calendarDay(day, env, ctx), await readSuppShared(env, ctx, today), day, day, () => true, today);
+  // 0072 (and 0064): a projection that never happened, or one on a holiday, isn't counted. Cache only here.
+  const moved = flagClosed(applyToEvents(withSupp, OVERRIDES, day, day, today, (s) => s in U));
+  const base = await preReportMoved(moved, today, ctx, false).catch(() => moved);
+  const past = await settlePast(base, today, ctx, false).catch(() => base);
+  const settled = applySettledFigures(await oneRowInRange(past, day, day, today, ctx).catch(() => oneReportOneRow(past.filter((e) => e.d === day))), FIGURES, today, estCur);
+  const byCap = (a: EarningsEvent, b: EarningsEvent) => (U[b.s]?.mc ?? 0) - (U[a.s]?.mc ?? 0);
+  // 0109: every dated row counts, popular ones named first, so the unfurl's total is the drawer's "in all".
+  const evs = settled.filter((e) => !unconfirmedRow(e, today)).sort((a, b) => (b.t ? 1 : 0) - (a.t ? 1 : 0) || byCap(a, b));
+  // 0067: on a holiday the title says the market is closed and the feed's rows there are named as unconfirmed.
+  const unconfirmed = settled.filter((e) => e.t && e.c).sort(byCap).map((e) => e.s);
+  return { evs, unconfirmed };
+}
+
+export async function shareMeta(url: URL, env: Env, ctx: ExecutionContext): Promise<{ title: string; desc: string; image?: string; kids?: boolean; ttl?: number } | null> {
   const path = url.pathname.slice(BASE.length) || "/";
   const t = path.match(/^\/t\/([A-Za-z.\-]{1,10})$/)?.[1] ?? url.searchParams.get("t");
   if (t) {
@@ -2755,24 +2774,21 @@ async function shareMeta(url: URL, env: Env, ctx: ExecutionContext): Promise<{ t
       return { title, desc, image: `${SITE}${BASE}/og/t/${sym}.png`, ttl };
     } catch { return { title: `${sym} earnings · Metaphases`, desc: PAGES["/"].desc, ttl: SHEET_DEGRADED_TTL }; }
   }
-  const day = url.searchParams.get("day");
-  if (day && /^\d{4}-\d{2}-\d{2}$/.test(day)) {
-    const label = new Date(day + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
+  // 0009: the day share URL (/d/YYYY-MM-DD) and the drawer's ?day= link unfurl the same way, with the day's card.
+  const dayPath = path.match(SHARE_DAY);
+  const day = dayPath ? dayPath[1] : url.searchParams.get("day");
+  if (dayPath && !isRealDay(day)) return { title: "That date isn't on the calendar · Metaphases", desc: "This link's date isn't a real day. Open the calendar to see who reports this week." };
+  if (isRealDay(day)) {
+    const today = iso(todayNY());
+    const label = dayLabel(day, today);
+    // 0009 review: outside the feed's reach (a month back) a day would read "0 earnings", which isn't true; and a far-off
+    // date isn't worth a calendar read per crawler hit. Those unfurl with the date and the site's own card.
+    if (!dayCardInRange(day, today)) return { title: `Earnings on ${label} · Metaphases`, desc: PAGES["/"].desc };
+    const image = `${SITE}${BASE}/og/d/${day}.png`;
     try {
-      const withSupp = mergeSupplement(await calendarDay(day, env, ctx), await readSuppShared(env, ctx, iso(todayNY())), day, day, () => true, iso(todayNY())); // no Finnhub calls (0024); may read KV (0111)
-      const today = iso(todayNY());
-      // 0072 (and 0064): a projection that never happened, or one on a holiday, isn't counted. Cache only here.
-      const moved = flagClosed(applyToEvents(withSupp, OVERRIDES, day, day, today, (s) => s in U));
-      const base = await preReportMoved(moved, today, ctx, false).catch(() => moved);
-      const past = await settlePast(base, today, ctx, false).catch(() => base);
-      const settled = applySettledFigures(await oneRowInRange(past, day, day, today, ctx).catch(() => oneReportOneRow(past.filter((e) => e.d === day))), FIGURES, today, estCur);
-      const byCap = (a: EarningsEvent, b: EarningsEvent) => (U[b.s]?.mc ?? 0) - (U[a.s]?.mc ?? 0);
-      // 0109: every dated row counts, popular ones named first, so the unfurl's total is the drawer's "in all".
-      const evs = settled.filter((e) => !unconfirmedRow(e, today)).sort((a, b) => (b.t ? 1 : 0) - (a.t ? 1 : 0) || byCap(a, b));
-      // 0067: on a holiday the title says the market is closed and the feed's rows there are named as unconfirmed.
-      const unconfirmed = settled.filter((e) => e.t && e.c).sort(byCap).map((e) => e.s);
-      return dayShareText(label, closedDay(day), evs.map((e) => e.s), unconfirmed);
-    } catch { const h = closedDay(day); return h ? dayShareText(label, h, [], []) : { title: `Earnings on ${label} · Metaphases`, desc: PAGES["/"].desc }; }
+      const { evs, unconfirmed } = await dayShareRows(day, env, ctx);
+      return { ...dayShareText(label, closedDay(day), evs.map((e) => e.s), unconfirmed), image };
+    } catch { const h = closedDay(day); return { ...(h ? dayShareText(label, h, [], []) : { title: `Earnings on ${label} · Metaphases`, desc: PAGES["/"].desc }), image }; }
   }
   if (path.startsWith("/kids/")) {
     const pre = ["/kids/school/", "/kids/league/", "/kids/pack/"].find((x) => path.startsWith(x));
@@ -3013,6 +3029,27 @@ async function ogCard(sym: string, fmt: "svg" | "png", req: Request, env: Env, c
   }
 }
 
+// ── /og/d/:day.(svg|png): 0009, the day share card (who reports, the five biggest, S&P 500 count) ──
+async function dayOgCard(day: string, fmt: "svg" | "png", req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const fallback = () => env.ASSETS.fetch(new Request(new URL(`${BASE}/og.png`, req.url), req));
+  const today = iso(todayNY());
+  if (!isRealDay(day) || !dayCardInRange(day, today)) return fallback();
+  try {
+    // Kept as long as the page's own meta (≤ 300 s), so the card's count never runs ahead of or behind the title's.
+    const key = new Request(`https://cache.metaphases.internal/og-day-png-v1-${day}-${today}`);
+    if (fmt === "png") { const hit = await caches.default.match(key); if (hit) return hit; }
+    const { evs } = await dayShareRows(day, env, ctx);
+    const svg = dayCardSvg(dayCardData(dayLabel(day, today), closedDay(day), evs, today, (s) => U[s] as { n?: string; mc?: number; sp?: boolean } | undefined));
+    if (fmt === "svg") return new Response(svg, { headers: { "Content-Type": "image/svg+xml; charset=utf-8", "Cache-Control": "public, max-age=300" } });
+    const { renderPng } = await import("./og");
+    const res = new Response(await renderPng(svg, ctx), { headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=300" } });
+    ctx.waitUntil(caches.default.put(key, res.clone()).catch(() => {}));
+    return res;
+  } catch {
+    return fallback();
+  }
+}
+
 // ── /og/story/*.png: 9:16 story cards for Instagram / WhatsApp stories ─────
 async function storyCard(kind: string, req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const fallback = () => env.ASSETS.fetch(new Request(new URL(`${BASE}/og.png`, req.url), req));
@@ -3107,6 +3144,8 @@ export default {
       if (p === "/og/story/kids-recap.png") return await storyCard(`kids-recap:${recapImageKey(parseRecapQuery(url.searchParams))}`, req, env, ctx);
       const story = p.match(/^\/og\/story\/(t\/[A-Za-z.\-]{1,10}|mood|week)\.png$/);
       if (story) return await storyCard(story[1].toUpperCase().replace(/^T\//, "t/").replace(/^MOOD$/, "mood").replace(/^WEEK$/, "week"), req, env, ctx);
+      const ogDay = p.match(/^\/og\/d\/(\d{4}-\d{2}-\d{2})\.(svg|png)$/);
+      if (ogDay) return await dayOgCard(ogDay[1], ogDay[2] as "svg" | "png", req, env, ctx);
       const og = p.match(/^\/og\/t\/([A-Za-z.\-]{1,10})\.(svg|png)$/);
       if (og) return await ogCard(og[1].toUpperCase(), og[2] as "svg" | "png", req, env, ctx);
       const m = p.match(/^\/api\/ticker\/([A-Za-z.\-]{1,10})$/);
