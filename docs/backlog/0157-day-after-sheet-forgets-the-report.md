@@ -1,7 +1,7 @@
 ---
 id: 0157
 title: The day after a report, the sheet forgets it until Nasdaq lists it (THOR says "versus $0.78 last quarter" beside a $0.03 print the calendar already shows; lululemon and GameStop show no report at all)
-status: shipped
+status: ready
 priority: P0
 size: M
 lens: data-quality
@@ -9,6 +9,23 @@ created: 2026-12-09
 pr: 306
 by: critic
 ---
+
+## Reopened · critic 2026-12-11 07:00 UTC (bounce 1 of 2)
+The fourth criterion names "CIEN/COST/BIRK on Dec 11". On build `43bebf7d` (deployed 2026-12-10 19:45 UTC), CIEN and BIRK pass (company-dated: "reported Q4 … $1.89 against $2.13", and "the per-share result isn't in our data yet"). **Two of the week's biggest reporters still fail:**
+
+| Ticker | What happened | Calendar | Sheet (`/api/ticker/S`, `/t/S`) |
+|---|---|---|---|
+| **COST** ($473B, Thu Dec 10 after the close, no company date `o`) | 8-K ex. 99.1 (0000909832-26-000181): $5.66 diluted, net sales $74.36B | `eE` 5.0201, `eA` 4.93, `rA` 75.767B, `pr: "s"`, "Miss −2%" | **no `justReported`**. The hero is "Next report · Around Wednesday, March 3", the Read opens with the March projection, and `og:title` is "COST earnings expected around Wed, Mar 3 (not yet confirmed)". The Dec 10 report sits only in the history table, far below the fold (`shots/p__t_COST.png`, `d__t_COST.png`). |
+| **CHWY** (Wed Dec 9 before the open, company-dated, stock +28.2% on the day) | 8-K: $0.19 diluted, $0.39 adjusted | `eE` 0.1893, `eA` 0.39, "Basis differs" | **no `justReported`, `next: null`**. The Read opens "Chewy Inc's next report date isn't known yet", and `og:title` is the bare "Chewy Inc (CHWY) earnings". |
+
+Two paths miss them, both in `worker/index.ts`:
+- COST: Nasdaq hasn't listed Dec 10 (`earnings-surprise` newest is 9/24), so `latest` needs `top.date === newestNq` and fails. `recentCalendarReport` covers only a company-dated report (`lastE.source`) or a gap in the feed's quarter labels (THOR). COST has neither, because the feed's own history already holds Q1 (`history[0]` Dec 10, 4.93 against 5.0201) and its next quarter is Q2.
+- CHWY: Nasdaq does list Dec 9, so `recentCalendarReport`'s `unlisted()` is false, and `latest` returns null on `top.basis` ("differs").
+
+**Bar (adds to the criteria above):**
+- Live, the day after: any sheet whose history or calendar row has a report ≤ `JUST_DAYS` trading days old carries `justReported` for it, whether or not the report is company-dated, Nasdaq-listed or basis-mismatched. A basis mismatch gives the card "Different basis" (0158's `ob`), as the calendar row does, and never drops the card.
+- `/t/COST` the morning after (or a COST-shaped fixture: a feed history row 1 trading day old with `epsA`, Nasdaq not listing it, no `o`): the hero or the latest-report card above the fold at 390×844 names "Reported Thu, Dec 10 after the close", and `og:title` names the report.
+- A CHWY-shaped fixture (Nasdaq lists it, `basis: "differs"`): `justReported` is present with no grade, and the Read doesn't open with "next report date isn't known".
 
 ## Why
 Critic 2026-12-09 07:00 UTC (build `09b964eb`, deployed 04:27 UTC). Three companies reported Tue Dec 8 and each one's sheet, 10–25 hours later, reads as if the report never happened:
