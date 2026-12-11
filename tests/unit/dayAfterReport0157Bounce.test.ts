@@ -90,6 +90,19 @@ describe("0157 bounce 1: a feed-only report Nasdaq hasn't listed (COST-shaped, D
     expect(r.history.filter((h: any) => h.date === "2026-12-10")).toHaveLength(1);
   });
 
+  it("review: a feed 'next' for the same quarter isn't overruled (no 'reported Q1' beside 'next Q1')", async () => {
+    symbolRows[1] = { ...symbolRows[1], date: "2026-12-15", quarter: 1 };
+    const r = await get("/api/ticker/ZZCO");
+    expect(r.justReported ?? null).toBeNull();
+  });
+
+  it("review: never for an ADR (its cached pair can be per ordinary share, 0103)", async () => {
+    cosSetup("BABA");
+    profile = { name: "Alibaba Group Holding Limited", currency: "USD", estimateCurrency: "USD", country: "CN" };
+    const r = await get("/api/ticker/BABA");
+    expect(r.justReported ?? null).toBeNull();
+  });
+
   it("a passed feed row with no figures is still not a report (0038's overdue path)", async () => {
     symbolRows[0] = { ...symbolRows[0], epsActual: null, revenueActual: null };
     const r = await get("/api/ticker/ZZCO");
@@ -119,6 +132,8 @@ describe("0157 bounce 1: a report Nasdaq lists on another basis (CHWY, Dec 9 bef
     expect(justResult(r.justReported).text).not.toMatch(/beat|miss/i);
     expect(r.read[0]).toMatch(/^Chewy, Inc\. reported Q3 /);
     expect(r.read.join(" ")).not.toMatch(/^Chewy, Inc\.'s next report date isn't known yet/);
-    expect(tickerShareTitle("CHWY", "Chewy, Inc.", r.next, r.justReported)).toMatch(/^CHWY reported Q3/);
+    const title = tickerShareTitle("CHWY", "Chewy, Inc.", r.next, r.justReported);
+    expect(title).toMatch(/^CHWY reported Q3: \$0\.39 a share/);
+    expect(r.read.join(" ")).not.toMatch(/estimate it was measured against/);
   });
 });
