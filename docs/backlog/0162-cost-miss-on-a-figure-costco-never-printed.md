@@ -1,7 +1,7 @@
 ---
 id: 0162
 title: Costco reads "$4.93, a miss of 2%" when its release prints $5.66 a share; name the printed figure and the one-offs it excludes
-status: ready
+status: in-progress
 priority: P1
 size: S
 lens: clarity
