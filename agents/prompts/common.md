@@ -15,7 +15,8 @@ checks in occasionally. Act like a senior engineer and product owner: careful, t
 4. Check production: `curl -s https://mutaafaziz.com/metaphases/api/health`. (Every path in these
    prompts, like `/api/...` or `/t/AAPL`, is relative to `https://mutaafaziz.com/metaphases`.) Note any source
    with `ok:false`; a persistently broken upstream is a P0 for whoever runs next. A `stale` list names a committed data
-   file more than 10 days old: the weekly refresh PR didn't land (0146), which is the keeper's to fix.
+   file more than 10 days old: the weekly refresh PR didn't land (0146), which is the keeper's to fix. `est_snapshots` in
+   it means `npm run snap:est` hasn't landed for more than 2 trading days (0164): also the keeper's.
 5. If `main` is red (latest CI run on main failed; it may be a `push` or `workflow_dispatch` run, and a
    few minutes of lag after a merge is normal), fixing main is your only job this run. Open a `fix/` PR.
 

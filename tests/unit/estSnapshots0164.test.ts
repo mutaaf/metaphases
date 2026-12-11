@@ -38,7 +38,7 @@ describe("0164: the committed bars cover last week", () => {
     for (const s of syms) expect(real.days[day]?.[s], `${day} ${s}`).toBeDefined();
   });
 
-  it("every settled day the file spans: each reported, snapshot-graded row (pr s) has its committed bar", () => {
+  it("every settled day the file spans (to Dec 10): each reported, snapshot-graded row (pr s) has its committed bar", () => {
     // settled-days is mocked empty in unit setup; read the real one from disk.
     const disk = JSON.parse(readFileSync(new URL("../../data/settled-days.json", import.meta.url), "utf8")) as { days: Record<string, EarningsEvent[]> };
     const first = Object.keys(real.days).sort()[0];
@@ -46,7 +46,16 @@ describe("0164: the committed bars cover last week", () => {
     for (const [d, rows] of Object.entries(disk.days)) {
       if (d < first) continue;
       // NIO Dec 1 carries `pr: "s"` with no figures (the report never came): no grade, so no bar needed.
-      for (const e of rows) if (e.pr === "s" && (e.eA != null || e.rA != null) && !real.days[e.sd ?? e.d]?.[e.s]) missing.push(`${d} ${e.s}`);
+      // Review: the span reviewed for 0164 only. A later settle:days run may see a colo snap:est never reached; that is
+      // a ticket, not a red CI on the Keeper's PR.
+      if (d > "2026-12-10") continue;
+      for (const e of rows) {
+        if (e.pr !== "s" || (e.eA == null && e.rA == null)) continue;
+        const bar = real.days[e.sd ?? e.d]?.[e.s];
+        if (!bar) missing.push(`${d} ${e.s}`);
+        // A settled grade on another bar than the committed one is the colo split itself.
+        else if (bar.eE !== (e.eE ?? null)) missing.push(`${d} ${e.s}: settled ${e.eE}, committed ${bar.eE}`);
+      }
     }
     expect(missing).toEqual([]);
   });
@@ -63,8 +72,12 @@ describe("0164: /api/health reports the bars' age", () => {
     expect(estSnapshotsAge(f, "2026-12-08").stale).toBe(true); // 3
     // A run in a quiet week records its day.
     expect(estSnapshotsAge({ ...f, harvested: "2026-12-10" }, "2026-12-11")).toMatchObject({ asOf: "2026-12-10", stale: false });
-    // A future harvest stamp or entry never counts.
+    // A future harvest stamp never counts.
     expect(snapshotsAsOf({ ...f, harvested: "2026-12-20" }, "2026-12-11")).toBe("2026-12-03");
+    // Review: bars harvested ahead don't keep an unrefreshed file fresh as their days arrive. Harvested Dec 4, the
+    // Dec 16 entry has passed by Dec 17, yet nobody has run snap:est for 9 trading days.
+    expect(estSnapshotsAge({ ...f, harvested: "2026-12-04" }, "2026-12-17")).toMatchObject({ asOf: "2026-12-04", stale: true });
+    expect(estSnapshotsAge(real, "2026-12-16")).toMatchObject({ asOf: real.harvested, stale: true }); // Fri → Wed: 3 trading days
     expect(estSnapshotsAge({ days: {} }, "2026-12-11")).toEqual({ name: "est_snapshots", asOf: null, ageDays: null, stale: true });
     expect(validateEstSnapshots({ days: {}, harvested: "Dec 11" })).toEqual(["harvested: not a YYYY-MM-DD day"]);
   });

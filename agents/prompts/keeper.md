@@ -25,7 +25,8 @@ one concern each.
    **Pre-report bars (0158).** Every run, also `npm run snap:est`: it records each upcoming report's estimate in
    `data/est-snapshots.json` (the bar every colo grades a report against; a colo's own snapshot is per-machine), and
    any recent report a colo graded on its own snapshot (`pr: "s"`) that the file lacks. Ship what it wrote in the same
-   `keep/settled-days-*` PR (or its own `keep/est-snapshots-YYYY-MM-DD` PR). A report the file never saw before its
+   `keep/settled-days-*` PR (or its own `keep/est-snapshots-YYYY-MM-DD` PR). Ship it even when the only change is `harvested`
+   (a quiet week): that stamp is what keeps `est_snapshots` fresh in `/api/health` (0164). A report the file never saw before its
    print falls back to per-colo snapshots, so don't skip a run in peak weeks.
 3. **The calendar of facts.** `shared/market.ts` (FOMC dates, NYSE holidays, early closes) must cover at
    least the next 9 months. When the Fed or NYSE publishes next year's schedule, update it with source

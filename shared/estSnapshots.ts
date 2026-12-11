@@ -81,13 +81,14 @@ export function pruneSnapshots(file: EstSnapshotsFile, today: string): void {
  *  days because nothing said the file had stopped growing after #318). */
 export const EST_SNAPSHOT_STALE_TRADING_DAYS = 2;
 
-/** 0164: how current the committed bars are on `today`: the later of the newest day up to today with an entry and the
- *  day `snap:est` last ran (`harvested`; a run in a week with no universe reports adds no entry). Null when neither. */
+/** 0164: how current the committed bars are on `today`: the day `snap:est` last wrote the file (`harvested`), else
+ *  the newest day up to today with an entry. Not the newer of the two: a run harvests bars up to three weeks ahead,
+ *  and those days arriving would keep a file nobody refreshes looking fresh (review). Null when neither. */
 export function snapshotsAsOf(file: EstSnapshotsFile | null | undefined, today: string): string | null {
+  const h = file?.harvested;
+  if (typeof h === "string" && ISO.test(h) && h <= today) return h;
   let best: string | null = null;
   for (const d of Object.keys(file?.days ?? {})) if (ISO.test(d) && d <= today && (!best || d > best)) best = d;
-  const h = file?.harvested;
-  if (typeof h === "string" && ISO.test(h) && h <= today && (!best || h > best)) best = h;
   return best;
 }
 

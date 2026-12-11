@@ -1,3 +1,6 @@
+import { tradingDaysSince } from "./pending";
+import { EST_SNAPSHOT_STALE_TRADING_DAYS, snapshotsAsOf, type EstSnapshotsFile } from "./estSnapshots";
+
 // 0146: how old the committed, weekly-refreshed data files are. Compass said "top 10 holdings as of 2026-11-01" for
 // five weeks because the refresh PR never landed; /api/health now says so, so agents and the operator see it first.
 
@@ -5,9 +8,6 @@
 export const STALE_DATA_DAYS = 10;
 
 export interface DataAge { name: string; asOf: string | null; ageDays: number | null; stale: boolean }
-
-import { tradingDaysSince } from "./pending";
-import { EST_SNAPSHOT_STALE_TRADING_DAYS, snapshotsAsOf, type EstSnapshotsFile } from "./estSnapshots";
 
 const DAY = /^(\d{4}-\d{2}-\d{2})/;
 
