@@ -272,6 +272,20 @@ export function applyPreReport(events: EarningsEvent[], snap: EstSnapshot, nasda
 export const moveEstimatesDisagree = (feedE: number | null | undefined, nqE: number | null | undefined) => fin(feedE) && fin(nqE) && !sameActual(feedE, nqE);
 
 /**
+ * 0161: the feed's own actual for a report, as the calendar's cached row holds it, when the sheet's `symbol=` copy has
+ * none yet (AVGO Dec 9: the row's $3.91, the 8-K's non-GAAP figure, beside Nasdaq's normalized $3.60). Only a figure
+ * that is the feed's and not Nasdaq's: a row on Nasdaq's own pair (`pr: "n"` with no separate `nA`, THO's $0.03 from
+ * `fillMovedFigures`) gives none, and neither does an `eA` within half a cent of Nasdaq's actual (`nqA`), which may be
+ * Nasdaq's figure filled in, and would read the same either way.
+ */
+export function calendarFeedActual(row: Pick<EarningsEvent, "eA" | "pr" | "nA" | "ec"> | null | undefined, nqA: number | null | undefined): number | null {
+  if (!row || !fin(row.eA) || (row.ec && row.ec !== "USD")) return null;
+  if (row.pr === "n" && row.nA === undefined) return null;
+  if (fin(nqA) && Math.abs(row.eA - nqA) < 0.005) return null;
+  return row.eA;
+}
+
+/**
  * 0097: a company-dated row (`o`) the override moved onto `day` from another feed day never met `day`'s pre-report step
  * (`preReportDay` runs per feed day, before `applyToEvents`), so it stayed "Figures pending" after the company reported.
  * Such a row with no figures takes Nasdaq's pair for `day` (pre-report consensus and the actual, one source, `pr: "n"`,

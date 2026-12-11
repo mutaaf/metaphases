@@ -27,7 +27,7 @@ import { ADS_SHARES, adsMemoEntry, adsMemoKey, fromAdsMemo, mergeAdsMemo, onAdsB
 import { isProjected } from "../shared/projected";
 import { buildIcs, cardSvg, quartersFrom, shapeChart, nyDate, type IcsItem } from "../shared/depth";
 import { contestedSession, isContested, pastSession, projectedSession, reactionMove, sessionHabit, typicalMove, usualSession } from "../shared/reaction";
-import { applyPreReport, feedActualsSplit, snapIsBar, epsVerdict, epsJudged, fillMovedFigures, isReit, judgeReaction, matchQuarters, moveEstimatesDisagree, nasdaqHistoryOffBasis, reitEstimateOffBasis, sameActual, nasdaqDayActuals, nasdaqDayEps, needsEpsBasis, periodKey, pickConsensus, sameEpsUnit, type EstSnapshot } from "../shared/compare";
+import { applyPreReport, calendarFeedActual, feedActualsSplit, snapIsBar, epsVerdict, epsJudged, fillMovedFigures, isReit, judgeReaction, matchQuarters, moveEstimatesDisagree, nasdaqHistoryOffBasis, reitEstimateOffBasis, sameActual, nasdaqDayActuals, nasdaqDayEps, needsEpsBasis, periodKey, pickConsensus, sameEpsUnit, type EstSnapshot } from "../shared/compare";
 import { shareEps, yahooSymbol } from "../shared/shareClass";
 import overridesFile from "../data/date-overrides.json" with { type: "json" };
 import settledFile from "../data/settled-sessions.json" with { type: "json" };
@@ -2021,13 +2021,17 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   const qAnchor = recent.length ? { key: periodKey(recent[0].fiscalQtrEnd), reported: newestNq, ...nqSeq } : null;
   const endOf = (date: string, q?: { quarter?: unknown; year?: unknown }) => periodEndOf(qAnchor, date, q);
   const periodOf = (quarter: number, year: number, date: string) => periodWords(endOf(date, { quarter, year })) || `Q${quarter}`;
+  // 0161: a company-dated last report with no snapshot whose `symbol=` copy has no actual yet: the calendar's cached row
+  // for that day may hold the feed's own actual (AVGO's $3.91), which keeps the feed's pair from `movedPair` below.
+  const lastCalRow = usd && lastE?.source && lastE.epsActual == null && lastSnap == null && typeof lastE.date === "string"
+    ? ((await cachedDayRows(lastE.date).catch(() => null)) ?? []).find((x) => x.s === symbol && !x.ns) ?? null : null;
   const isLast = (date: string) => !!lastE && (lastE.date === date
     || (date === newestNq && (lastE.epsActual != null || lastE.epsEstimate != null) && Math.abs(daysApart(lastE.date, date)) <= 3));
   recent.forEach((r, i) => {
     const date = reportedOn(r);
     // One consensus per quarter: Finnhub's (the calendar's) when we have it for this quarter, else Nasdaq's.
     const f = !usd ? undefined
-      : isLast(date) && lastE.epsEstimate != null ? { estimate: lastE.epsEstimate, actual: lastE.epsActual }
+      : isLast(date) && lastE.epsEstimate != null ? { estimate: lastE.epsEstimate, actual: lastE.epsActual ?? calendarFeedActual(lastCalRow, parseFloat(String(r.eps))) }
       // 0096 review: a matched Finnhub quarter whose actual agrees with Nasdaq's is the same basis, so Nasdaq's own
       // pair stands (0094's turnarounds, KSS/M): Finnhub's estimate may have been revised after the print. Finnhub's
       // pair only takes over when the actuals are on different bases (CRWD $0.01 against $0.31).
@@ -2041,7 +2045,9 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     // 0158: a company-dated report the feed has no actual for, and no pre-report snapshot: the calendar fills its row
     // with Nasdaq's pair (0097's `fillMovedFigures`), so the sheet reads that pair too, never the feed's estimate against
     // Nasdaq's actual. A feed estimate that isn't Nasdaq's figure leaves it ungraded on both ("basis differs").
-    const movedPair = usd && isLast(date) && !!lastE.source && lastSnap == null && lastE.epsActual == null && f != null && Number.isFinite(parseFloat(String(r.eps)));
+    // 0161: only when the feed has no actual for the report anywhere (the calendar's cached row included): a known feed
+    // actual keeps the feed's pair, as for a report the company didn't date (AVGO $3.91, never Nasdaq's unprinted $3.60 alone).
+    const movedPair = usd && isLast(date) && !!lastE.source && lastSnap == null && f != null && f.actual == null && Number.isFinite(parseFloat(String(r.eps)));
     if (movedPair) pick = pickConsensus(nq, undefined);
     const movedOff = movedPair && moveEstimatesDisagree(typeof f?.estimate === "number" ? f.estimate : null, Number.isFinite(parseFloat(String(nq.estimate))) ? parseFloat(String(nq.estimate)) : null);
     // 0049: an actual on another basis from its estimate gets no surprise; Nasdaq's consensus stands in when it matches.
