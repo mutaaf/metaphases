@@ -2047,7 +2047,8 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     // Nasdaq's actual. A feed estimate that isn't Nasdaq's figure leaves it ungraded on both ("basis differs").
     // 0161: only when the feed has no actual for the report anywhere (the calendar's cached row included): a known feed
     // actual keeps the feed's pair, as for a report the company didn't date (AVGO $3.91, never Nasdaq's unprinted $3.60 alone).
-    const movedPair = usd && isLast(date) && !!lastE.source && lastSnap == null && f != null && f.actual == null && Number.isFinite(parseFloat(String(r.eps)));
+    const movedPair = usd && isLast(date) && !!lastE.source && lastSnap == null && lastE.epsActual == null && f != null && (lastE.epsEstimate == null || f.actual == null) && Number.isFinite(parseFloat(String(r.eps)));
+    // Review: with no feed estimate, `f` is the `stock/earnings` quarter (always an actual): that branch stays as 0158 had it.
     if (movedPair) pick = pickConsensus(nq, undefined);
     const movedOff = movedPair && moveEstimatesDisagree(typeof f?.estimate === "number" ? f.estimate : null, Number.isFinite(parseFloat(String(nq.estimate))) ? parseFloat(String(nq.estimate)) : null);
     // 0049: an actual on another basis from its estimate gets no surprise; Nasdaq's consensus stands in when it matches.
