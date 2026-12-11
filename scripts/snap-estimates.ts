@@ -39,6 +39,7 @@ const file: EstSnapshotsFile = JSON.parse(readFileSync(FILE, "utf8"));
 const report: string[] = [];
 const conflicts: string[] = [];
 let wrote = 0;
+let silentWeeks = 0;
 // Monday-to-Sunday chunks, as the client asks.
 const start = addDays(today, -EST_HARVEST_DAYS);
 for (let mon = addDays(start, 1 - new Date(start + "T12:00:00Z").getUTCDay()); mon <= addDays(today, AHEAD); mon = addDays(mon, 7)) {
@@ -57,6 +58,7 @@ for (let mon = addDays(start, 1 - new Date(start + "T12:00:00Z").getUTCDay()); m
     n += harvestSnapshots(file, r.events, today).length;
   }
   wrote += n;
+  if (!colos.size) silentWeeks++;
   report.push(`${mon} → ${sun}: ${n} entr${n === 1 ? "y" : "ies"} written, colos ${[...colos].join("/") || "none answered"}`);
 }
 pruneSnapshots(file, today);
@@ -64,7 +66,11 @@ const errs = validateEstSnapshots(file);
 if (errs.length) { console.error(errs.slice(0, 20).join("\n")); process.exit(1); }
 const days = Object.keys(file.days).sort();
 // One day per line block, one symbol per line, sorted, so a review sees each bar.
-const body = `{\n  "_readme": ${JSON.stringify(file._readme ?? "")},\n  "days": {${days.length ? "\n" : ""}${days.map((d) => `    ${JSON.stringify(d)}: {\n${Object.keys(file.days[d]).sort().map((s) => `      ${JSON.stringify(s)}: ${JSON.stringify(file.days[d][s])}`).join(",\n")}\n    }`).join(",\n")}${days.length ? "\n  " : ""}}\n}\n`;
+// 0164: the run's day, so /api/health can tell a week with no reports from a missed run. Only when every week answered:
+// a run that couldn't read production must not reset the health clock (review).
+if (!flag("dry") && !silentWeeks) file.harvested = today;
+if (silentWeeks) console.log(`${silentWeeks} week(s) never answered: \`harvested\` left at ${file.harvested ?? "none"}`);
+const body = `{\n  "_readme": ${JSON.stringify(file._readme ?? "")},\n${file.harvested ? `  "harvested": ${JSON.stringify(file.harvested)},\n` : ""}  "days": {${days.length ? "\n" : ""}${days.map((d) => `    ${JSON.stringify(d)}: {\n${Object.keys(file.days[d]).sort().map((s) => `      ${JSON.stringify(s)}: ${JSON.stringify(file.days[d][s])}`).join(",\n")}\n    }`).join(",\n")}${days.length ? "\n  " : ""}}\n}\n`;
 console.log(report.join("\n"));
 if (conflicts.length) console.log(`colos with another snapshot (the file's stays):\n${[...new Set(conflicts)].join("\n")}`);
 if (flag("dry")) console.log(`snap-estimates: dry run, ${wrote} entr${wrote === 1 ? "y" : "ies"} not written`);

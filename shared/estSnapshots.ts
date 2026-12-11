@@ -9,6 +9,8 @@ import type { EstSnapshot } from "./compare";
 
 export interface EstSnapshotsFile {
   _readme?: string;
+  /** 0164: the NY day `npm run snap:est` last wrote the file, so `/api/health` can tell a quiet week from a missed run. */
+  harvested?: string;
   /** The day whose `EST` key holds the estimate (a company-dated row's feed day, `sd`, else its own) → symbol → the
    *  feed's estimates as they stood before the print. */
   days: Record<string, EstSnapshot>;
@@ -75,9 +77,25 @@ export function pruneSnapshots(file: EstSnapshotsFile, today: string): void {
   for (const d of Object.keys(file.days)) if (d < edge) delete file.days[d];
 }
 
+/** 0164: a missed refresh shows in `/api/health` after this many trading days (LULU and GME split by colo for three
+ *  days because nothing said the file had stopped growing after #318). */
+export const EST_SNAPSHOT_STALE_TRADING_DAYS = 2;
+
+/** 0164: how current the committed bars are on `today`: the day `snap:est` last wrote the file (`harvested`), else
+ *  the newest day up to today with an entry. Not the newer of the two: a run harvests bars up to three weeks ahead,
+ *  and those days arriving would keep a file nobody refreshes looking fresh (review). Null when neither. */
+export function snapshotsAsOf(file: EstSnapshotsFile | null | undefined, today: string): string | null {
+  const h = file?.harvested;
+  if (typeof h === "string" && ISO.test(h) && h <= today) return h;
+  let best: string | null = null;
+  for (const d of Object.keys(file?.days ?? {})) if (ISO.test(d) && d <= today && (!best || d > best)) best = d;
+  return best;
+}
+
 export function validateEstSnapshots(file: EstSnapshotsFile): string[] {
   const errs: string[] = [];
   if (!file || typeof file.days !== "object" || Array.isArray(file.days)) return ["days must be an object"];
+  if (file.harvested !== undefined && (typeof file.harvested !== "string" || !ISO.test(file.harvested))) errs.push("harvested: not a YYYY-MM-DD day");
   for (const [d, m] of Object.entries(file.days)) {
     if (!ISO.test(d)) errs.push(`${d}: not a YYYY-MM-DD day`);
     if (!m || typeof m !== "object" || Array.isArray(m)) { errs.push(`${d}: must map symbols to estimates`); continue; }

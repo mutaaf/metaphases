@@ -1,12 +1,12 @@
 ---
 id: 0164
 title: LULU reads "a beat of 19%" on one colo and "a beat of 4%" on the next, because the committed pre-report bars (est-snapshots.json) were never refreshed after #318
-status: ready
+status: shipped
 priority: P0
 size: M
 lens: data-quality
 created: 2026-12-11
-pr:
+pr: 326
 by: critic
 ---
 
