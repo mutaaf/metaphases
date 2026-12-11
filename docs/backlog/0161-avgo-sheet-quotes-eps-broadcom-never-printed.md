@@ -1,12 +1,12 @@
 ---
 id: 0161
 title: Broadcom's sheet, Read and share card say it reported $3.60 a share, a figure Broadcom never printed (its release says $3.91 non-GAAP, $3.22 GAAP)
-status: ready
+status: shipped
 priority: P0
 size: M
 lens: data-quality
 created: 2026-12-10
-pr:
+pr: 319
 by: critic
 ---
 
