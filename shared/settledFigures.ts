@@ -32,11 +32,23 @@ export interface SettledFigure {
   /** 0152 sweep: the release's own total revenue, in `currency` units (WMB "Total revenues 3,223" → 3223000000).
    *  Without it a settled report shows no revenue actual (the feed's figure is the vendor's, 0139 bounce 2). */
   rev?: number;
+  /** 0162: the release's own diluted EPS when `eps` (the like-for-like figure the consensus is set on) isn't printed as
+   *  such: Costco's release says $5.66 a share and names $0.73 of one-offs, so the Street's ex-items $4.93 is graded.
+   *  Every surface that quotes `eps` names this beside it; nothing ever grades it. To the cent, never equal to `eps`. */
+  printed?: number;
+  /** 0162: with `printed`, what `eps` leaves out, in plain words for a first-time investor ("one-time tax benefits and
+   *  tariff refunds"). Read as "$4.93 excluding …". */
+  excludes?: string;
   note?: string;
 }
 export type SettledFigures = Record<string, SettledFigure[]>;
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
+
+/** 0162: the release's printed EPS beside a graded figure that isn't it, for the surfaces that quote `eps`. */
+export interface PrintedEps { printed: number; excludes: string }
+export const printedOf = (f: SettledFigure | undefined): PrintedEps | undefined =>
+  f && typeof f.printed === "number" && f.printed !== f.eps && f.excludes ? { printed: f.printed, excludes: f.excludes } : undefined;
 const ACCESSION = /^\d{10}-\d{2}-\d{6}$/;
 
 /** The settled EPS of `sym`'s report on `date`, once that day has come. */
@@ -66,7 +78,10 @@ export function settledRow<T extends Partial<EarningsEvent>>(e: T, f: SettledFig
   const { nA: _nA, nE: _nE, ob: _ob, fu: _fu, od: _od, pf: _pf, nx: _nx, pr: _pr, ec: ec, ...rest } = e;
   // A revenue estimate in the pair's other currency (none today: Nasdaq's dollar pair drops it) never stays beside it.
   const sameCur = (ec ?? home) === f.currency;
-  return { ...rest, eA: f.eps, eE: f.est, rA: f.rev ?? null, ...(sameCur ? {} : { rE: null }), ...(f.currency !== home ? { ec: f.currency } : {}) } as T;
+  const { pA: _pA, ...base } = rest as typeof rest & { pA?: number };
+  // 0162: the release's printed figure travels with the graded one (the day drawer names it under the actual).
+  const p = printedOf(f);
+  return { ...base, eA: f.eps, eE: f.est, rA: f.rev ?? null, ...(p ? { pA: p.printed } : {}), ...(sameCur ? {} : { rE: null }), ...(f.currency !== home ? { ec: f.currency } : {}) } as T;
 }
 
 /**
@@ -114,6 +129,14 @@ export function validateFigures(raw: unknown, today: string): string[] {
       if (typeof v.filing !== "string" || !ACCESSION.test(v.filing)) bad("filing must be the 6-K or 8-K accession number (0001193125-26-484394)");
       if (typeof v.source !== "string" || !/^https:\/\/[^\s]+\.[^\s]+/.test(v.source)) bad("source must be an https URL of the release or filing");
       if (v.rev !== undefined && (typeof v.rev !== "number" || !Number.isFinite(v.rev) || v.rev <= 0 || v.rev < 1e5)) bad("rev must be the release's total revenue in currency units (3223000000, not 3,223 millions)");
+      // 0162: a printed figure beside the graded one has to be checkable in the filing, and say what the graded one excludes.
+      if (v.printed !== undefined || v.excludes !== undefined) {
+        if (typeof v.printed !== "number" || !Number.isFinite(v.printed)) bad("printed must be the release's diluted EPS, a number");
+        else if (Math.abs(Math.round(v.printed * 100) - v.printed * 100) > 1e-6) bad("printed must be the release's figure, to the cent");
+        else if (v.printed === v.eps) bad("printed is the graded eps: leave it out");
+        if (typeof v.excludes !== "string" || !v.excludes.trim() || v.excludes.length > 70) bad("excludes must say in a few plain words what eps leaves out");
+        if (typeof v.source !== "string" || !/^https:\/\/www\.sec\.gov\//.test(v.source)) bad("a printed figure's source must be the filing on sec.gov");
+      }
       if (typeof v.checked !== "string" || !ISO.test(v.checked)) bad("checked must be YYYY-MM-DD");
       else if (v.checked < v.date) bad("checked before the report came out");
       else if (v.checked > today) bad(`checked ${v.checked} is in the future`);

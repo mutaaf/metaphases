@@ -40,6 +40,7 @@ function JustReported({ j, today }: { j: NonNullable<TickerResponse["justReporte
         <div><dt><Term k="surprise">Result</Term></dt><dd className={`${res.tone}${/\d/.test(res.text) ? "" : " jr-word"}`} data-testid="jr-result">{res.why ? <Term k="notgraded">{res.text}</Term> : res.text}</dd></div>
       </dl>
       {jv.act != null && <p className="muted small rx-basis" data-testid="jr-pair">{epsIn(j.epsA, j.currency)} is our data feed's figure. On the estimate's basis (Nasdaq's figures) it was {epsIn(jv.act, j.currency)} against {epsIn(jv.est, j.currency)}, and that's the result shown.</p>}
+      {j.printed != null && j.epsA != null && <p className="muted small rx-basis" data-testid="jr-printed">{epsIn(j.epsA, j.currency)} excludes {j.excludes ?? "one-time items"}. The company's release says {epsIn(j.printed, j.currency)} a share; the estimate is set without those items, so {epsIn(j.epsA, j.currency)} is the figure judged.</p>}
       {res.why && <p className="muted small rx-basis" data-testid="jr-waiting">{res.why}</p>}
       {jv.fx && <p className="muted small rx-basis" data-testid="jr-currency">The result is in {currencyName(j.ac)} and the estimate in {currencyName(j.currency)}, so we don't call it a beat or a miss.</p>}
       {jv.v === "not-comparable" && !jv.fx && <p className="muted small rx-basis" data-testid="jr-basis"><Term k="epsbasis">EPS basis differs from the estimate</Term> (for example FFO or adjusted earnings against net income), so we don't call it a beat or a miss.</p>}
@@ -98,13 +99,15 @@ function Reactions({ history, expected, usd, reit = false }: { history: Reaction
           {history.map((r) => (
             <tr key={r.date}>
               <td><Phase h={r.session} size={10} /> {r.date.length === 10 ? `${new Date(r.date + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" })} ’${r.date.slice(2, 4)}` : periodText(r.period)}</td>
-              <td>{rowEps(r, r.epsE)} → <b>{rowEps(r, r.epsA)}</b></td>
+              <td>{rowEps(r, r.epsE)} → <b title={r.printed != null ? `Excludes ${r.excludes ?? "one-time items"}. The company's release says ${rowEps(r, r.printed)} a share.` : undefined} data-testid={r.printed != null ? "rx-printed" : undefined}>{rowEps(r, r.epsA)}{r.printed != null && <sup>*</sup>}</b></td>
               <td data-tone={historyTone(r) ?? undefined} className={{ beat: "pos", miss: "neg", inline: "", none: "" }[historyTone(r) ?? "none"]}>{r.basis ? <span className="muted" title="The actual isn't on the same basis as the estimate">basis differs</span> : surpriseWords(r) ?? surpriseCell(r.surprisePct)}</td>
               <td className={r.move == null ? "" : r.move >= 0 ? "pos" : "neg"}>{pct(r.move)}</td>
             </tr>
           ))}
         </tbody>
       </table>
+      {/* 0162: a graded figure the release doesn't print as such is footnoted where everyone can read it, not only in a title. */}
+      {history.filter((r) => r.printed != null).map((r) => <p key={r.date} className="muted small rx-basis" data-testid="rx-printed-note">* {rowEps(r, r.epsA)} excludes {r.excludes ?? "one-time items"}; the company's release says {rowEps(r, r.printed)} a share, including them.</p>)}
       {history.some((r) => r.why === "fx") && <p className="muted small rx-basis" data-testid="rx-fxbasis">"basis differs" on the older reports: Nasdaq's latest US-dollar result doesn't match the company's own, converted to dollars, so Nasdaq's older dollar figures aren't counted as beats or misses or in the beat record.</p>}
       {history.some((r) => r.basis && r.why !== "fx") && <p className="muted small rx-basis" data-testid="rx-epsbasis">"basis differs": <Term k="epsbasis">EPS basis differs from the estimate</Term> ({basisFootnote(reit)}), so that quarter isn't a beat or a miss and isn't in the beat record.</p>}
       {history.some((r) => r.move == null && !r.session && r.date.length === 10) && <p className="muted small rx-basis">"—" means no feed says whether that report came before the open or after the close, so we don't guess which day it moved.</p>}
