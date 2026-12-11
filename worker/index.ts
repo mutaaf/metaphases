@@ -1617,11 +1617,11 @@ const MIN_BEAT_RECORD = 2;
 /**
  * The finished sheet, edge-cached for 5 minutes: sheets, share pages and OG cards all read one small JSON.
  * 0043: a sheet that lost its date or history to a rate limit is cached for 30 s only, and the last good copy
- * (`tk:stale:v17:SYM`, 24 h) stands in for it, marked as an earlier read. `ttl` is what both cache layers use. Bumped for 0139 (copies from before it carry BMO/BNS feed actuals as a beat; v14: RY/TD/CM and any unsettled non-dollar feed actual; v15: Nasdaq's dollar pair as CM/RY's beat; v16: 0149, copies from before it quote CHWY's GAAP estimate unlabelled; v17: 0151, copies from before it count in-line reports as beats or misses), 0106 (copies from before it carry Finnhub's raw cap label) and 0073 (the cap scaled to the last close, with `capAt`).
+ * (`tk:stale:v17:SYM`, 24 h) stands in for it, marked as an earlier read. `ttl` is what both cache layers use. Bumped for 0139 (copies from before it carry BMO/BNS feed actuals as a beat; v14: RY/TD/CM and any unsettled non-dollar feed actual; v15: Nasdaq's dollar pair as CM/RY's beat; v16: 0149, copies from before it quote CHWY's GAAP estimate unlabelled; v17: 0151, copies from before it count in-line reports as beats or misses; v18: 0162, copies from before it quote Costco's $4.93 without the $5.66 its release prints), 0106 (copies from before it carry Finnhub's raw cap label) and 0073 (the cap scaled to the last close, with `capAt`).
  */
 async function tickerEntry(symbol: string, env: Env, ctx: ExecutionContext): Promise<{ data: TickerResponse; ttl: number }> {
   const key = new Request(`https://cache.metaphases.internal/${encodeURIComponent(`tk:v12:${symbol}`)}`);
-  const staleKey = new Request(`https://cache.metaphases.internal/${encodeURIComponent(`tk:stale:v17:${symbol}`)}`);
+  const staleKey = new Request(`https://cache.metaphases.internal/${encodeURIComponent(`tk:stale:v18:${symbol}`)}`);
   const hit = await caches.default.match(key);
   if (hit) { const data = (await hit.json()) as TickerResponse; return { data, ttl: sheetTtl(data) }; }
   const built = await buildTicker(symbol, env, ctx);
@@ -2310,10 +2310,10 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   // ($5.66), in the same line that quotes it, so a reader who sees $5.66 in the news knows both are true.
   const printedNow = ((): PrintedEps | undefined => {
     const r = reported ?? latest;
-    const f = r && r.eA != null ? settledEps(FIGURES, symbol, r.date, today) : undefined;
+    const f = r && r.eA != null ? settledNearDay(symbol, r.date, today) : undefined; // ±1 day, as the history row matches
     return f && f.currency === currency && r!.eA === f.eps ? printedOf(f) : undefined;
   })();
-  if (printedNow && read.length) read[read.length - 1] = `${read[read.length - 1]} That ${epsIn((reported ?? latest)!.eA, currency)} excludes ${printedNow.excludes}; ${name}'s release says ${epsIn(printedNow.printed, currency)} a share, the figure most headlines quote.`;
+  if (printedNow && read.length) read[read.length - 1] = `${read[read.length - 1]} That ${epsIn((reported ?? latest)!.eA, currency)} excludes ${printedNow.excludes}; ${name}'s release says ${epsIn(printedNow.printed, currency)} a share, including them.`;
   // 0149: the estimate a just-reported quarter was judged against was on another basis from the company's headline EPS.
   { const eb = ffo ? undefined : estimateBasis(EPS_BASIS, symbol); const jr = reported && tradingDaysSince(reported.date, today) <= JUST_DAYS ? reported : latest; if (eb && jr && !jr.ob && jr.eE != null && jr.eA != null) read.push(`The ${epsIn(jr.eE, currency)} estimate it was measured against is on ${eb.estimate === "gaap" ? "GAAP (official)" : "adjusted"} earnings a share. ${name} headlines ${eb.headline === "adjusted" ? "adjusted EPS" : "GAAP EPS"}, a different figure, so its headline number and this estimate aren't like for like.`); }
   // 0139: a figure settled from the release says where it came from.

@@ -56,8 +56,8 @@ describe("0162 share copy names both figures", () => {
     expect(d).toContain("$4.93 EPS vs $5.02 expected ($4.93 excludes one-time tax benefits and tariff refunds; the release says $5.66)");
   });
   it("og:title and the share card name the printed figure", () => {
-    expect(tickerShareTitle("COST", "Costco", null, j)).toBe("COST reported Q1: $4.93 a share ex one-offs ($5.66 as printed) vs $5.02 expected · Metaphases");
-    expect(reportedCard(sheet, "2026-12-11")).toEqual({ headline: "Reported Q1 Thu, Dec 10 · release says $5.66", stat: { label: "EPS EX ONE-OFFS", value: "$4.93" } });
+    expect(tickerShareTitle("COST", "Costco", null, j)).toBe("COST reported Q1: $4.93 a share excluding one-time items ($5.66 including them) vs $5.02 expected · Metaphases");
+    expect(reportedCard(sheet, "2026-12-11")).toEqual({ headline: "Reported Q1 Thu, Dec 10 · release says $5.66", stat: { label: "EPS EXCL. ONE-TIME ITEMS", value: "$4.93" } });
   });
   it("a report with no printed figure reads as before", () => {
     const { printed: _p, excludes: _x, ...plain } = j;
@@ -80,13 +80,15 @@ let waits: Promise<unknown>[] = [];
 const ctx = { waitUntil: (p: Promise<unknown>) => { waits.push(p); }, passThroughOnException() {} } as any;
 const CAL = (k: string) => `https://cache.metaphases.internal/${encodeURIComponent(k)}`;
 const nqh = (fiscalQtrEnd: string, dateReported: string, eps: number, consensusForecast: string) => ({ fiscalQtrEnd, dateReported, eps, consensusForecast, percentageSurprise: "0" });
-const NQ = [nqh("Aug 2026", "9/24/2026", 6.6, "6.48"), nqh("May 2026", "5/28/2026", 4.6, "4.5"), nqh("Feb 2026", "3/5/2026", 4.4, "4.3"), nqh("Nov 2025", "12/11/2025", 4.5, "4.27")];
+let NQ: any[] = [];
+const NQ_BASE = [nqh("Aug 2026", "9/24/2026", 6.6, "6.48"), nqh("May 2026", "5/28/2026", 4.6, "4.5"), nqh("Feb 2026", "3/5/2026", 4.4, "4.3"), nqh("Nov 2025", "12/11/2025", 4.5, "4.27")];
 const fh = (period: string, quarter: number, year: number, actual: number, estimate: number) => ({ period, quarter, year, actual, estimate, surprisePercent: ((actual - estimate) / Math.abs(estimate)) * 100, symbol: "COST" });
 const FH = [fh("2026-08-31", 4, 2026, 6.6, 6.48), fh("2026-05-31", 3, 2026, 4.6, 4.5), fh("2026-02-28", 2, 2026, 4.4, 4.3)];
 const COST_ROW = { s: "COST", d: "2026-12-10", h: "amc", q: 1, y: 2027, eE: 5.0201, eA: 4.93, rE: 75976096176, rA: 75767000000, t: 1, pr: "s" } as Partial<EarningsEvent>;
 
 beforeEach(() => {
   waits = [];
+  NQ = NQ_BASE;
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-11T20:00:00Z"));
   const cache = new MemCache();
@@ -135,6 +137,14 @@ describe("0162 through the worker: Costco's $4.93 always stands beside the $5.66
     const r = await json("/api/ticker/COST");
     const og = tickerShareDesc(r.profile?.name ?? "Costco Wholesale Corp", r);
     expect(og).toContain("$4.93 EPS vs $5.02 expected ($4.93 excludes one-time tax benefits and tariff refunds; the release says $5.66)");
-    expect(tickerShareTitle("COST", "Costco", r.next, r.justReported)).toContain("$5.66 as printed");
+    expect(tickerShareTitle("COST", "Costco", r.next, r.justReported)).toContain("$5.66 including them");
+  });
+  it("review: once Nasdaq lists the report a day off (Dec 11 for an after-close print), the Read and the history row still name $5.66", async () => {
+    NQ = [nqh("Nov 2026", "12/11/2026", 4.93, "5.02"), ...NQ_BASE];
+    const r = await json("/api/ticker/COST");
+    expect(r.read.join(" ")).toContain("release says $5.66 a share");
+    const h = (r.history as any[]).find((x) => Math.abs(Date.parse(x.date) - Date.parse("2026-12-10")) <= 864e5 && x.epsA === 4.93);
+    expect(h).toMatchObject({ epsA: 4.93, printed: 5.66 });
+    if (r.justReported) expect(r.justReported.printed).toBe(5.66);
   });
 });

@@ -69,7 +69,7 @@ export const printedNote = (j: { epsA: number | null; currency?: string; printed
 export function reportedCard(d: Pick<TickerResponse, "next" | "justReported">, today: string): { headline: string; stat: { label: string; value: string } } | null {
   const j = d.justReported;
   // 0162: a graded figure the release doesn't print (Costco's ex-items $4.93) is labelled so, and the card names the printed one.
-  if (j && j.printed != null && j.epsA != null) return { headline: `Reported Q${j.quarter} ${j.date === today ? "today" : shortDay(j.date)} · release says ${epsIn(j.printed, j.currency)}`, stat: { label: "EPS EX ONE-OFFS", value: epsIn(j.epsA, j.currency) } };
+  if (j && j.printed != null && j.epsA != null) return { headline: `Reported Q${j.quarter} ${j.date === today ? "today" : shortDay(j.date)} · release says ${epsIn(j.printed, j.currency)}`, stat: { label: "EPS EXCL. ONE-TIME ITEMS", value: epsIn(j.epsA, j.currency) } };
   if (j) return { headline: `Reported Q${j.quarter} ${j.date === today ? "today" : shortDay(j.date)}`, stat: { label: "EPS ACTUAL", value: j.epsA != null ? epsIn(j.epsA, j.ac ?? j.currency) : "—" } };
   if (d.next?.status === "results-pending") return { headline: `Q${d.next.quarter} results expected, none in yet`, stat: { label: `${estWord(d.next).toUpperCase()}EPS EST GOING IN`, value: d.next.epsE != null && !d.next.epsBasis ? epsIn(d.next.epsE, d.next.currency) : "—" } };
   // 0083: neither a report day nor an upcoming one: say only what's known.
