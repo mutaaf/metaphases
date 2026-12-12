@@ -2,6 +2,7 @@
 // quarterly series and the share-card SVG. Shared by the worker and the client, and unit-tested.
 import type { EarningsEvent, Quarter, Reaction, Session } from "./types";
 import { epsIn } from "./currency";
+import { recordStat } from "./reported";
 import { epsJudged, epsVerdict, revenueBeatRate } from "./compare";
 
 // ── Chart ──────────────────────────────────────────────────────────────
@@ -199,7 +200,7 @@ export function cardSvg(d: CardData): string {
 <line x1="76" y1="440" x2="1124" y2="440" stroke="#c6c0b1" stroke-width="2"/>
 ${d.stat ? stat(80, d.stat.label, d.stat.value) : stat(80, d.estTag && d.epsE != null ? `STREET ${d.estTag.toUpperCase()} EPS EST` : "STREET EPS EST", d.epsE != null ? epsIn(d.epsE, d.cur) : "—")}
 ${stat(440, "TYPICAL MOVE", d.move != null ? `±${d.move.toFixed(1)}%` : "—")}
-${stat(780, d.inLine && d.beats != null && d.total ? `BEATS · ${d.inLine} IN LINE` : "BEAT RECORD", d.beats != null && d.total ? `${d.beats} of ${d.total}` : "—")}
+${(() => { const r = recordStat(d.beats, d.total, d.inLine); return stat(780, r?.label ?? "BEAT RECORD", r?.value ?? "—"); })()}
 ${phaseGlyph(d.session, 1030, 205, 80, "#2346d8")}
 <text x="1124" y="588" text-anchor="end" font-family="Martian Mono" font-size="16" letter-spacing="3" fill="#2346d8">MUTAAFAZIZ.COM/METAPHASES</text>
 </svg>`;

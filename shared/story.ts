@@ -2,6 +2,7 @@
 // the worker rasterizes them with resvg-wasm (worker/og.ts). Same brand as the 1200×630 card.
 import type { Session } from "./types";
 import { epsIn } from "./currency";
+import { recordStat } from "./reported";
 
 const xml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const INK = "#111114", PAPER = "#edeae2", ACCENT = "#2346d8", MUTED = "#6b675e";
@@ -56,7 +57,7 @@ ${lines(wrap(d.does, 34), 96, 770, 40, 54, `font-family="Schibsted Grotesk" fill
 ${lines(wrap(d.headline ?? `Reports ${d.when}`, 26), 96, 960, 72, 80, `font-family="Instrument Serif" font-style="italic" fill="${ACCENT}"`)}
 ${d.stat ? stat(1180, d.stat.label, d.stat.value) : stat(1180, "WALL STREET EXPECTS", d.epsE != null ? `${epsIn(d.epsE, d.cur)} a share${d.estTag ? ` (${d.estTag})` : ""}` : "—")}
 ${stat(1350, "USUALLY MOVES", d.move != null ? `±${d.move.toFixed(1)}%` : "—")}
-${stat(1520, `QUALITY GRADE · BEAT RECORD${d.inLine && d.beats != null && d.total ? ` · ${d.inLine} IN LINE` : ""}`, `${d.grade ?? "—"} · ${d.beats != null && d.total ? `${d.beats} of ${d.total}` : "—"}`)}`;
+${(() => { const r = recordStat(d.beats, d.total, d.inLine); return stat(1520, `QUALITY GRADE · ${r?.label.replace(/^BEATS · /, "BEAT RECORD · ").replace("ONE GRADED REPORT", "ONE REPORT") ?? "BEAT RECORD"}`, `${d.grade ?? "—"} · ${r?.value ?? "—"}`); })()}`;
   return frame("This week's report", body);
 }
 

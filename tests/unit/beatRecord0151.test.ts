@@ -35,7 +35,7 @@ describe("historyTone / beatRecord: the record counts by the chips' rule (0151)"
     const r = beatRecord([h(1.1133, 1.11, -0.2964), h(0.9422, 0.94, -0.2335), h(0.8076, 0.8, -0.941), h(0.62, 0.66, 6.4516)]);
     expect(r).toEqual({ beats: 1, inLine: 2, misses: 1, total: 4 });
     expect(recordLine(r)).toBe("It has beaten the estimate in 1 of its last 4 reports, and come in line with it in 2.");
-    expect(recordShort(r)).toBe("1 of its last 4, 2 in line");
+    expect(recordShort(r)).toBe("beat 1 of its last 4, 2 in line");
     expect(recordLine({ beats: 3, total: 4, inLine: 0 })).toBe("It has beaten the estimate in 3 of its last 4 reports.");
   });
   it("the unfurl names the in-line reports", () => {
@@ -120,6 +120,16 @@ describe("worker /api/ticker: the record agrees with the history's chips (0151)"
     const track = r.setup.factors.find((f: any) => f.key === "track");
     expect(track.score).toBeNull();
     expect(track.why).toMatch(/came in line/);
+  });
+
+  it("0169: one graded report among four (GME): the Read says it in words, never '0 of its last 1'", async () => {
+    surprises = surprises.map((x, i) => (i === 0 ? { ...x, actual: x.estimate, surprisePercent: 0 } : { ...x, estimate: null, surprisePercent: null }));
+    nqSurprise = [row("Oct 2026", "12/1/2026", 1.1133, "1.1133"), row("Jul 2026", "8/27/2026", 0.94, "N/A"), row("Apr 2026", "5/27/2026", 0.8, "N/A"), row("Jan 2026", "3/5/2026", 0.66, "N/A")];
+    const r = (await (await get("/api/ticker/MRVL")).json()) as any;
+    expect(r.beatRate).toEqual({ beats: 0, total: 1, inLine: 1, of: 4 });
+    expect(r.read).toContain("Only one of its last 4 reports has an estimate we can grade it against, and that one came in line with it.");
+    expect(JSON.stringify(r.read)).not.toMatch(/of its last [01]\b/);
+    expect(r.setup.factors.find((f: any) => f.key === "track")?.why).toBe("Only one recent report could be graded against the estimate, so there's no beat-or-miss habit to judge.");
   });
 
   it("MRVL: 1 beat, 2 in line, 1 miss; The Read and the unfurl say so", async () => {

@@ -121,7 +121,7 @@ describe("worker /api/ticker (0094)", () => {
     ];
     const r = await get("/api/ticker/CRM");
     expect(r.history.find((h: any) => h.date === "2026-08-26").basis).toBe("differs");
-    expect(r.beatRate).toEqual({ beats: 1, total: 1 });
+    expect(r.beatRate).toEqual({ beats: 1, total: 1, of: 2 });
   });
 
   it("a Finnhub figure for the quarter makes it a cross-feed pair: the band still applies", async () => {

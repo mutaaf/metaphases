@@ -2223,7 +2223,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   // so the record is the reports before it and says so, and The Read never calls the older row "last quarter".
   const justOut = reported && tradingDaysSince(reported.date, today) <= JUST_DAYS ? reported : null;
   const unlisted = justOut && justOut.eA == null && !history.some((h) => h.date.length === 10 && Math.abs(daysApart(h.date, justOut.date)) <= 3 && h.epsA != null) ? justOut : null;
-  const beatRate = record.total && !fhDown && surprises != null ? { beats: record.beats, total: record.total, ...(record.inLine ? { inLine: record.inLine } : {}), ...(unlisted ? { before: unlisted.date } : {}) } : null;
+  const beatRate = record.total && !fhDown && surprises != null ? { beats: record.beats, total: record.total, ...(record.inLine ? { inLine: record.inLine } : {}), ...(unlisted ? { before: unlisted.date } : {}), ...(record.total === 1 ? (() => { const of = history.filter((h) => h.epsA != null).length; return of > 1 ? { of } : {}; })() : {}) } : null;
   // 0151: the setup grade's track record is beats over the reports that were a beat or a miss; in-line reports are
   // left out of it (neither), and it waits for MIN_BEAT_RECORD such reports.
   const decided = record.beats + record.misses;
@@ -2247,7 +2247,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   // the sheet, so "50%" beside "1/4 beats · 2 in line" reads as beats over beats and misses.
   if (record.inLine) setup.factors = setup.factors.map((f) => f.key !== "track" ? f : {
     ...f,
-    ...(decided < MIN_BEAT_RECORD ? { why: "Its recent reports mostly came in line with the estimate, so there's no beat-or-miss habit to judge." } : {}),
+    ...(decided < MIN_BEAT_RECORD ? { why: record.total === 1 ? "Only one recent report could be graded against the estimate, so there's no beat-or-miss habit to judge." : "Its recent reports mostly came in line with the estimate, so there's no beat-or-miss habit to judge." } : {}),
     inputs: f.inputs.map((i) => (i.label === "Beat rate" ? { ...i, label: "Beat rate (in line left out)" } : i)),
   });
 
