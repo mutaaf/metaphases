@@ -1,7 +1,7 @@
 ---
 id: 0167
 title: Oracle's sheet grades last quarter on $1.63, a figure Oracle never printed ($1.92 non-GAAP, $1.56 GAAP); settle it before Monday's Dec 14 report
-status: shipped
+status: in-progress
 priority: P1
 size: S
 lens: data-quality

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker from "../../worker/index";
 import figuresFile from "../../data/settled-figures.json" with { type: "json" };
 import { validateFigures } from "../../shared/settledFigures";
+import { tickerShareDesc } from "../../shared/reported";
 
 // 0167: the critic's 2026-12-12 07:00 check. Oracle reports Dec 14, and its sheet graded last quarter (Sep 10) on Nasdaq's
 // $1.63 against $1.39, a figure Oracle's 8-K never prints (GAAP $1.56, non-GAAP $1.92), and counted it in the beat
@@ -84,7 +85,12 @@ describe("0167 through the worker: Oracle's history quotes only figures its rele
     expect(read).toMatch(/\$1\.92 last quarter/);
     expect(read).not.toMatch(/1\.63/);
     expect(JSON.stringify(r)).not.toMatch(/"epsA":1\.63/);
-    const page = await (await get("/t/ORCL")).text();
-    expect(page).not.toMatch(/\$1\.63/);
+    // The beat record counts the settled rows as beats (1.92 > 1.74, 2.11 > 1.96), with the other two rows.
+    expect(r.beatRate).toEqual({ beats: 4, total: 4 });
+    expect(read).toMatch(/beaten the estimate in 4 of its last 4/);
+    // The unfurl (og:description) is built from the same response.
+    const desc = tickerShareDesc(r.profile?.name ?? "Oracle Corporation", r);
+    expect(desc).not.toMatch(/1\.63/);
+    expect(desc).toMatch(/4 of (its )?last 4/);
   });
 });
