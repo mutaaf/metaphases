@@ -128,14 +128,52 @@ export function beatRecord(history: Pick<Reaction, "epsE" | "epsA" | "surprisePc
   return r;
 }
 
-/** 0151: the record in a few words for the unfurl, the sheet's share line and the AI facts: "1 of its last 4, 2 in line". */
-export const recordShort = (b: { beats: number; total: number; inLine?: number; before?: string }) => `${b.beats} of its last ${b.total}${b.inLine ? `, ${b.inLine} in line` : ""}${b.before ? " before this report" : ""}`;
+/** 0151: a beat record. 0169: `of` is how many recent reports the history lists with an actual, graded or not (no estimate, or one on another basis). */
+export type RecordCount = { beats: number; total: number; inLine?: number; before?: string; of?: number };
+/** 0169: the one graded report's result, for a record of a single report. */
+/** Upper-cases the first letter (the unfurl's "Beat 1 of its last 4"). */
+const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+const oneTone = (b: RecordCount) => (b.beats ? "beat" : b.inLine ? "inline" : "miss");
 
-/** 0151: The Read's sentence for the record. */
-export const recordLine = (b: { beats: number; total: number; inLine?: number; before?: string }) => b.before
-  // 0157: the report just out isn't in the history yet, so the record is said to stop before it, never as if it were the latest.
-  ? `Before the ${shortDay(b.before)} report, which isn't counted yet, it had beaten the estimate in ${b.beats} of its last ${b.total}${b.inLine ? `, and come in line with it in ${b.inLine}` : ""}.`
-  : `It has beaten the estimate in ${b.beats} of its last ${b.total} reports${b.inLine ? `, and come in line with it in ${b.inLine}` : ""}.`;
+/**
+ * 0151: the record in a few words for the unfurl, the sheet's share line and the AI facts, verb first:
+ * "beat 1 of its last 4, 2 in line". 0169: a single graded report is said as its result ("in line with the estimate
+ * in its only graded report"), never "0 of its last 1".
+ */
+export const recordShort = (b: RecordCount) => {
+  const tail = b.before ? " before this report" : "";
+  if (b.total >= 2) return `beat ${b.beats} of its last ${b.total}${b.inLine ? `, ${b.inLine} in line` : ""}${tail}`;
+  if (b.total === 1) return `${{ beat: "beat the estimate", inline: "in line with the estimate", miss: "missed the estimate" }[oneTone(b)]} in its only graded report${tail}`;
+  return "no graded reports yet";
+};
+
+/** 0169: the sheet's "How it's reacted" header: "1/4 beats · 2 in line", or "1 graded report · in line". */
+export const recordHead = (b: RecordCount) =>
+  b.total >= 2 ? `${b.beats}/${b.total} beats${b.inLine ? ` · ${b.inLine} in line` : ""}`
+  : b.total === 1 ? `1 graded report · ${{ beat: "beat", inline: "in line", miss: "miss" }[oneTone(b)]}`
+  : "recent reports";
+
+/** 0169: a card's record stat: "1 of 4" under "BEAT RECORD", or the single result under "ONE GRADED REPORT". */
+export const recordStat = (beats: number | null, total: number | null, inLine = 0): { label: string; value: string } | null =>
+  beats == null || !total ? null
+  : total === 1 ? { label: "ONE GRADED REPORT", value: { beat: "Beat", inline: "In line", miss: "Miss" }[oneTone({ beats, total, inLine })] }
+  : { label: inLine ? `BEATS · ${inLine} IN LINE` : "BEAT RECORD", value: `${beats} of ${total}` };
+
+/** 0151: The Read's sentence for the record. 0169: a single graded report gets its own sentence. */
+export const recordLine = (b: RecordCount): string => {
+  if (b.total === 1) {
+    const verb = { beat: "beat it", inline: "came in line with it", miss: "missed it" }[oneTone(b)];
+    const which = b.of && b.of > 1 ? `of its last ${b.of} reports` : null;
+    if (b.before) return `Before the ${shortDay(b.before)} report, which isn't counted yet, only one ${which ?? "earlier report"} had an estimate we could grade it against, and that one ${verb}.`;
+    // An ungraded report may have no estimate (GME) or one on another basis (CRWD's GAAP-style rows): "to grade it against" covers both.
+    return `Only one ${which ?? "recent report"} has an estimate we can grade it against, and that one ${verb}.`;
+  }
+  if (!b.total) return "None of its recent reports has an estimate in our data, so there's no record to grade.";
+  return b.before
+    // 0157: the report just out isn't in the history yet, so the record is said to stop before it, never as if it were the latest.
+    ? `Before the ${shortDay(b.before)} report, which isn't counted yet, it had beaten the estimate in ${b.beats} of its last ${b.total}${b.inLine ? `, and come in line with it in ${b.inLine}` : ""}.`
+    : `It has beaten the estimate in ${b.beats} of its last ${b.total} reports${b.inLine ? `, and come in line with it in ${b.inLine}` : ""}.`;
+};
 
 /** 0142: a history row's surprise to one decimal, or "in line" when it would print "+0.0%"; "—" when unknown. The cell keeps the exact figure; `historyTone` sets its (neutral) colour. */
 export const surpriseCell = (s: number | null | undefined) => (s == null ? "—" : Math.abs(s) < 0.05 ? "in line" : `${s > 0 ? "+" : "-"}${Math.abs(s).toFixed(1)}%`);
@@ -186,7 +224,7 @@ export function pendingLine(name: string, r: { date: string; session: string; qu
 /** The `/t/:sym` share description: the reported or pending line first, never "Street expects" once it's out. */
 export function tickerShareDesc(name: string, d: Pick<TickerResponse, "next" | "justReported" | "beatRate" | "expectedMove" | "setup" | "compass">): string {
   const bits = [
-    d.beatRate ? `Beat ${recordShort(d.beatRate)}` : null,
+    d.beatRate ? cap(recordShort(d.beatRate)) : null,
     d.expectedMove != null ? `typical move ±${d.expectedMove.toFixed(1)}%` : null,
     d.setup.grade ? `setup ${d.setup.grade}` : null,
     d.compass.grade ? `Compass quality ${d.compass.grade}` : null,

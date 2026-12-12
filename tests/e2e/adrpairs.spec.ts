@@ -29,7 +29,8 @@ for (const size of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) 
     await expect(sheet.locator("[data-testid=rx-fxbasis]")).toContainText("doesn't match the company's own, converted to dollars");
     await expect(sheet.locator("[data-testid=rx-epsbasis]")).toHaveCount(0);
     await expect(sheet.locator("[data-testid=nc-currency]")).toContainText("the latest report is in Chinese yuan");
-    await expect(sheet.getByText("1/1 beats")).toBeVisible();
+    // 0169: a single graded report is named as its result, never "1/1 beats".
+    await expect(sheet.getByText("1 graded report · beat")).toBeVisible();
     expect(await page.evaluate(() => Math.max(...[...document.querySelectorAll("[role=dialog]")].map((d) => d.scrollWidth - d.clientWidth)))).toBeLessThanOrEqual(1);
     // The price chart's report marker quotes the same pair, in yuan (never "$21.04").
     const chart = sheet.locator(".pchart");

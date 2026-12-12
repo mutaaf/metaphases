@@ -193,6 +193,6 @@ describe("0157: recordLine / recordShort", () => {
   it("names the report the record stops before", () => {
     expect(recordLine({ beats: 1, total: 3, before: "2026-12-08" })).toBe("Before the Tue, Dec 8 report, which isn't counted yet, it had beaten the estimate in 1 of its last 3.");
     expect(recordLine({ beats: 1, total: 3 })).toBe("It has beaten the estimate in 1 of its last 3 reports.");
-    expect(recordShort({ beats: 4, total: 4, before: "2026-12-08" })).toBe("4 of its last 4 before this report");
+    expect(recordShort({ beats: 4, total: 4, before: "2026-12-08" })).toBe("beat 4 of its last 4 before this report");
   });
 });

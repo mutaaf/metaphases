@@ -149,7 +149,7 @@ describe("worker /api/ticker: an ADR's newest report matches the calendar (0100)
     expect(r.history[0]).toMatchObject({ date: "2026-11-19", epsE: 19.213, epsA: 21.04, cur: "CNY" });
     expect(r.history[0].surprisePct).toBeCloseTo(9.5, 1);
     expect(r.history.slice(1).every((h: any) => h.basis === "differs" && !h.cur)).toBe(true);
-    expect(r.beatRate).toEqual({ beats: 1, total: 1 });
+    expect(r.beatRate).toEqual({ beats: 1, total: 1, of: 4 });
     expect(yahooHits.some((p) => p.includes("CNY=X"))).toBe(true);
   });
 
@@ -160,7 +160,7 @@ describe("worker /api/ticker: an ADR's newest report matches the calendar (0100)
     const r = await get("/api/ticker/JD");
     expect(r.history[0]).toMatchObject({ epsE: 4.5237, epsA: 5.86608, cur: "CNY" });
     expect(r.history[0].surprisePct).toBeGreaterThan(0);
-    expect(r.beatRate).toEqual({ beats: 1, total: 1 });
+    expect(r.beatRate).toEqual({ beats: 1, total: 1, of: 2 });
   });
 
   it("feed's day one off Nasdaq's, Nasdaq within 3%: the calendar's pair, and the older quarters keep counting", async () => {

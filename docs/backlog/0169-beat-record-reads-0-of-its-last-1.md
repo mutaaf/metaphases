@@ -1,12 +1,12 @@
 ---
 id: 0169
 title: GameStop's Read says "It has beaten the estimate in 0 of its last 1 reports, and come in line with it in 1": a one-report record needs its own words
-status: ready
+status: shipped
 priority: P1
 size: S
 lens: clarity
 created: 2026-12-12
-pr:
+pr: 334
 by: critic
 ---
 

@@ -15,7 +15,7 @@ import { isEveryday, LensNote } from "./Everyday";
 import { navigate } from "../lib/router";
 import { track } from "../lib/insights";
 import { isDated } from "../../shared/pending";
-import { historyTone, justResult, recordShort, surpriseCell } from "../../shared/reported";
+import { historyTone, justResult, recordHead, recordShort, surpriseCell } from "../../shared/reported";
 import { nextTimeContested, shownSession } from "../../shared/contestedTime";
 import { Bar, GradeBadge, Icon, Notice, Phase, PHASE_LABEL, share, Skeleton, Spark, Term, Tile } from "./bits";
 import { sessionText } from "../lib/sessionText";
@@ -182,9 +182,9 @@ export function TickerSheet({ symbol, onClose }: { symbol: string; onClose: () =
     : data?.next?.closed || data?.next?.overdue
     ? `${name}: report date not confirmed yet — earnings track record, quality grade and setup.`
     : dayContested
-    ? `${name}: report date unconfirmed (our data feed said ${fmtDay(data!.next!.date)}; Nasdaq lists ${fmtDay(data!.next!.nasdaq!.date)}) — ${data!.beatRate ? `beat ${recordShort(data!.beatRate)}` : "see the setup"}.`
+    ? `${name}: report date unconfirmed (our data feed said ${fmtDay(data!.next!.date)}; Nasdaq lists ${fmtDay(data!.next!.nasdaq!.date)}) — ${data!.beatRate ? recordShort(data!.beatRate) : "see the setup"}.`
     : data?.next
-    ? `${name} reports ${nextIn === 0 ? "today" : nextIn === 1 ? "tomorrow" : `in ${nextIn} days`}${data.next.feedDay ? " (date unconfirmed)" : data.next.nasdaq ? (data.next.nasdaq.date === data.next.date ? " (time unconfirmed)" : " (date unconfirmed)") : ""} — ${data.beatRate ? `beat ${recordShort(data.beatRate)}` : "see the setup"}${data.expectedMove ? `, typical move ±${data.expectedMove.toFixed(1)}%` : ""}.`
+    ? `${name} reports ${nextIn === 0 ? "today" : nextIn === 1 ? "tomorrow" : `in ${nextIn} days`}${data.next.feedDay ? " (date unconfirmed)" : data.next.nasdaq ? (data.next.nasdaq.date === data.next.date ? " (time unconfirmed)" : " (date unconfirmed)") : ""} — ${data.beatRate ? recordShort(data.beatRate) : "see the setup"}${data.expectedMove ? `, typical move ±${data.expectedMove.toFixed(1)}%` : ""}.`
     : `${name}: earnings track record, quality grade and setup.`;
   // 0073: the worker's figure once the sheet loads (a tracked cap scaled to the last close); the universe's until then.
   const capText = data?.profile ? (data.profile.marketCap ? moneyIn(data.profile.marketCap * 1e6, data.profile.currency) : "") : c && c.mc > 0 ? mcap(c.mc) : "";
@@ -329,7 +329,7 @@ export function TickerSheet({ symbol, onClose }: { symbol: string; onClose: () =
 
             {data.history.length > 0 && (
               <section className="card">
-                <h4 className="eyebrow">How it's reacted · {data.beatRate ? `${data.beatRate.beats}/${data.beatRate.total} beats${data.beatRate.inLine ? ` · ${data.beatRate.inLine} in line` : ""}` : "recent reports"}</h4>
+                <h4 className="eyebrow">How it's reacted · {data.beatRate ? recordHead(data.beatRate) : "recent reports"}</h4>
                 <Reactions history={data.history} expected={data.expectedMove} usd={isUsd(estCur)} reit={reitOf(data.symbol) || data.next?.epsBasis === "ffo"} />
               </section>
             )}

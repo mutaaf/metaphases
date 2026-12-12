@@ -39,3 +39,35 @@ for (const [w, h] of [[390, 844], [1440, 900]] as const) {
     await card.screenshot({ path: test.info().outputPath(`beat-record-${w}.png`) });
   });
 }
+
+// 0169: GameStop's history lists four reports but only Dec 8 has an estimate, so the record has one graded report.
+// The header, the Read and the share line name its result, never "0/1 beats" or "0 of its last 1".
+const gme = async (r: import("@playwright/test").Route) => {
+  const body = JSON.parse(fx("ticker-NVDA.json").replaceAll('"NVDA"', '"GME"'));
+  const [a, b, c, d] = body.history;
+  body.history = [
+    { ...a, date: "2026-12-08", epsE: 0.298, epsA: 0.3, surprisePct: 0.67 },
+    { ...b, date: "2026-09-08", epsE: null, epsA: 0.19, surprisePct: null },
+    { ...c, date: "2026-06-02", epsE: null, epsA: 0.17, surprisePct: null },
+    { ...d, date: "2026-03-24", epsE: null, epsA: 0.29, surprisePct: null },
+  ];
+  body.beatRate = { beats: 0, total: 1, inLine: 1, of: 4 };
+  body.read = ["Only one of its last 4 reports has an estimate we can grade it against, and that one came in line with it."];
+  delete body.justReported;
+  await r.fulfill({ contentType: "application/json", body: JSON.stringify(body) });
+};
+
+for (const [w, h] of [[390, 844], [1440, 900]] as const) {
+  test(`${w}px: a one-report record names its result, never "0 of its last 1"`, async ({ page }) => {
+    await page.setViewportSize({ width: w, height: h });
+    await page.route("**/api/ticker/GME", gme);
+    await page.goto("./t/GME");
+    const card = page.locator("section.card", { hasText: "How it's reacted" });
+    await expect(card.locator("h4")).toHaveText(/1 graded report · in line/);
+    await expect(page.locator("body")).not.toContainText(/of its last [01]\b|[01]\/1 beats/);
+    expect(await card.locator("td[data-tone]").evaluateAll((els) => els.map((e) => e.getAttribute("data-tone")))).toEqual(["inline"]);
+    await expect(page.locator(".read")).toContainText("that one came in line with it");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    await page.screenshot({ path: test.info().outputPath(`one-report-record-${w}.png`) });
+  });
+}

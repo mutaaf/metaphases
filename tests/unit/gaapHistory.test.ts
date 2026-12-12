@@ -151,7 +151,7 @@ describe("worker /api/ticker (0096)", () => {
     expect(aug.basis).toBeUndefined();
     // The three Nasdaq-only quarters are on another basis from the $0.32 next estimate: out of the record.
     expect(r.history.filter((h: any) => h.basis).map((h: any) => h.date)).toEqual(["2026-06-03", "2026-03-03", "2025-12-02"]);
-    expect(r.beatRate).toEqual({ beats: 1, total: 1 });
+    expect(r.beatRate).toEqual({ beats: 1, total: 1, of: 4 });
   });
 
   it("ZS: no Finnhub quarter, Nasdaq's $0.06 → $0.14 beside a $1.19 next estimate reads 'basis differs'", async () => {
@@ -238,7 +238,7 @@ describe("worker /api/ticker: one judged quarter isn't a track record (0096)", (
     surprises = [{ period: "2026-09-30", quarter: 2, year: 2027, estimate: 0.29, actual: 0.31, surprisePercent: 6.9 }];
     nqSurprise = [row("Jul 2026", "8/26/2026", 0.01, "0.05"), row("Apr 2026", "6/3/2026", 0.04, "0.03")];
     const r = await get("/api/ticker/CRWD");
-    expect(r.beatRate).toEqual({ beats: 1, total: 1 });
+    expect(r.beatRate).toEqual({ beats: 1, total: 1, of: 2 });
     expect(JSON.stringify(r.setup)).not.toContain("Habitually beats");
   });
 });
