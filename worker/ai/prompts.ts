@@ -4,7 +4,7 @@
 import type { ChatMessage } from "./providers";
 import { currencyName, epsIn, isUsd, moneyIn, notLikeForLike } from "../../shared/currency";
 import { epsVerdict } from "../../shared/compare";
-import { inLine } from "../../shared/reported";
+import { inLine, sameCents } from "../../shared/reported";
 import { surpriseWords } from "../../shared/basisWords";
 import type { Reaction } from "../../shared/types";
 import { nextTimeContested } from "../../shared/contestedTime";
@@ -114,7 +114,7 @@ function tickerFacts(t: Obj): string[] {
   // 0088: fewer than 3 measured moves is no typical move; the model must not average one or two itself.
   else if ((t.history ?? []).some((h: Obj) => typeof h.move === "number")) L.push("No typical move: fewer than 3 measured reports, so don't average the past moves into one.");
   for (const h of (t.history ?? []).slice(0, 8)) {
-    L.push(`Past report ${clip(h.date, 10)} (${clip(h.period, 12)}): EPS est ${epsIn(h.epsE, h.cur ? clip(h.cur, 3) : "USD")} vs actual ${epsIn(h.epsA, h.cur ? clip(h.cur, 3) : "USD")}${h.cur ? " (in the company's reporting currency, as the calendar shows it)" : ""},${h.basis ? "actual on a different basis from the estimate (not a beat or a miss)" : (() => { const w = surpriseWords(h as Reaction); return w ? `${w} (no percentage: the estimate was negative or near zero)` : `surprise ${n(h.surprisePct, 1)}%`; })()}, stock moved ${h.move == null ? "—" : `${n(h.move, 1)}%`}.`);
+    L.push(`Past report ${clip(h.date, 10)} (${clip(h.period, 12)}): EPS est ${epsIn(h.epsE, h.cur ? clip(h.cur, 3) : "USD")} vs actual ${epsIn(h.epsA, h.cur ? clip(h.cur, 3) : "USD")}${h.cur ? " (in the company's reporting currency, as the calendar shows it)" : ""},${h.basis ? "actual on a different basis from the estimate (not a beat or a miss)" : (() => { const w = surpriseWords(h as Reaction); return w ? `${w} (no percentage: the estimate was negative or near zero)` : sameCents(h.epsA, h.epsE) ? "in line with the estimate (the two figures are the same to the cent: not a beat or a miss)" : `surprise ${n(h.surprisePct, 1)}%`; })()}, stock moved ${h.move == null ? "—" : `${n(h.move, 1)}%`}.`);
   }
   for (const [label, g] of [["Setup grade", t.setup], ["Compass quality grade", t.compass]] as const) {
     if (!g) continue;

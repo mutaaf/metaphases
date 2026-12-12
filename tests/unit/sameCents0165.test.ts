@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { surpriseWords } from "../../shared/basisWords";
 import { beatRecord, historyTone, justResult, reportedLine, resultChip, sameCents, surpriseCell } from "../../shared/reported";
 
 // 0165: critic 2026-12-11 19:00. GME read "$0.30 a share against $0.30 expected, a beat of 1%" (hidden bar $0.298,
@@ -61,5 +62,17 @@ describe("equal cents read in line on every surface (0165)", () => {
     const beat = { epsE: 1.1296, epsA: 1.18, surprisePct: pct(1.18, 1.1296) };
     expect(historyTone(beat)).toBe("beat");
     expect(beatRecord([...rows, beat])).toEqual({ beats: 1, inLine: 4, misses: 0, total: 5 });
+  });
+
+  it("Nasdaq's same-basis pair (act) is the pair judged: $0.302 against $0.30 is in line though the feed says $0.33", () => {
+    const j = { epsA: 0.33, epsE: 0.3, nA: 0.302 };
+    expect(justResult(j)).toEqual({ text: "In line with the estimate", tone: "" });
+    expect(reportedLine("X", { date: "2026-12-08", session: "bmo", quarter: 3, epsE: 0.3, epsA: 0.33, nA: 0.302 }, "2026-12-11", usd)).toContain("$0.30 (Nasdaq's figures), in line with the estimate.");
+  });
+
+  it("near zero, no percentage: figures that print the same are in line too", () => {
+    expect(reportedLine("X", { date: "2026-12-08", session: "bmo", quarter: 3, epsE: 0, epsA: 0.004 }, "2026-12-11", usd)).toContain("$0.00 a share against $0.00 expected, in line with the estimate.");
+    expect(surpriseWords({ epsE: -0.0512, epsA: -0.05, surprisePct: null })).toBe("in line");
+    expect(surpriseWords({ epsE: -0.05, epsA: -0.03, surprisePct: null })).toBe("smaller loss");
   });
 });

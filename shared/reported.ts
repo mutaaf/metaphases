@@ -54,7 +54,7 @@ export function justResult(j: { epsA: number | null; epsE: number | null; nE?: n
   const flat = inLine(s, jv.act ?? j.epsA, jv.est);
   const tone = s == null || flat ? "" : s > 0 ? "pos" : "neg";
   if (jv.v === "not-comparable") return { text: "Different basis", tone: "" };
-  if (jv.v) return { text: flat ? "In line with the estimate" : s == null ? (jv.v === "beat" ? "Above the estimate" : "Below the estimate") : flat ? "In line with the estimate" : s > 0 ? `Beat by ${s.toFixed(0)}%` : `Missed by ${Math.abs(s).toFixed(0)}%`, tone };
+  if (jv.v) return { text: flat ? "In line with the estimate" : s == null ? (jv.v === "beat" ? "Above the estimate" : "Below the estimate") : s > 0 ? `Beat by ${s.toFixed(0)}%` : `Missed by ${Math.abs(s).toFixed(0)}%`, tone };
   if (j.epsA == null) return { text: "Figures not in yet", tone: "" };
   if (jv.pending) return { text: "Not graded yet", tone: "", why: NOT_GRADED_WHY };
   return { text: "No estimate to compare", tone: "" };
@@ -161,7 +161,7 @@ export function reportedLine(name: string, r: { date: string; session: string; q
   // 0058: judged on the estimate's own basis (Nasdaq's actual against Nasdaq's estimate); the company's figure is named too.
   if (j.act != null && r.epsE != null && j.v) {
     const s = j.pct;
-    const verdict = inLine(s, j.act, r.epsE) ? "in line with the estimate" : s == null ? (j.v === "beat" ? "above the estimate" : "below the estimate") : inLine(s) ? "in line with the estimate" : s > 0 ? `a beat of ${Math.abs(s).toFixed(0)}%` : `a miss of ${Math.abs(s).toFixed(0)}%`;
+    const verdict = inLine(s, j.act, r.epsE) ? "in line with the estimate" : s == null ? (j.v === "beat" ? "above the estimate" : "below the estimate") : s > 0 ? `a beat of ${Math.abs(s).toFixed(0)}%` : `a miss of ${Math.abs(s).toFixed(0)}%`;
     return `${head}: ${fmt(r.epsA)} a share in our data feed. On the same basis as the ${fmt(r.epsE)} estimate it was ${fmt(j.act)} (Nasdaq's figures), ${verdict}.`;
   }
   const s = j.pct;
