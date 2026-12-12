@@ -4,6 +4,7 @@
 import type { ChatMessage } from "./providers";
 import { currencyName, epsIn, isUsd, moneyIn, notLikeForLike } from "../../shared/currency";
 import { epsVerdict } from "../../shared/compare";
+import { inLine, sameCents } from "../../shared/reported";
 import { surpriseWords } from "../../shared/basisWords";
 import type { Reaction } from "../../shared/types";
 import { nextTimeContested } from "../../shared/contestedTime";
@@ -85,7 +86,7 @@ function tickerFacts(t: Obj): string[] {
       : jv.v === "not-comparable"
       ? `Just reported: ${quarterLabel(j.quarter, j.periodEnd)} on ${clip(j.date, 10)}; EPS ${epsIn(j.epsA, cur3(j.currency))}. That figure is on a different basis from the estimate (e.g. FFO or adjusted vs net income); don't call it a beat or a miss and don't compute a surprise.`
       : jv.act != null
-      ? `Just reported: ${quarterLabel(j.quarter, j.periodEnd)} on ${clip(j.date, 10)}; EPS ${epsIn(j.epsA, cur3(j.currency))} in the data feed, ${epsIn(jv.act, cur3(j.currency))} on the basis of the ${epsIn(jv.est, cur3(j.currency))} estimate (judge the beat or miss on that pair: ${jv.v}).`
+      ? `Just reported: ${quarterLabel(j.quarter, j.periodEnd)} on ${clip(j.date, 10)}; EPS ${epsIn(j.epsA, cur3(j.currency))} in the data feed, ${epsIn(jv.act, cur3(j.currency))} on the basis of the ${epsIn(jv.est, cur3(j.currency))} estimate (judge the beat or miss on that pair: ${inLine(jv.pct, jv.act, jv.est) ? "in line with the estimate, neither a beat nor a miss" : jv.v}).`
       : `Just reported: ${quarterLabel(j.quarter, j.periodEnd)} on ${clip(j.date, 10)}; EPS ${epsIn(j.epsA, cur3(j.currency))} against an estimate of ${epsIn(jv.est ?? j.epsE, cur3(j.currency))}.`);
   }
   if (t.next?.status === "checking") L.push(`${quarterLabel(t.next.quarter, t.next.periodEnd)}: our data feed dated this report ${clip(t.next.date, 10)}, no figures are in the data, and the date is still being compared with Nasdaq's calendar, so it may not have been the report day; don't say results were expected or missed, don't state a report date as fact, and don't guess the results.`);
@@ -113,7 +114,7 @@ function tickerFacts(t: Obj): string[] {
   // 0088: fewer than 3 measured moves is no typical move; the model must not average one or two itself.
   else if ((t.history ?? []).some((h: Obj) => typeof h.move === "number")) L.push("No typical move: fewer than 3 measured reports, so don't average the past moves into one.");
   for (const h of (t.history ?? []).slice(0, 8)) {
-    L.push(`Past report ${clip(h.date, 10)} (${clip(h.period, 12)}): EPS est ${epsIn(h.epsE, h.cur ? clip(h.cur, 3) : "USD")} vs actual ${epsIn(h.epsA, h.cur ? clip(h.cur, 3) : "USD")}${h.cur ? " (in the company's reporting currency, as the calendar shows it)" : ""},${h.basis ? "actual on a different basis from the estimate (not a beat or a miss)" : (() => { const w = surpriseWords(h as Reaction); return w ? `${w} (no percentage: the estimate was negative or near zero)` : `surprise ${n(h.surprisePct, 1)}%`; })()}, stock moved ${h.move == null ? "—" : `${n(h.move, 1)}%`}.`);
+    L.push(`Past report ${clip(h.date, 10)} (${clip(h.period, 12)}): EPS est ${epsIn(h.epsE, h.cur ? clip(h.cur, 3) : "USD")} vs actual ${epsIn(h.epsA, h.cur ? clip(h.cur, 3) : "USD")}${h.cur ? " (in the company's reporting currency, as the calendar shows it)" : ""},${h.basis ? "actual on a different basis from the estimate (not a beat or a miss)" : (() => { const w = surpriseWords(h as Reaction); return w ? `${w} (no percentage: the estimate was negative or near zero)` : sameCents(h.epsA, h.epsE) ? "in line with the estimate (the two figures are the same to the cent: not a beat or a miss)" : `surprise ${n(h.surprisePct, 1)}%`; })()}, stock moved ${h.move == null ? "—" : `${n(h.move, 1)}%`}.`);
   }
   for (const [label, g] of [["Setup grade", t.setup], ["Compass quality grade", t.compass]] as const) {
     if (!g) continue;

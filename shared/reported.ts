@@ -50,9 +50,11 @@ export function justResult(j: { epsA: number | null; epsE: number | null; nE?: n
   const jv = epsVerdict({ eA: j.epsA, eE: j.epsE, nE: j.nE, nA: j.nA, reit: j.reit, ac: j.ac, same: j.same, ob: j.ob });
   if (jv.fx) return { text: "Other currency", tone: "" }; // 0140
   const s = jv.pct;
-  const tone = s == null || Math.abs(s) < 0.5 ? "" : s > 0 ? "pos" : "neg";
+  // 0165: the pair the card prints (Nasdaq's same-basis actual when there is one), so equal cents read in line.
+  const flat = inLine(s, jv.act ?? j.epsA, jv.est);
+  const tone = s == null || flat ? "" : s > 0 ? "pos" : "neg";
   if (jv.v === "not-comparable") return { text: "Different basis", tone: "" };
-  if (jv.v) return { text: s == null ? (jv.v === "beat" ? "Above the estimate" : "Below the estimate") : Math.abs(s) < 0.5 ? "In line with the estimate" : s > 0 ? `Beat by ${s.toFixed(0)}%` : `Missed by ${Math.abs(s).toFixed(0)}%`, tone };
+  if (jv.v) return { text: flat ? "In line with the estimate" : s == null ? (jv.v === "beat" ? "Above the estimate" : "Below the estimate") : s > 0 ? `Beat by ${s.toFixed(0)}%` : `Missed by ${Math.abs(s).toFixed(0)}%`, tone };
   if (j.epsA == null) return { text: "Figures not in yet", tone: "" };
   if (jv.pending) return { text: "Not graded yet", tone: "", why: NOT_GRADED_WHY };
   return { text: "No estimate to compare", tone: "" };
@@ -80,13 +82,24 @@ export function reportedCard(d: Pick<TickerResponse, "next" | "justReported">, t
 /** 0142: a surprise smaller than this (in %) rounds to 0 and reads as in line, never "+0%" or "−0%". */
 export const IN_LINE_PCT = 0.5;
 
+/** 0165: an EPS as printed ("0.30", "-0.05"), the way `epsIn` writes it. */
+const cents = (v: number) => { const b = Math.abs(v).toFixed(2); return v < 0 && /[1-9]/.test(b) ? `-${b}` : b; };
+/** 0165: two EPS figures that print as the same cents ($0.30 and the feed's $0.298). */
+export const sameCents = (a: number | null | undefined, e: number | null | undefined) =>
+  a != null && e != null && Number.isFinite(a) && Number.isFinite(e) && cents(a) === cents(e);
+/**
+ * 0142 + 0165: a graded surprise reads "in line" when it's within `IN_LINE_PCT`, or when the actual and the estimate
+ * print as the same cents: "$0.30 against $0.30, a beat of 1%" can't be read. `a`/`e` are the figures shown.
+ */
+export const inLine = (s: number | null, a?: number | null, e?: number | null) => (s != null && Math.abs(s) < IN_LINE_PCT) || sameCents(a, e);
+
 /**
  * 0142: the calendar row's result chip. A surprise that rounds to 0% is "in line" in a neutral chip (the same
  * half-percent rule as The Read and the sheet); otherwise the verdict and the EPS surprise to the whole percent.
  */
-export function resultChip(r: "beat" | "mixed" | "miss", s: number | null): { text: string; tone: "beat" | "mixed" | "miss" | "inline" } {
+export function resultChip(r: "beat" | "mixed" | "miss", s: number | null, a?: number | null, e?: number | null): { text: string; tone: "beat" | "mixed" | "miss" | "inline" } {
+  if (inLine(s, a, e)) return { text: "in line", tone: "inline" };
   if (s == null) return { text: r, tone: r };
-  if (Math.abs(s) < IN_LINE_PCT) return { text: "in line", tone: "inline" };
   return { text: `${r} ${s > 0 ? "+" : "-"}${Math.round(Math.abs(s))}%`, tone: r };
 }
 
@@ -98,8 +111,9 @@ export function resultChip(r: "beat" | "mixed" | "miss", s: number | null): { te
  */
 export function historyTone(r: Pick<Reaction, "epsE" | "epsA" | "surprisePct" | "basis">): "beat" | "miss" | "inline" | null {
   if (r.basis || r.epsE == null || r.epsA == null) return null;
-  if (r.surprisePct != null) return Math.abs(r.surprisePct) < IN_LINE_PCT ? "inline" : r.surprisePct > 0 ? "beat" : "miss";
-  return r.epsA === r.epsE ? "inline" : r.epsA > r.epsE ? "beat" : "miss";
+  if (inLine(r.surprisePct, r.epsA, r.epsE)) return "inline";
+  if (r.surprisePct != null) return r.surprisePct > 0 ? "beat" : "miss";
+  return r.epsA > r.epsE ? "beat" : "miss";
 }
 
 /** 0151: the beat record over judged history rows: beats, in-line reports and misses, by `historyTone`. */
@@ -123,7 +137,7 @@ export const recordLine = (b: { beats: number; total: number; inLine?: number; b
   ? `Before the ${shortDay(b.before)} report, which isn't counted yet, it had beaten the estimate in ${b.beats} of its last ${b.total}${b.inLine ? `, and come in line with it in ${b.inLine}` : ""}.`
   : `It has beaten the estimate in ${b.beats} of its last ${b.total} reports${b.inLine ? `, and come in line with it in ${b.inLine}` : ""}.`;
 
-/** 0142: a history row's surprise to one decimal, or "in line" when it would print "+0.0%"; "—" when unknown. */
+/** 0142: a history row's surprise to one decimal, or "in line" when it would print "+0.0%"; "—" when unknown. The cell keeps the exact figure; `historyTone` sets its (neutral) colour. */
 export const surpriseCell = (s: number | null | undefined) => (s == null ? "—" : Math.abs(s) < 0.05 ? "in line" : `${s > 0 ? "+" : "-"}${Math.abs(s).toFixed(1)}%`);
 
 /** Signed surprise in % of the estimate, or null when either side is missing. */
@@ -147,7 +161,7 @@ export function reportedLine(name: string, r: { date: string; session: string; q
   // 0058: judged on the estimate's own basis (Nasdaq's actual against Nasdaq's estimate); the company's figure is named too.
   if (j.act != null && r.epsE != null && j.v) {
     const s = j.pct;
-    const verdict = s == null ? (j.v === "beat" ? "above the estimate" : "below the estimate") : Math.abs(s) < 0.5 ? "in line with the estimate" : s > 0 ? `a beat of ${Math.abs(s).toFixed(0)}%` : `a miss of ${Math.abs(s).toFixed(0)}%`;
+    const verdict = inLine(s, j.act, r.epsE) ? "in line with the estimate" : s == null ? (j.v === "beat" ? "above the estimate" : "below the estimate") : s > 0 ? `a beat of ${Math.abs(s).toFixed(0)}%` : `a miss of ${Math.abs(s).toFixed(0)}%`;
     return `${head}: ${fmt(r.epsA)} a share in our data feed. On the same basis as the ${fmt(r.epsE)} estimate it was ${fmt(j.act)} (Nasdaq's figures), ${verdict}.`;
   }
   const s = j.pct;
@@ -155,8 +169,8 @@ export function reportedLine(name: string, r: { date: string; session: string; q
   if (j.pending) return `${head}: ${fmt(r.epsA)} a share against ${fmt(r.epsE as number)} expected. It isn't graded yet: we're waiting for a second source to confirm the figures on the estimate's basis, usually by the next morning.`;
   if (r.epsE == null || j.v == null) return `${head}: ${fmt(r.epsA)} a share.`;
   const est = j.est ?? r.epsE;
-  if (s == null) return `${head}: ${fmt(r.epsA)} a share against ${fmt(est)} expected, ${j.v === "beat" ? "above" : "below"} the estimate.`;
-  const verdict = Math.abs(s) < 0.5 ? "in line with the estimate" : s > 0 ? `a beat of ${Math.abs(s).toFixed(0)}%` : `a miss of ${Math.abs(s).toFixed(0)}%`;
+  if (s == null) return `${head}: ${fmt(r.epsA)} a share against ${fmt(est)} expected, ${sameCents(r.epsA, est) ? "in line with" : j.v === "beat" ? "above" : "below"} the estimate.`;
+  const verdict = inLine(s, r.epsA, est) ? "in line with the estimate" : s > 0 ? `a beat of ${Math.abs(s).toFixed(0)}%` : `a miss of ${Math.abs(s).toFixed(0)}%`;
   return `${head}: ${fmt(r.epsA)} a share against ${fmt(est)} expected${j.via ? " (Nasdaq's forecast on the same basis)" : ""}, ${verdict}.`;
 }
 

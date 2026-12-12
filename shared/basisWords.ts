@@ -1,3 +1,4 @@
+import { sameCents } from "./reported";
 import type { Reaction } from "./types";
 
 /**
@@ -7,12 +8,13 @@ import type { Reaction } from "./types";
 export function surpriseWords(r: Pick<Reaction, "epsE" | "epsA" | "surprisePct" | "basis">): string | null {
   if (r.basis || r.surprisePct != null || r.epsE == null || r.epsA == null) return null;
   const e = r.epsE, a = r.epsA;
+  // 0151 + 0165: figures that print as the same cents are in line, as the chips say, never a beat.
+  if (sameCents(a, e)) return "in line";
   if (e < 0 && a > 0) return "turned a profit";
   if (e < 0 && a === 0) return "broke even";
   if (e < 0 && a < 0 && a !== e) return a > e ? "smaller loss" : "bigger loss";
   if (e >= 0 && a < 0) return "posted a loss";
-  // 0151: equal figures are in line, as the chips say, never a beat.
-  return a === e ? "in line" : a > e ? "beat" : "missed";
+  return a > e ? "beat" : "missed";
 }
 
 
