@@ -2189,6 +2189,11 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   // 0144: the same when the feed already projects the following quarter (CRM Dec 2 → "around Feb 23"): that projection
   // comes after the report just out, never instead of it. Only a later quarter, still ahead: a next row on or near the
   // report's own day is that report (0039/0123's paths), and a contested or overdue quarter keeps its own story.
+  // 0172: a non-dollar report Nasdaq lists before its release is settled here: the card's estimate is the bar the calendar
+  // row shows for that day (BIRK's €0.4793), never "no estimate" beside a row that has one. Only the estimate: the
+  // figures stay pending (Nasdaq's 0.60 is a dollar conversion of the 6-K's €0.52).
+  const pendingBar = !usd && !reported && history[0]?.date === newestNq && newestNq <= today && tradingDaysSince(newestNq, today) <= JUST_DAYS && !(symbol in ADS_SHARES) && !settledNearDay(symbol, newestNq, today)
+    ? await nonUsdPendingBar(symbol, newestNq, currency) : null;
   const latest = ((): { date: string; session: Session; quarter: number; year: number; eE: number | null; eA: number | null; same?: "nasdaq"; ob?: 1 } | null => {
     // A filer whose results come in another currency from its dollar estimates (0140, VinFast) keeps the calendar's own path.
     if (reported || duePending || checking || pending || skipContested || reportCur) return null;
@@ -2206,7 +2211,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
       if (f && f.currency === currency) return { date: f.date, session: settledOn(f.date) ?? ov, quarter: f.quarter, year: f.year, eE: f.est as number | null, eA: f.eps as number | null };
       // Review: an ADR's per-ADS dollar pair is its own basis (0100 keeps it in the history), so no "pending" card beside it.
       if (symbol in ADS_SHARES || !Number.isInteger(nqSeq.quarter) || !Number.isInteger(nqSeq.year)) return null;
-      return { date: top.date, session: settledOn(top.date) ?? ov, quarter: nqSeq.quarter as number, year: nqSeq.year as number, eE: null, eA: null };
+      return { date: top.date, session: settledOn(top.date) ?? ov, quarter: nqSeq.quarter as number, year: nqSeq.year as number, eE: pendingBar, eA: null };
     }
     if (top.epsA == null || top.cur || splitRows.has(top) || !Number.isInteger(nqSeq.quarter) || !Number.isInteger(nqSeq.year)) return null;
     // 0157 bounce 1: a pair on another basis (CHWY: the feed's GAAP $0.19 bar beside Nasdaq's $0.39) still leads the sheet,
@@ -2433,6 +2438,25 @@ function settledNear(f: SettledFigure, symbol: string): CalRowNear {
 /** 0139 bounce 2: the settled report within a day of `day` (the feed's day can be one off Nasdaq's), once it's out. */
 const settledNearDay = (symbol: string, day: string, today: string) =>
   FIGURES[symbol]?.find((f) => f.date <= today && Math.abs(daysApart(f.date, day)) <= 1);
+/**
+ * 0172: the estimate the calendar row shows for a non-dollar report whose figures are pending: the committed bar
+ * (`data/est-snapshots.json`) first, as the calendar lays it over every colo (0164), else this colo's cached row for the
+ * day (or a day either side), which already carries its pre-report snapshot. Null for a row in another currency (an ADR's
+ * dollar pair, Nasdaq's `pr: "n"`), or when no row is cached: then the calendar has no bar to show either.
+ */
+async function nonUsdPendingBar(symbol: string, day: string, currency: string): Promise<number | null> {
+  const committed = committedBar(EST_BUNDLE, symbol, day)?.eE;
+  if (typeof committed === "number") return committed;
+  for (const d of [day, addDays(day, -1), addDays(day, 1)]) {
+    try {
+      const r = (await cachedDayRows(d, d === day))?.find((x) => x.s === symbol && !x.ns);
+      if (!r) continue;
+      return r.pr === "n" || (r.ec && r.ec !== currency) || typeof r.eE !== "number" ? null : r.eE;
+    } catch { /* an unreadable day says nothing */ }
+  }
+  return null;
+}
+
 async function calendarRowNear(symbol: string, day: string): Promise<CalRowNear | null> {
   // 0139: a report day the company's release settled gives its figure, as /api/calendar does.
   // Bounce 2: whatever pair the cached row holds (Nasdaq's dollars too), in the release's currency against its consensus.

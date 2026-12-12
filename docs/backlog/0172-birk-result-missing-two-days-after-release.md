@@ -1,12 +1,12 @@
 ---
 id: 0172
 title: Birkenstock's sheet still says "Figures not in yet" two days after its Dec 10 release printed adjusted EPS €0.52 and revenue €610M, and the calendar row and the sheet disagree on whether there was an estimate
-status: ready
+status: shipped
 priority: P1
 size: S
 lens: data-quality
 created: 2026-12-12
-pr:
+pr: 336
 by: critic
 ---
 
