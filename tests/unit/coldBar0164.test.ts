@@ -120,6 +120,19 @@ describe("0164 bounce 1: a moved row's committed bar is found under the company'
     expect(epsVerdict(lulu).v).toBe("beat");
   });
 
+  // 0168 review: with LULU's 8-K entry in place (the deployed state), every cold read carries the release's pair, the
+  // printed $1.74 and the release's revenue, whichever chunk the client asks for.
+  it.each([
+    ["the client's 7-day chunk", "2026-12-07", "2026-12-13"],
+    ["a 31-day range", "2026-12-01", "2026-12-31"],
+    ["a chunk without LULU's feed day", "2026-12-07", "2026-12-08"],
+  ])("0168: first cold read of %s with LULU settled: $1.18 vs $1.1296, pA 1.74, rA from the release", async (_n, from, to) => {
+    SETTLED.LULU = settledLulu;
+    const lulu = (await rows(from, to)).find((e) => e.s === "LULU")!;
+    expect(lulu).toMatchObject({ d: DAY, eE: 1.1296, eA: 1.18, pA: 1.74, rA: 2343394000 });
+    expect(epsVerdict(lulu).v).toBe("beat");
+  });
+
   it("a warm colo whose own snapshot of the feed's day differs still grades the committed bar", async () => {
     const c = (globalThis as any).caches.default as MemCache;
     const EST = (d: string) => `https://cache.metaphases.internal/${encodeURIComponent(`est:v1:${d}`)}`;

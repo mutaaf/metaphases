@@ -3,7 +3,7 @@ import worker from "../../worker/index";
 import figuresFile from "../../data/settled-figures.json" with { type: "json" };
 import { applySettledFigures, printedOf, validateFigures, type SettledFigures } from "../../shared/settledFigures";
 import { epsVerdict } from "../../shared/compare";
-import { tickerShareDesc } from "../../shared/reported";
+import { reportedCard, tickerShareDesc } from "../../shared/reported";
 import type { EarningsEvent } from "../../shared/types";
 
 // 0168: Lululemon reported fiscal Q3 on Dec 8 after the close. Its release (8-K 0001397187-26-000149, ex. 99.1) says
@@ -99,5 +99,7 @@ describe("0168 through the worker: Lululemon's $1.18 always stands beside the $1
   it("og:description for /t/LULU contains 1.74", async () => {
     const r = await json("/api/ticker/LULU");
     expect(tickerShareDesc(r.profile?.name ?? "lululemon athletica inc", r)).toContain("($1.18 excludes tariff refunds and associated interest; the release says $1.74)");
+    // The reported card names the printed figure in its headline and keeps the graded one as the stat.
+    expect(reportedCard(r, "2026-12-12")).toEqual({ headline: "Reported Q3 Tue, Dec 8 · release says $1.74", stat: { label: "EPS EXCL. ONE-TIME ITEMS", value: "$1.18" } });
   });
 });
