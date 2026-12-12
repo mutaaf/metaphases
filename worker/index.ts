@@ -403,7 +403,7 @@ async function readSnap(day: string): Promise<EstSnapshot> {
 }
 /** 0164 bounce 1: a company-dated report's committed bar, wherever `snap:est` filed it: the feed's day (`sd`) or the
  *  company's (`d`). Undefined when the file has none, so the colo's own snapshot can still fill the gap. */
-const movedBar = (s: string, d: string, sd?: string) => committedBar(EST_BUNDLE, s, d, sd);
+const movedBar = (row: Pick<EarningsEvent, "s" | "eE" | "rE">, d: string, sd?: string) => committedBar(EST_BUNDLE, row.s, d, sd, (b) => snapIsBar(row, b));
 /** Review: this colo's own snapshot only. The record step compares and writes against it, so a committed bar is never
  *  copied into the colo's cache and a feed that moved since the Keeper's run is written once, not on every read. */
 async function readOwnSnap(day: string): Promise<EstSnapshot> {
@@ -531,7 +531,7 @@ async function preReportMoved(events: EarningsEvent[], today: string, ctx: Execu
   const snaps = new Map(await Promise.all(snapDays.map(async (d) => [d, await readSnap(d)] as const)));
   // 0164 bounce 1: the committed bar first, under the feed's day or the company's (`snap:est` files a moved row under the
   // company's day: it never sees `sd`). Only a colo's own copy needs the snapshot reads above; the bundle costs nothing.
-  const fileBar = (e: EarningsEvent) => { const b = movedBar(e.s, e.d, e.sd); return b && snapIsBar(e, b) ? b : undefined; };
+  const fileBar = (e: EarningsEvent) => movedBar(e, e.d, e.sd);
   const snapOf = (e: EarningsEvent) => fileBar(e) ?? snaps.get(e.sd ?? e.d)?.[e.s] ?? (bare(e) ? near(e.d).map((d) => snaps.get(d)?.[e.s]).find((x) => x && (x.eE != null || x.rE != null)) : undefined);
   // Review 2: a bare row with no snapshot can't tell a feed estimate that isn't Nasdaq's figure (GME $0.298 against $0.20)
   // and would grade the pair the sheet marks "basis differs". The feed's estimate is read from the nearby weekdays'
@@ -1843,8 +1843,8 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   // the sheet, a beat on the calendar.
   // 0119 bounce 1: a company-dated row moved off the feed's day reads the snapshot the calendar used (the feed's day).
   // 0164 bounce 1: the committed bar first, under either day, as the calendar's `preReportMoved` reads it.
-  const lastFileBar = lastE ? movedBar(symbol, lastE.date, lastE.feedDate) : undefined;
-  const lastSnapEntry = lastE ? (lastFileBar && snapIsBar({ s: symbol, eE: lastE.epsEstimate ?? null, rE: lastE.revenueEstimate ?? null }, lastFileBar) ? lastFileBar : (await readSnap(lastE.feedDate ?? lastE.date))[symbol]) : undefined;
+  const lastFileBar = lastE ? movedBar({ s: symbol, eE: lastE.epsEstimate ?? null, rE: lastE.revenueEstimate ?? null }, lastE.date, lastE.feedDate) : undefined;
+  const lastSnapEntry = lastE ? lastFileBar ?? (await readSnap(lastE.feedDate ?? lastE.date))[symbol] : undefined;
   const lastSnap = lastE && snapIsBar({ s: symbol, eE: lastE.epsEstimate ?? null, rE: lastE.revenueEstimate ?? null }, lastSnapEntry) ? lastSnapEntry.eE : null;
 
   // Finnhub's estimates for foreign filers are in the reporting currency; Nasdaq's history is USD.

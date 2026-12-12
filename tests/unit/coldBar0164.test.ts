@@ -86,6 +86,10 @@ describe("0164 bounce 1: a moved row's committed bar is found under the company'
     // Both days filed: the feed's day wins (where the calendar's own snapshot step records it).
     const both: EstSnapshotsFile = { days: { [DAY]: { X: { eE: 1, rE: null } }, "2026-12-09": { X: { eE: 2, rE: null } } } };
     expect(committedBar(both, "X", DAY, "2026-12-09")?.eE).toBe(2);
+    // Review: a thin entry the caller refuses under the feed's day doesn't hide a usable one under the company's.
+    const thin: EstSnapshotsFile = { days: { [DAY]: { X: { eE: 1, rE: 5 } }, "2026-12-09": { X: { eE: 2, rE: null } } } };
+    expect(committedBar(thin, "X", DAY, "2026-12-09", (b) => b.rE != null)).toEqual({ eE: 1, rE: 5 });
+    expect(committedBar(thin, "X", DAY, "2026-12-09", () => false)).toBeUndefined();
   });
 
   it("the real file files LULU and GME under Dec 8, their company day (snap:est never sees `sd`)", () => {
@@ -106,6 +110,16 @@ describe("0164 bounce 1: a moved row's committed bar is found under the company'
     expect(gme).toMatchObject({ d: DAY, eE: 0.298, eA: 0.3, pr: "s" });
     expect(gme.ob).toBeUndefined();
     expect(epsVerdict(lulu).v).toBe("beat");
+  });
+
+  it("a warm colo whose own snapshot of the feed's day differs still grades the committed bar", async () => {
+    const c = (globalThis as any).caches.default as MemCache;
+    const EST = (d: string) => `https://cache.metaphases.internal/${encodeURIComponent(`est:v1:${d}`)}`;
+    c.store.set(EST("2026-12-09"), JSON.stringify({ LULU: { eE: 1.2, rE: 2361046836 } }));
+    c.store.set(EST("2026-12-07"), JSON.stringify({ GME: { eE: 0.25, rE: 779332836 } }));
+    const ev = await rows("2026-12-07", "2026-12-13");
+    expect(ev.find((e) => e.s === "LULU")).toMatchObject({ eE: 1.1296, pr: "s" });
+    expect(ev.find((e) => e.s === "GME")).toMatchObject({ eE: 0.298, pr: "s" });
   });
 
   it("the sheet grades the same bar on a colo with no snapshot of its own (after the grid's one calendar read)", async () => {

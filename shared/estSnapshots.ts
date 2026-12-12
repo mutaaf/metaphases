@@ -114,6 +114,7 @@ export function validateEstSnapshots(file: EstSnapshotsFile): string[] {
  * company-dated row's bar under the company's day (LULU and GME, Dec 8), while the worker looked only under the feed's
  * (LULU Dec 9, GME Dec 7): a cold colo graded Nasdaq's pair, a warm one its own snapshot. Undefined when the file has none.
  */
-export function committedBar(file: EstSnapshotsFile | null | undefined, s: string, d: string, sd?: string): { eE: number | null; rE: number | null } | undefined {
-  return (sd ? file?.days?.[sd]?.[s] : undefined) ?? file?.days?.[d]?.[s];
+export function committedBar(file: EstSnapshotsFile | null | undefined, s: string, d: string, sd?: string, ok: (b: { eE: number | null; rE: number | null }) => boolean = () => true): { eE: number | null; rE: number | null } | undefined {
+  // Review: an entry the caller can't use (a thin one `snapIsBar` refuses) doesn't hide a usable one on the other day.
+  return [sd, d].map((x) => (x ? file?.days?.[x]?.[s] : undefined)).find((b) => b && ok(b));
 }
