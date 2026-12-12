@@ -5,6 +5,14 @@ import estSnapshotsFile from "../../data/est-snapshots.json" with { type: "json"
 import { epsVerdict } from "../../shared/compare";
 import { committedBar, type EstSnapshotsFile } from "../../shared/estSnapshots";
 import type { EarningsEvent } from "../../shared/types";
+import settledFile from "../../data/settled-figures.json" with { type: "json" };
+
+// 0168: LULU's Dec 8 report is now settled from its 8-K ($1.18 graded, $1.74 printed), which outranks every bar this file
+// exercises. These cases stand for any report the release hasn't settled, so they run without that entry (0161's pattern).
+const SETTLED = settledFile as unknown as Record<string, unknown[] | undefined>;
+let settledLulu: unknown[] | undefined;
+beforeEach(() => { settledLulu = SETTLED.LULU; delete SETTLED.LULU; });
+afterEach(() => { if (settledLulu) SETTLED.LULU = settledLulu; });
 
 // 0164 bounce 1 (critic 2026-12-12 07:00): the first, cold read of the Dec 7–13 chunk graded LULU against Nasdaq's $0.99
 // (`pr: "n"`) and GME against $0.20, and so did every 31-day range, although the committed bars (1.1296, 0.298) are
@@ -109,6 +117,19 @@ describe("0164 bounce 1: a moved row's committed bar is found under the company'
     expect(lulu).toMatchObject({ d: DAY, eE: 1.1296, eA: 1.18, pr: "s" });
     expect(gme).toMatchObject({ d: DAY, eE: 0.298, eA: 0.3, pr: "s" });
     expect(gme.ob).toBeUndefined();
+    expect(epsVerdict(lulu).v).toBe("beat");
+  });
+
+  // 0168 review: with LULU's 8-K entry in place (the deployed state), every cold read carries the release's pair, the
+  // printed $1.74 and the release's revenue, whichever chunk the client asks for.
+  it.each([
+    ["the client's 7-day chunk", "2026-12-07", "2026-12-13"],
+    ["a 31-day range", "2026-12-01", "2026-12-31"],
+    ["a chunk without LULU's feed day", "2026-12-07", "2026-12-08"],
+  ])("0168: first cold read of %s with LULU settled: $1.18 vs $1.1296, pA 1.74, rA from the release", async (_n, from, to) => {
+    SETTLED.LULU = settledLulu;
+    const lulu = (await rows(from, to)).find((e) => e.s === "LULU")!;
+    expect(lulu).toMatchObject({ d: DAY, eE: 1.1296, eA: 1.18, pA: 1.74, rA: 2343394000 });
     expect(epsVerdict(lulu).v).toBe("beat");
   });
 

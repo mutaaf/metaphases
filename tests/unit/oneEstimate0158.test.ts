@@ -5,6 +5,14 @@ import { applyToEvents, type DateOverrides } from "../../shared/dateOverrides";
 import { justResult } from "../../shared/reported";
 import { tickerShareTitle } from "../../shared/pending";
 import type { EarningsEvent } from "../../shared/types";
+import settledFile from "../../data/settled-figures.json" with { type: "json" };
+
+// 0168: LULU's Dec 8 report is now settled from its 8-K ($1.18 graded, $1.74 printed), which outranks every bar this file
+// exercises. These cases stand for any report the release hasn't settled, so they run without that entry (0161's pattern).
+const SETTLED = settledFile as unknown as Record<string, unknown[] | undefined>;
+let settledLulu: unknown[] | undefined;
+beforeEach(() => { settledLulu = SETTLED.LULU; delete SETTLED.LULU; });
+afterEach(() => { if (settledLulu) SETTLED.LULU = settledLulu; });
 
 // 0158: the critic's 2026-12-09 19:00 check. The calendar filled lululemon's company-dated Dec 8 row with Nasdaq's pair
 // whole ($0.99 → $1.18, "beat by 19%") while the sheet graded the same $1.18 against the feed's pre-report snapshot
