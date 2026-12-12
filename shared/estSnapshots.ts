@@ -107,3 +107,13 @@ export function validateEstSnapshots(file: EstSnapshotsFile): string[] {
   }
   return errs;
 }
+
+/**
+ * 0164 bounce 1: the committed bar of a report, from the feed's day (`sd`, where the calendar's own snapshot step records
+ * it) or, failing that, the company's day (`d`). `snap:est` reads production's API, which never shows `sd`, so it files a
+ * company-dated row's bar under the company's day (LULU and GME, Dec 8), while the worker looked only under the feed's
+ * (LULU Dec 9, GME Dec 7): a cold colo graded Nasdaq's pair, a warm one its own snapshot. Undefined when the file has none.
+ */
+export function committedBar(file: EstSnapshotsFile | null | undefined, s: string, d: string, sd?: string): { eE: number | null; rE: number | null } | undefined {
+  return (sd ? file?.days?.[sd]?.[s] : undefined) ?? file?.days?.[d]?.[s];
+}
