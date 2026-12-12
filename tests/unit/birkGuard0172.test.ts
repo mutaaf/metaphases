@@ -29,14 +29,14 @@ const NQ_OLD = [nqh("Jun 2026", "8/13/2026", 0.99, "1.0"), nqh("Mar 2026", "5/7/
 let NQ: any[] = [];
 const BIRK_ROW = { s: "BIRK", d: "2026-12-10", h: "bmo", q: 4, y: 2026, eE: 0.4793, eA: null, rE: 620259144, rA: null, t: 1, pr: "s", o: "https://www.sec.gov/Archives/edgar/data/0001977102/000119312526445377/birk-ex99_1.htm" } as Partial<EarningsEvent>;
 
-const setup = (now: string, cached: boolean) => {
+const setup = (now: string, cached: boolean, row: Partial<EarningsEvent> = BIRK_ROW, day = "2026-12-10") => {
   waits = [];
   NQ = [nqh("Sep 2026", "12/10/2026", 0.6, "0.51"), ...NQ_OLD];
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(now));
   const cache = new MemCache();
   (globalThis as any).caches = { default: cache };
-  if (cached) cache.store.set(CAL("cal:v3:2026-12-10"), JSON.stringify([BIRK_ROW]));
+  if (cached) cache.store.set(CAL(`cal:v3:${day}`), JSON.stringify([{ ...row, d: day }]));
   vi.stubGlobal("fetch", vi.fn(async (u: string) => {
     const url = new URL(u);
     if (url.hostname === "api.nasdaq.com" && url.pathname.endsWith("/earnings-surprise")) return new Response(JSON.stringify({ data: { earningsSurpriseTable: { rows: NQ } } }));
@@ -80,3 +80,21 @@ for (const [label, cached] of [["warm (the calendar's day cached)", true], ["col
     });
   });
 }
+
+describe("0172 guard: the pending card's bar is never another currency's or another day's", () => {
+  const epsE = async () => (await json("/api/ticker/BIRK")).justReported?.epsE ?? null;
+  it("Nasdaq's dollar pair on the cached row (pr: n) gives no bar", async () => {
+    setup("2026-12-12T15:00:00Z", true, { ...BIRK_ROW, pr: "n", eE: 0.51 });
+    expect(await epsE()).toBeNull();
+  });
+  it("a row in another currency (ec: USD) gives no bar", async () => {
+    setup("2026-12-12T15:00:00Z", true, { ...BIRK_ROW, ec: "USD", eE: 0.55 } as Partial<EarningsEvent>);
+    expect(await epsE()).toBeNull();
+  });
+  it("the feed's row a day either side counts; two days off doesn't", async () => {
+    setup("2026-12-12T15:00:00Z", true, BIRK_ROW, "2026-12-11");
+    expect(await epsE()).toBe(0.4793);
+    setup("2026-12-12T15:00:00Z", true, BIRK_ROW, "2026-12-08");
+    expect(await epsE()).toBeNull();
+  });
+});

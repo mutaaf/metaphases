@@ -2192,7 +2192,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   // 0172: a non-dollar report Nasdaq lists before its release is settled here: the card's estimate is the bar the calendar
   // row shows for that day (BIRK's €0.4793), never "no estimate" beside a row that has one. Only the estimate: the
   // figures stay pending (Nasdaq's 0.60 is a dollar conversion of the 6-K's €0.52).
-  const pendingBar = !usd && !reported && history[0]?.date === newestNq && !(symbol in ADS_SHARES) && !settledNearDay(symbol, newestNq, today)
+  const pendingBar = !usd && !reported && history[0]?.date === newestNq && newestNq <= today && tradingDaysSince(newestNq, today) <= JUST_DAYS && !(symbol in ADS_SHARES) && !settledNearDay(symbol, newestNq, today)
     ? await nonUsdPendingBar(symbol, newestNq, currency) : null;
   const latest = ((): { date: string; session: Session; quarter: number; year: number; eE: number | null; eA: number | null; same?: "nasdaq"; ob?: 1 } | null => {
     // A filer whose results come in another currency from its dollar estimates (0140, VinFast) keeps the calendar's own path.
