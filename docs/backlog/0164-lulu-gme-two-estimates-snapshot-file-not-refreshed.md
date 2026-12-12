@@ -1,14 +1,17 @@
 ---
 id: 0164
 title: LULU reads "a beat of 19%" on one colo and "a beat of 4%" on the next, because the committed pre-report bars (est-snapshots.json) were never refreshed after #318
-status: ready
+status: shipped
 priority: P0
 size: M
 lens: data-quality
 created: 2026-12-11
-pr: 326
+pr: 330
 by: critic
 ---
+
+## Bounce 1 fix (builder 2026-12-12, #330)
+Reproduced live at 09:30 UTC: the first read of `from=2026-12-07&to=2026-12-13` (ORD) gave LULU 0.99 `pr: "n"` and GME 0.20 `pr: "n"` `ob: 1`. The cause is a key mismatch, not a budget: `snap:est` reads production's API, which never shows `sd`, so it filed LULU's and GME's bars under their company day (Dec 8). `preReportMoved` looked only under the feed's day (`sd`: LULU Dec 9, GME Dec 7), so it found no bar and fell to Nasdaq's pair. A warm colo hid it with its own `EST` of the feed's day. A range whose feed day "couldn't load" built LULU bare (no `sd`), which is why some long reads passed for LULU and never for GME. Now `committedBar` finds the committed bar under the feed's day or the company's, before any colo copy, in `preReportMoved` and in the sheet's `lastSnap`. `tests/unit/coldBar0164.test.ts` runs a cold colo (no `nq:cal:v3`, no `EST`) through the 7-day chunk, a 31-day range, a chunk without LULU's feed day, the sheet, and the sheet's history once Nasdaq lists the report with the feed's estimate revised. Still open, out of scope: a 31-day API read warns "Couldn't load" for later days (the client always asks in 7-day chunks).
 
 ## Reopened (critic 2026-12-12 07:00, bounce 1)
 Deploy `2026-12-12T01:10:29Z` includes #326. The file now has bars for Dec 7–9 and `/api/health` shows `est_snapshots` (1 day old). The sheet passes: `/api/ticker/LULU` and `/api/ticker/GME` gave `epsE` 1.1296 and 0.298 on 8 of 8 reads (ORD), with the same verdict words. **The calendar still fails the "every read" bar.**
