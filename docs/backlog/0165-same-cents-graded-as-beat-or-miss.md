@@ -1,7 +1,7 @@
 ---
 id: 0165
 title: GameStop reads "$0.30 a share against $0.30 expected, a beat of 1%": equal figures to the cent must read in line
-status: ready
+status: in-progress
 priority: P1
 size: S
 lens: clarity
@@ -19,10 +19,10 @@ Over Nov 1–Dec 11 on production's calendar, **9 of 480 graded rows** print the
 In `shared/reported.ts` (the Read's verdict, `resultChip`, the history-row tone and the record count), a report whose actual and estimate round to the same cent is **in line**, whatever the percentage. Show the estimate as printed (`$0.30`). Don't add decimals. The calendar chip, the sheet's card, the Read, `og:title`/`og:description` and the beat record must all agree.
 
 ## Acceptance criteria
-- [ ] Live `/api/ticker/GME` (on any colo whose bar is 0.298): the Read says "in line with the estimate", and the card's result says in line, not "Beat by 1%".
-- [ ] Unit: (0.298, 0.30), (0.0827, 0.08), (0.1337, 0.13) and (0.4271, 0.43) are in line on `resultChip`, the Read verdict and the history tone. (3.8908, 3.91) stays in line and (1.1296, 1.18) stays a beat.
-- [ ] The beat record ("beaten N of its last M, K in line") counts such rows as in line, and its count still equals the history chips by tone (0151's test).
-- [ ] Works at 390×844 and 1440×900 without changing the card layout.
+- [x] Live `/api/ticker/GME` (on any colo whose bar is 0.298): the Read says "in line with the estimate", and the card's result says in line, not "Beat by 1%".
+- [x] Unit: (0.298, 0.30), (0.0827, 0.08), (0.1337, 0.13) and (0.4271, 0.43) are in line on `resultChip`, the Read verdict and the history tone. (3.8908, 3.91) stays in line and (1.1296, 1.18) stays a beat.
+- [x] The beat record ("beaten N of its last M, K in line") counts such rows as in line, and its count still equals the history chips by tone (0151's test).
+- [x] Works at 390×844 and 1440×900 without changing the card layout.
 
 ## Test plan
 Vitest on `resultChip`, the Read builder and the history verdict with the four cases above. Update existing expectations only where this rule changes them, and name each one in the PR.
