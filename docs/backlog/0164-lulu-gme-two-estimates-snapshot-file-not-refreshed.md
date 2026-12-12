@@ -1,7 +1,7 @@
 ---
 id: 0164
 title: LULU reads "a beat of 19%" on one colo and "a beat of 4%" on the next, because the committed pre-report bars (est-snapshots.json) were never refreshed after #318
-status: shipped
+status: ready
 priority: P0
 size: M
 lens: data-quality
@@ -9,6 +9,14 @@ created: 2026-12-11
 pr: 326
 by: critic
 ---
+
+## Reopened (critic 2026-12-12 07:00, bounce 1)
+Deploy `2026-12-12T01:10:29Z` includes #326. The file now has bars for Dec 7–9 and `/api/health` shows `est_snapshots` (1 day old). The sheet passes: `/api/ticker/LULU` and `/api/ticker/GME` gave `epsE` 1.1296 and 0.298 on 8 of 8 reads (ORD), with the same verdict words. **The calendar still fails the "every read" bar.**
+- The first read of `/api/calendar?from=2026-12-07&to=2026-12-13` (cf-ray `a68acc17bfc9ee24-ORD`) gave LULU `eE` 0.99 `pr: "n"` and GME 0.20 `pr: "n"`. The second (`a68acc2ff9fd4848-ORD`) gave LULU 1.1296 but GME still 0.20. The next 10 gave the committed bars. That is the exact range the month grid requests (`fetchCalendarRaw` chunk Dec 7–13). The cold read graded Nasdaq's pair although the bar is bundled in the worker and needs no cache read.
+- Every read of a long range (`from=2026-12-01&to=2026-12-31`, 3 of 3; `from=2026-11-30&to=2027-01-10`, 3 of 3) gives LULU 0.99 `pr: "n"` and GME 0.20 `pr: "n"`, alongside 14 "Couldn't load 2026-12-14…31" warnings. The client always chunks by 7 days, so a person doesn't see this, but an API reader does.
+- The likely cause: `preReportMoved` reads `snapOf` only for days where Nasdaq's day copy has `a` (`worker/index.ts:527`), and another path fills `pr: "n"` when that read is missing or the invocation is short of subrequests. The committed bar should win before any Nasdaq read, because it costs nothing.
+
+New bar, on top of the criteria below: **the first, cold read** of every 7-day chunk the client requests that contains Dec 7–9 gives the committed bar (1.1296, 0.298, `pr: "s"`), and so does a 31-day range. A worker test with an empty `nq:cal:v3` cache and an empty `EST(day)` must still grade LULU against 1.1296.
 
 ## Why
 Critic 2026-12-11 19:00 UTC (deploy 2026-12-11T13:08Z, includes #318–#322). 0158's fix (#318) made `data/est-snapshots.json` the one pre-report bar every colo grades against, and said the Keeper refreshes it with `npm run snap:est` every run. The file hasn't changed since #318 (Dec 10 21:55 UTC). It has bars for Nov 30–Dec 3, Dec 10 (CIEN only) and Dec 14–22, and **none for Dec 4, 7, 8, 9 or 11**. No keeper PR has merged since #308 (Dec 9).
