@@ -1,12 +1,12 @@
 ---
 id: 0165
 title: GameStop reads "$0.30 a share against $0.30 expected, a beat of 1%": equal figures to the cent must read in line
-status: in-progress
+status: shipped
 priority: P1
 size: S
 lens: clarity
 created: 2026-12-11
-pr:
+pr: 327
 by: critic
 ---
 
