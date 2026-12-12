@@ -2247,7 +2247,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   // the sheet, so "50%" beside "1/4 beats · 2 in line" reads as beats over beats and misses.
   if (record.inLine) setup.factors = setup.factors.map((f) => f.key !== "track" ? f : {
     ...f,
-    ...(decided < MIN_BEAT_RECORD ? { why: "Its recent reports mostly came in line with the estimate, so there's no beat-or-miss habit to judge." } : {}),
+    ...(decided < MIN_BEAT_RECORD ? { why: record.total === 1 ? "Only one recent report could be graded against the estimate, so there's no beat-or-miss habit to judge." : "Its recent reports mostly came in line with the estimate, so there's no beat-or-miss habit to judge." } : {}),
     inputs: f.inputs.map((i) => (i.label === "Beat rate" ? { ...i, label: "Beat rate (in line left out)" } : i)),
   });
 

@@ -129,6 +129,7 @@ describe("worker /api/ticker: the record agrees with the history's chips (0151)"
     expect(r.beatRate).toEqual({ beats: 0, total: 1, inLine: 1, of: 4 });
     expect(r.read).toContain("Only one of its last 4 reports has an estimate we can grade it against, and that one came in line with it.");
     expect(JSON.stringify(r.read)).not.toMatch(/of its last [01]\b/);
+    expect(r.setup.factors.find((f: any) => f.key === "track")?.why).toBe("Only one recent report could be graded against the estimate, so there's no beat-or-miss habit to judge.");
   });
 
   it("MRVL: 1 beat, 2 in line, 1 miss; The Read and the unfurl say so", async () => {

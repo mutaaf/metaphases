@@ -143,7 +143,7 @@ const oneTone = (b: RecordCount) => (b.beats ? "beat" : b.inLine ? "inline" : "m
 export const recordShort = (b: RecordCount) => {
   const tail = b.before ? " before this report" : "";
   if (b.total >= 2) return `beat ${b.beats} of its last ${b.total}${b.inLine ? `, ${b.inLine} in line` : ""}${tail}`;
-  if (b.total === 1) return `${{ beat: "beat the estimate", inline: "in line with the estimate", miss: "missed the estimate" }[oneTone(b)]} in its only graded report${tail}`;
+  if (b.total === 1) return `${{ beat: "beat the estimate", inline: "came in line with the estimate", miss: "missed the estimate" }[oneTone(b)]} in its only graded report${b.before ? " before this one" : ""}`;
   return "no graded reports yet";
 };
 
