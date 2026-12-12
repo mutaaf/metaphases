@@ -5,6 +5,14 @@ import estSnapshotsFile from "../../data/est-snapshots.json" with { type: "json"
 import { epsVerdict } from "../../shared/compare";
 import { committedBar, type EstSnapshotsFile } from "../../shared/estSnapshots";
 import type { EarningsEvent } from "../../shared/types";
+import settledFile from "../../data/settled-figures.json" with { type: "json" };
+
+// 0168: LULU's Dec 8 report is now settled from its 8-K ($1.18 graded, $1.74 printed), which outranks every bar this file
+// exercises. These cases stand for any report the release hasn't settled, so they run without that entry (0161's pattern).
+const SETTLED = settledFile as unknown as Record<string, unknown[] | undefined>;
+let settledLulu: unknown[] | undefined;
+beforeEach(() => { settledLulu = SETTLED.LULU; delete SETTLED.LULU; });
+afterEach(() => { if (settledLulu) SETTLED.LULU = settledLulu; });
 
 // 0164 bounce 1 (critic 2026-12-12 07:00): the first, cold read of the Dec 7–13 chunk graded LULU against Nasdaq's $0.99
 // (`pr: "n"`) and GME against $0.20, and so did every 31-day range, although the committed bars (1.1296, 0.298) are

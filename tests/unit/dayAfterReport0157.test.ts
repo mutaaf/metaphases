@@ -2,6 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker from "../../worker/index";
 import { justResult, recordLine, recordShort, tickerShareDesc } from "../../shared/reported";
 import { tickerShareTitle } from "../../shared/pending";
+import settledFile from "../../data/settled-figures.json" with { type: "json" };
+
+// 0168: LULU's Dec 8 report is now settled from its 8-K ($1.18 graded, $1.74 printed), which outranks every bar this file
+// exercises. These cases stand for any report the release hasn't settled, so they run without that entry (0161's pattern).
+const SETTLED = settledFile as unknown as Record<string, unknown[] | undefined>;
+let settledLulu: unknown[] | undefined;
+beforeEach(() => { settledLulu = SETTLED.LULU; delete SETTLED.LULU; });
+afterEach(() => { if (settledLulu) SETTLED.LULU = settledLulu; });
 
 // 0157: the day after a report Nasdaq hasn't listed yet. THOR reported $0.03 vs $0.17 before the open on Tue, Dec 8
 // (8-K ex. 99.1); lululemon after the close the same day (company date, 4:30 p.m. call). On Dec 9 Nasdaq's history still

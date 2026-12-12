@@ -7,6 +7,14 @@ import { estSnapshotsAge, healthData } from "../../shared/dataFreshness";
 import { EST_SNAPSHOT_STALE_TRADING_DAYS, snapshotsAsOf, validateEstSnapshots, type EstSnapshotsFile } from "../../shared/estSnapshots";
 import { justResult } from "../../shared/reported";
 import type { EarningsEvent } from "../../shared/types";
+import settledFile from "../../data/settled-figures.json" with { type: "json" };
+
+// 0168: LULU's Dec 8 report is now settled from its 8-K ($1.18 graded, $1.74 printed), which outranks every bar this file
+// exercises. These cases stand for any report the release hasn't settled, so they run without that entry (0161's pattern).
+const SETTLED = settledFile as unknown as Record<string, unknown[] | undefined>;
+let settledLulu: unknown[] | undefined;
+beforeEach(() => { settledLulu = SETTLED.LULU; delete SETTLED.LULU; });
+afterEach(() => { if (settledLulu) SETTLED.LULU = settledLulu; });
 
 // 0164: #318 made data/est-snapshots.json the one bar every colo grades against, but nobody ran `snap:est` after it,
 // so last week's reports split by colo again: LULU Dec 8 read "a beat of 19%" against Nasdaq's $0.99 at DFW and "a

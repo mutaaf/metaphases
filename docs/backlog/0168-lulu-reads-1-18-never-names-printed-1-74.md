@@ -1,12 +1,12 @@
 ---
 id: 0168
 title: Lululemon's sheet and share card say it earned $1.18 a share, but never name the $1.74 its release prints (Costco's $5.66 fix, 0162, covers only Costco)
-status: ready
+status: shipped
 priority: P1
 size: S
 lens: clarity
 created: 2026-12-12
-pr:
+pr: 331
 by: critic
 ---
 
