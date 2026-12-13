@@ -1,8 +1,8 @@
-import { useEffect } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTicker } from "../lib/api";
-import { nameOf } from "../lib/data";
+import { co, nameOf } from "../lib/data";
 import { daysBetween, fmtShort, todayISO } from "../lib/dates";
-import { navigate, setParam } from "../lib/router";
+import { href, navigate, param, setParam, useLocation } from "../lib/router";
 import { actions, useStore } from "../lib/store";
 import { GradeBadge, Icon, Phase, Skeleton, Term, Tile } from "../components/bits";
 import { PageHero } from "../components/Hero";
@@ -10,6 +10,7 @@ import { IcsButtons } from "../components/Depth";
 import { PopularChips } from "../components/PopularChips";
 import { isDated } from "../../shared/pending";
 import { shownSession } from "../../shared/contestedTime";
+import { parseWatchShare, WATCH_SHARE_MAX, watchSharePath } from "../../shared/watchShare";
 
 
 function WatchRow({ s, buy, note }: { s: string; buy?: number; note?: string }) {
@@ -59,8 +60,84 @@ export default function WatchlistPage({ onSearch }: { onSearch: () => void }) {
           <div className="wl" data-fab-clear>{watch.map((w) => <WatchRow key={w.s} s={w.s} buy={w.buy} note={w.note} />)}</div>
           <PopularChips label="Add a popular one:" />
           <IcsButtons symbols={watch.map((w) => w.s)} />
+          <ShareListBox symbols={watch.map((w) => w.s)} />
         </>
       )}
+    </div>
+  );
+}
+
+/** 0016: "Copy link" for the whole list. The link carries only the symbols (no buy prices, no notes). If the
+ *  clipboard isn't available (an old browser, an insecure frame) the link shows in a field she can select. */
+function ShareListBox({ symbols }: { symbols: string[] }) {
+  const [state, setState] = useState<"idle" | "copied" | "manual">("idle");
+  const field = useRef<HTMLInputElement>(null);
+  const syms = symbols.slice(0, WATCH_SHARE_MAX);
+  const url = `${location.origin}${href(watchSharePath(syms))}`;
+  useEffect(() => { if (state === "manual") field.current?.select(); }, [state]);
+  const copy = () => {
+    try {
+      if (!navigator.clipboard?.writeText) { setState("manual"); return; }
+      navigator.clipboard.writeText(url).then(() => setState("copied"), () => setState("manual"));
+    } catch { setState("manual"); }
+  };
+  return (
+    <div className="ics wl-share" data-testid="wl-share" data-fab-clear>
+      <div>
+        <b>Share this list.</b>
+        <span className="muted small"> The link carries only the {syms.length === 1 ? "ticker" : `${syms.length} tickers`}, never your buy prices or notes.{symbols.length > WATCH_SHARE_MAX ? ` Links hold the first ${WATCH_SHARE_MAX}.` : ""}</span>
+      </div>
+      <div className="row">
+        <button className="btn btn-box on" onClick={copy}><Icon name="share" size={12} /> {state === "copied" ? "Link copied" : "Copy link"}</button>
+      </div>
+      <span className="sr-only" role="status">{state === "copied" ? "Link copied" : ""}</span>
+      {state === "manual" && <input ref={field} className="wl-share-url" readOnly value={url} aria-label="Link to this list" onFocus={(e) => e.currentTarget.select()} />}
+    </div>
+  );
+}
+
+const SHOWN = 12;
+/** 0016: /w?s=AAPL,MSFT, a list someone shared. Read-only: nothing is saved until "Add all" is tapped. */
+export function SharedWatchlist({ onSearch }: { onSearch: () => void }) {
+  const loc = useLocation();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const syms = useMemo(() => parseWatchShare(param("s"), (s) => !!co(s)), [loc]);
+  const { watch } = useStore();
+  const [added, setAdded] = useState<number | null>(null);
+  // A stranger sets the list's length: open the first 12 rows (each reads a sheet), the rest on a tap.
+  const [all, setAll] = useState(false);
+  useEffect(() => { document.title = syms.length ? `${syms.length} ${syms.length === 1 ? "earnings report" : "earnings"} to watch · Metaphases` : "A shared watchlist · Metaphases"; }, [syms.length]);
+  const have = new Set(watch.map((w) => w.s));
+  const missing = syms.filter((s) => !have.has(s));
+  if (!syms.length) {
+    return (
+      <div className="page" data-testid="shared-list">
+        <section className="empty-cta">
+          <span className="empty-moon"><Phase h="" size={44} /></span>
+          <h1>This shared list is empty.</h1>
+          <p className="muted">The link has no company we follow, so there's nothing to show. It may have been cut short when it was copied.</p>
+          <button className="cta cta-primary" onClick={() => navigate("/watchlist")}>Open your watchlist</button>
+          <button className="cta cta-ghost" onClick={onSearch}><Icon name="search" size={14} /> Find a company</button>
+        </section>
+      </div>
+    );
+  }
+  const n = syms.length;
+  return (
+    <div className="page" data-testid="shared-list">
+      <PageHero
+        eyebrow={`Shared list · ${n} ${n === 1 ? "company" : "companies"}`}
+        title={<>A shared <em>watchlist</em>.</>}
+        dek={<>Someone sent you {n === 1 ? "this company" : "these companies"}: when each reports next and how it's set up. Grades: <Term k="setup">setup</Term> · <Term k="compass">Compass</Term>. Nothing is saved on your device until you add them.</>}
+        primary={missing.length ? { label: missing.length === n ? (n === 1 ? "Add it to my watchlist" : `Add all ${n} to my watchlist`) : `Add the ${missing.length} I don't have`, onClick: () => setAdded(actions.addWatch(syms)), icon: "star" } : undefined}
+        secondary={{ label: "Open my watchlist", onClick: () => navigate("/watchlist") }}
+      />
+      <p className="muted small wl-added" role="status" data-testid="shared-status">
+        {added != null ? `Added ${added} to your watchlist.` : !missing.length ? "All of these are on your watchlist already." : ""}
+      </p>
+      <div className="wl" data-fab-clear>{(all ? syms : syms.slice(0, SHOWN)).map((s) => <WatchRow key={s} s={s} />)}</div>
+      {!all && n > SHOWN && <button className="cta cta-ghost wl-more" data-fab-clear onClick={() => setAll(true)}>Show all {n}</button>}
+      <IcsButtons symbols={syms} />
     </div>
   );
 }

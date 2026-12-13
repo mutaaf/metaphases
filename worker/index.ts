@@ -40,6 +40,7 @@ import { admitUntracked, capsGrow, capUsd, foldCaps, mergeCapDocs, nasdaqDayCaps
 import { mergeShare, NQW_STALE_MS, shareBudgetLeft, shareDocOk, sharedDays, shareGrows, staleDays, type NqShareDay, type NqShareDoc } from "../shared/nqShare";
 import { activeOverrides, applyToEvents, applyToRows, carryEstimates, closedDay, fillFromSheets, flagClosed, hasOpenOverrideRow, newestEstimates, overrideSession, sheetEstimateOf, SHEET_ESTIMATE_KEEP_DAYS, withSheetEstimate, type DateOverrides, type SheetEstimates } from "../shared/dateOverrides";
 import { dayShareText } from "../shared/dayShare";
+import { parseWatchShare, WATCH_SHARE_LOOKUP, watchShareText, type ShareNext } from "../shared/watchShare";
 import { dayCardData, dayCardInRange, dayCardSvg, dayLabel, isRealDay, SHARE_DAY } from "../shared/dayCard";
 import { unconfirmedRow } from "../shared/closedRows";
 import { periodEndOf, periodWords } from "../shared/quarterLabel";
@@ -2771,6 +2772,7 @@ const PAGES: Record<string, { title: string; desc: string; image?: string; kids?
   "/kids/garden": { title: "The Moon Garden — plant points, watch them grow", desc: "Kids plant the Moon points they earned in companies they know and watch real daily prices move them. Points only, never money. In the Moon Club app.", image: `${SITE}${BASE}/og-kids.png`, kids: true },
   "/kids/league": { title: "You're invited to a Moon Club family league", desc: "Compare guesses on companies' report cards with family. The code holds only companies, dates and guesses, and a grown-up adds it.", image: `${SITE}${BASE}/og-kids.png`, kids: true },
   "/kids/pack": { title: "A Moon Club lesson pack", desc: "New one-minute money lessons and a new island on the Moon Club map, checked by a teacher and a markets expert. A grown-up turns it on.", image: `${SITE}${BASE}/og-kids.png`, kids: true },
+  "/w": { title: "A shared watchlist · Metaphases", desc: "Someone shared a list of companies with you. Open it to see when each one reports, how it has moved before, and add them to your own watchlist." },
   "/about": { title: "Where Metaphases comes from · Metaphases", desc: "A calmer earnings calendar with a memory: the best ideas from Market Digest and Compass, free, explained, never advice. Data, lineage and how the agents keep it running." },
 };
 
@@ -2821,6 +2823,14 @@ export async function shareMeta(url: URL, env: Env, ctx: ExecutionContext): Prom
       const { evs, unconfirmed } = await dayShareRows(day, env, ctx);
       return { ...dayShareText(label, closedDay(day), evs.map((e) => e.s), unconfirmed), image };
     } catch { const h = closedDay(day); return { ...(h ? dayShareText(label, h, [], []) : { title: `Earnings on ${label} · Metaphases`, desc: PAGES["/"].desc }), image }; }
+  }
+  // 0016: a shared watchlist unfurls with its count and the next three reporters; junk or empty lists get the generic page.
+  if (path === "/w") {
+    const syms = parseWatchShare(url.searchParams.get("s"), (s) => s in U);
+    if (!syms.length) return PAGES["/w"];
+    const today = iso(todayNY());
+    const next = await feedNext(syms, env, ctx, today).catch(() => null);
+    return { ...watchShareText(syms, next, today), ttl: next ? 300 : 60 };
   }
   if (path.startsWith("/kids/")) {
     const pre = ["/kids/school/", "/kids/league/", "/kids/pack/"].find((x) => path.startsWith(x));
@@ -2975,6 +2985,35 @@ function kidsPacks(p: string): Response {
   const entry = channel.packs.find((x) => x.id === id);
   if (!entry || !entry.ready || !CHANNEL_PACKS[id]) return json({ error: "No such pack." }, 0);
   return new Response(JSON.stringify(CHANNEL_PACKS[id]), { headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=3600", "x-pack-sig": entry.sig } });
+}
+
+/** One cached Finnhub `symbol=` call per company (the same cache as /api/ics), company dates applied: each symbol's
+ *  next report on or after today. Only the first `WATCH_SHARE_LOOKUP` symbols are read: page loads run this too, and
+ *  three subrequests a cold symbol (match, fetch, put) against Workers Free's 50 (LESSONS 2026-11-27) and Finnhub's
+ *  60/min would not survive 40. No 429 retries and one deadline, so the shell's first byte never waits on the feed.
+ *  Null if any call failed or ran late, so an unfurl never names a wrong "next up". */
+async function feedNext(syms: string[], env: Env, ctx: ExecutionContext, today: string): Promise<ShareNext[] | null> {
+  const to = addDays(today, 120);
+  const look = syms.slice(0, WATCH_SHARE_LOOKUP);
+  const signal = AbortSignal.timeout(2500);
+  const read = pool(look, 4, (sym) =>
+    cached<any>(`fh:ics:${sym}:${today}`, 21600, ctx, async () => {
+      const r = await fetch(`${FH}/calendar/earnings?symbol=${sym}&from=${today}&to=${to}&token=${env.FINNHUB_API_KEY}`, { signal });
+      if (!r.ok) throw new Error(`finnhub ${r.status}`);
+      return r.json();
+    }),
+  );
+  const results = await Promise.race([read, new Promise<null>((ok) => setTimeout(() => ok(null), 2600))]);
+  if (!results || results.some((r) => r.status !== "fulfilled")) return null;
+  const out: ShareNext[] = [];
+  results.forEach((r, i) => {
+    const sym = look[i];
+    const rows = applyToRows(sym, (r as PromiseFulfilledResult<any>).value?.earningsCalendar ?? [], OVERRIDES, today).filter((e) => e.date >= today).sort((a, b) => a.date.localeCompare(b.date));
+    const e = rows[0];
+    // 0064: a feed date on a market holiday is never a dated report, so it's said as unconfirmed, like the page does.
+    if (e) out.push({ s: sym, date: e.date, ...(isProjected({ date: e.date, session: e.hour || "", source: e.source }, today) || (!e.source && closedDay(e.date)) ? { projected: true } : {}) });
+  });
+  return out;
 }
 
 // ── /api/ics: subscribe to a watchlist's report dates in any calendar app ──

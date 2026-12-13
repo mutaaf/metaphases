@@ -74,7 +74,7 @@
 
 /* ── Empty states with real CTAs ── */
 .empty-cta { display: grid; justify-items: center; gap: var(--s3); text-align: center; padding: var(--s7) var(--s4); border: 1px dashed var(--line-2); background: color-mix(in srgb, var(--paper) 60%, transparent); }
-.empty-cta h2 { font: 800 28px/1.1 var(--display); letter-spacing: -.03em; margin: 0; }
+.empty-cta h1, .empty-cta h2 { font: 800 28px/1.1 var(--display); letter-spacing: -.03em; margin: 0; }
 .empty-cta p { margin: 0; max-width: 44ch; }
 .empty-moon { color: var(--accent); }
 .empty-moon .phase { color: var(--accent); }

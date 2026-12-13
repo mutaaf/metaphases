@@ -64,6 +64,14 @@ export const actions = {
     const have = new Set(state.watch.map((w) => w.s));
     set({ watch: [...state.watch, ...SAMPLE_WATCH.filter((s) => !have.has(s)).map((s) => ({ s, added }))] });
   },
+  /** 0016: star every symbol of a shared list (keeping her own, with their buy prices and notes). Only from a tap. */
+  addWatch(syms: string[]) {
+    const added = new Date().toISOString().slice(0, 10);
+    const have = new Set(state.watch.map((w) => w.s));
+    const fresh = syms.filter((s, i) => !have.has(s) && syms.indexOf(s) === i);
+    if (fresh.length) set({ watch: [...state.watch, ...fresh.map((s) => ({ s, added }))] });
+    return fresh.length;
+  },
   updateWatch(s: string, patch: Partial<WatchItem>) { set({ watch: state.watch.map((w) => (w.s === s ? { ...w, ...patch } : w)) }); },
   setHoldings(holdings: Holding[]) { set({ holdings }); },
   setPref<K extends keyof Prefs>(k: K, v: Prefs[K]) { set({ prefs: { ...state.prefs, [k]: v } }); },

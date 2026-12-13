@@ -1,12 +1,12 @@
 ---
 id: 0016
 title: Share your watchlist as a link that unfurls ("my 12 reports this week")
-status: ready
+status: shipped
 priority: P2
 size: M
 lens: growth
 created: 2026-11-01
-pr:
+pr: 337
 by: scout
 ---
 
