@@ -82,7 +82,7 @@ function ShareListBox({ symbols }: { symbols: string[] }) {
     } catch { setState("manual"); }
   };
   return (
-    <div className="ics wl-share" data-testid="wl-share">
+    <div className="ics wl-share" data-testid="wl-share" data-fab-clear>
       <div>
         <b>Share this list.</b>
         <span className="muted small"> The link carries only the {syms.length === 1 ? "ticker" : `${syms.length} tickers`}, never your buy prices or notes.{symbols.length > WATCH_SHARE_MAX ? ` Links hold the first ${WATCH_SHARE_MAX}.` : ""}</span>
@@ -136,7 +136,7 @@ export function SharedWatchlist({ onSearch }: { onSearch: () => void }) {
         {added != null ? `Added ${added} to your watchlist.` : !missing.length ? "All of these are on your watchlist already." : ""}
       </p>
       <div className="wl" data-fab-clear>{(all ? syms : syms.slice(0, SHOWN)).map((s) => <WatchRow key={s} s={s} />)}</div>
-      {!all && n > SHOWN && <button className="cta cta-ghost wl-more" onClick={() => setAll(true)}>Show all {n}</button>}
+      {!all && n > SHOWN && <button className="cta cta-ghost wl-more" data-fab-clear onClick={() => setAll(true)}>Show all {n}</button>}
       <IcsButtons symbols={syms} />
     </div>
   );
