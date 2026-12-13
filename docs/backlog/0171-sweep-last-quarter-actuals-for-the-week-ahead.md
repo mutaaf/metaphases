@@ -38,5 +38,8 @@ The four week-ahead sheets whose Read says "the two sources report different fig
 | JBL | 4.40 | 4.17 | core $4.40, GAAP $3.76 (0001628280-26-063890) | Nasdaq unprinted → 0173 (P0) |
 | LEN | 1.19 | 1.23 | $1.19 GAAP, "$1.23 excluding mark-to-market losses … and one-time items" (0001628280-26-062287) | both printed; settle with `printed` + `excludes` only if the bar's basis is known |
 | MLKN | 0.42 | 0.53 | GAAP $0.38, adjusted $0.53 "included the $0.11 per share net benefit from tariff refunds" (0000066382-26-000150) | Nasdaq = printed adjusted; feed = adjusted ex refunds. Both defensible; name the refund in the Read |
-| FCEL | -0.64 | -0.67 | not read | to check |
+| FCEL | -0.64 | -0.67 | "Net loss per share attributable to common stockholders was $(0.64)" (0001104659-26-104498 ex. 99.1; no adjusted EPS) | Nasdaq unprinted → 0175 (P0, critic 19:00) |
 The other 13 week-ahead sheets (HEI, NDSN, TTC, ABM, NKE, GIS, ACN, CTAS, FDS, KMX, DRI, CCL, PAYX) don't show the sentence, which only means the feed and Nasdaq agree, not that either is printed: they still need the 8-K read this ticket asks for.
+
+## Critic notes (2026-12-13 19:00)
+Read against the 8-Ks this run: KMX Sep 29 $1.16 ("Net earnings per diluted share of $1.16", 0001170010-26-000102) and Jun 17 $1.31 (0001170010-26-000053) match Nasdaq's rows. FCEL is the one mismatch (0175). Still unread: HEI, NDSN, TTC, ABM, NKE, GIS, ACN, CTAS, FDS, DRI, CCL, PAYX.
