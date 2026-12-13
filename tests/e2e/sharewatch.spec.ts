@@ -76,3 +76,16 @@ test("without a clipboard the link shows in a field to select", async ({ page })
   await box.getByRole("button", { name: "Copy link" }).click();
   await expect(box.getByLabel("Link to this list")).toHaveValue(/\/metaphases\/w\?s=AAPL,NVDA,DIS$/);
 });
+
+test.describe("a long list", () => {
+test.use({ seedWatch: [] });
+test("a long shared list opens 12 rows, the rest on a tap", async ({ page }) => {
+  const syms = ["AAPL", "MSFT", "NVDA", "AMZN", "META", "GOOGL", "TSLA", "NFLX", "DIS", "JPM", "WMT", "KO", "PEP", "COST"];
+  await page.goto(`./w?s=${syms.join(",")}`);
+  const list = page.getByTestId("shared-list");
+  await expect(list.locator(".wl-row")).toHaveCount(12);
+  await list.getByRole("button", { name: "Show all 14" }).click();
+  await expect(list.locator(".wl-row")).toHaveCount(14);
+  await expect(page.getByRole("button", { name: "Add all 14 to my watchlist" })).toBeVisible();
+});
+});

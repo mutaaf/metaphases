@@ -40,7 +40,7 @@ import { admitUntracked, capsGrow, capUsd, foldCaps, mergeCapDocs, nasdaqDayCaps
 import { mergeShare, NQW_STALE_MS, shareBudgetLeft, shareDocOk, sharedDays, shareGrows, staleDays, type NqShareDay, type NqShareDoc } from "../shared/nqShare";
 import { activeOverrides, applyToEvents, applyToRows, carryEstimates, closedDay, fillFromSheets, flagClosed, hasOpenOverrideRow, newestEstimates, overrideSession, sheetEstimateOf, SHEET_ESTIMATE_KEEP_DAYS, withSheetEstimate, type DateOverrides, type SheetEstimates } from "../shared/dateOverrides";
 import { dayShareText } from "../shared/dayShare";
-import { parseWatchShare, watchShareText, type ShareNext } from "../shared/watchShare";
+import { parseWatchShare, WATCH_SHARE_LOOKUP, watchShareText, type ShareNext } from "../shared/watchShare";
 import { dayCardData, dayCardInRange, dayCardSvg, dayLabel, isRealDay, SHARE_DAY } from "../shared/dayCard";
 import { unconfirmedRow } from "../shared/closedRows";
 import { periodEndOf, periodWords } from "../shared/quarterLabel";
@@ -2988,19 +2988,30 @@ function kidsPacks(p: string): Response {
 }
 
 /** One cached Finnhub `symbol=` call per company (the same cache as /api/ics), company dates applied: each symbol's
- *  next report on or after today. Null if any company's call failed, so an unfurl never names a wrong "next up". */
+ *  next report on or after today. Only the first `WATCH_SHARE_LOOKUP` symbols are read: page loads run this too, and
+ *  three subrequests a cold symbol (match, fetch, put) against Workers Free's 50 (LESSONS 2026-11-27) and Finnhub's
+ *  60/min would not survive 40. No 429 retries and one deadline, so the shell's first byte never waits on the feed.
+ *  Null if any call failed or ran late, so an unfurl never names a wrong "next up". */
 async function feedNext(syms: string[], env: Env, ctx: ExecutionContext, today: string): Promise<ShareNext[] | null> {
   const to = addDays(today, 120);
-  const results = await pool(syms, 6, (sym) =>
-    cached<any>(`fh:ics:${sym}:${today}`, 21600, ctx, () => getJson(`${FH}/calendar/earnings?symbol=${sym}&from=${today}&to=${to}&token=${env.FINNHUB_API_KEY}`)),
+  const look = syms.slice(0, WATCH_SHARE_LOOKUP);
+  const signal = AbortSignal.timeout(2500);
+  const read = pool(look, 4, (sym) =>
+    cached<any>(`fh:ics:${sym}:${today}`, 21600, ctx, async () => {
+      const r = await fetch(`${FH}/calendar/earnings?symbol=${sym}&from=${today}&to=${to}&token=${env.FINNHUB_API_KEY}`, { signal });
+      if (!r.ok) throw new Error(`finnhub ${r.status}`);
+      return r.json();
+    }),
   );
-  if (results.some((r) => r.status !== "fulfilled")) return null;
+  const results = await Promise.race([read, new Promise<null>((ok) => setTimeout(() => ok(null), 2600))]);
+  if (!results || results.some((r) => r.status !== "fulfilled")) return null;
   const out: ShareNext[] = [];
   results.forEach((r, i) => {
-    const sym = syms[i];
+    const sym = look[i];
     const rows = applyToRows(sym, (r as PromiseFulfilledResult<any>).value?.earningsCalendar ?? [], OVERRIDES, today).filter((e) => e.date >= today).sort((a, b) => a.date.localeCompare(b.date));
     const e = rows[0];
-    if (e) out.push({ s: sym, date: e.date, ...(isProjected({ date: e.date, session: e.hour || "", source: e.source }, today) ? { projected: true } : {}) });
+    // 0064: a feed date on a market holiday is never a dated report, so it's said as unconfirmed, like the page does.
+    if (e) out.push({ s: sym, date: e.date, ...(isProjected({ date: e.date, session: e.hour || "", source: e.source }, today) || (!e.source && closedDay(e.date)) ? { projected: true } : {}) });
   });
   return out;
 }

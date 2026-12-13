@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseWatchShare, shortDay, WATCH_SHARE_MAX, watchSharePath, watchShareText } from "../../shared/watchShare";
 import { isDeepLink } from "../../src/lib/deepLink";
 import { shareMeta } from "../../worker/index";
+import universe from "../../data/universe.json" with { type: "json" };
 
 // 0016: a watchlist shared as /w?s=AAPL,MSFT unfurls with the count and the next three reporters' dates.
 
@@ -53,6 +54,11 @@ describe("watchShareText", () => {
     expect(u).toMatch(/^AAPL, MSFT, NVDA and 2 more\. A shared watchlist/);
     expect(u).not.toMatch(/No report dates/);
   });
+  it("a list longer than the lookup says \"among the first 8\" and never claims no dates for all of it", () => {
+    const syms = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"];
+    expect(watchShareText(syms, [{ s: "B", date: "2026-12-20" }], today).desc).toMatch(/^Next up among the first 8: B Sun Dec 20\. /);
+    expect(watchShareText(syms, [], today).desc).toMatch(/^A, B, C and 7 more\. A shared watchlist/);
+  });
   it("short days are right in any time zone", () => {
     expect(shortDay("2027-01-28")).toBe("Thu Jan 28");
     expect(shortDay("2026-12-31")).toBe("Thu Dec 31");
@@ -77,9 +83,10 @@ const FEED: Record<string, { date: string; hour: string }[]> = {
 };
 let calls: string[] = [];
 let failFeed = false;
+let failOnly = "";
 
 beforeEach(() => {
-  waits = []; calls = []; failFeed = false;
+  waits = []; calls = []; failFeed = false; failOnly = "";
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-13T17:00:00Z"));
   (globalThis as any).caches = { default: new MemCache() };
@@ -88,7 +95,7 @@ beforeEach(() => {
     if (url.pathname.endsWith("/calendar/earnings") && url.searchParams.get("symbol")) {
       const s = url.searchParams.get("symbol")!;
       calls.push(s);
-      if (failFeed) return new Response("busy", { status: 503 });
+      if (failFeed || s === failOnly) return new Response("busy", { status: 503 });
       return new Response(JSON.stringify({ earningsCalendar: (FEED[s] ?? []).map((r) => ({ symbol: s, quarter: 1, year: 2027, epsEstimate: 1, ...r })) }));
     }
     return new Response("{}", { status: 404 });
@@ -119,5 +126,30 @@ describe("0016 through the worker", () => {
     const m = await meta("/w?s=AAPL,MSFT");
     expect(m?.title).toBe("2 earnings to watch · Metaphases");
     expect(m?.desc).toMatch(/^AAPL, MSFT\. A shared watchlist/);
+  });
+  it("one company's call failing is enough to claim no dates (never a wrong \"next up\")", async () => {
+    failOnly = "NVDA";
+    const m = await meta("/w?s=AAPL,MSFT,NVDA");
+    expect(m?.desc).toMatch(/^AAPL, MSFT, NVDA\. A shared watchlist/);
+  });
+  it("a feed date on a market holiday is said as not confirmed", async () => {
+    FEED.DIS = [{ date: "2026-12-25", hour: "bmo" }];
+    const m = await meta("/w?s=DIS");
+    expect(m?.desc).toMatch(/^Next up: DIS around Fri Dec 25 \(not confirmed\)\. /);
+    delete FEED.DIS;
+  });
+  it("a cold 40-symbol list reads only the first 8, inside the 50-subrequest budget", async () => {
+    const forty = Object.keys(universe).filter((s) => /^[A-Z]{1,5}$/.test(s)).slice(0, 40);
+    let sub = 0;
+    const cache = (globalThis as any).caches.default as MemCache;
+    const m0 = cache.match.bind(cache), p0 = cache.put.bind(cache);
+    cache.match = async (r: Request) => { sub++; return m0(r); };
+    cache.put = async (r: Request, res: Response) => { sub++; return p0(r, res); };
+    const f0 = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn(async (u: string, i?: RequestInit) => { sub++; return (f0 as any)(u, i); }));
+    const m = await meta(`/w?s=${forty.join(",")}`);
+    expect(m?.title).toBe("40 earnings to watch · Metaphases");
+    expect(calls).toEqual(forty.slice(0, 8));
+    expect(sub).toBeLessThanOrEqual(30);
   });
 });

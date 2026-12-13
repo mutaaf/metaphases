@@ -4,6 +4,8 @@
 
 /** The most symbols a shared list carries (the ticket's cap; the unfurl reads one cached feed call per symbol). */
 export const WATCH_SHARE_MAX = 40;
+/** How many of a list's symbols the unfurl reads dates for (it names three; see `feedNext` for the budget). */
+export const WATCH_SHARE_LOOKUP = 8;
 const SYM = /^[A-Z][A-Z.\-]{0,9}$/;
 
 /** Upper-cased, de-duplicated symbols the universe knows, in the order given, at most `WATCH_SHARE_MAX`.
@@ -35,7 +37,8 @@ const names = (syms: string[]) => (syms.length <= 3 ? syms.join(", ") : `${syms.
 /**
  * The unfurl's words. `next` is each symbol's next report on or after today, or null when the dates couldn't be
  * read (then the description names the companies and claims nothing about dates). A projected date is said as
- * "around … (not confirmed)", never as a fact.
+ * "around … (not confirmed)", never as a fact. Only the first `WATCH_SHARE_LOOKUP` symbols are read, so a longer list
+ * says "among the first 8".
  */
 export function watchShareText(syms: string[], next: ShareNext[] | null, today: string): { title: string; desc: string } {
   const n = syms.length;
@@ -43,7 +46,10 @@ export function watchShareText(syms: string[], next: ShareNext[] | null, today: 
   const tail = "A shared watchlist on Metaphases: when each company reports, how it has moved before. Explained, never advice.";
   if (!next) return { title, desc: `${names(syms)}. ${tail}` };
   const up = next.filter((x) => x.date >= today && syms.includes(x.s)).sort((a, b) => a.date.localeCompare(b.date) || syms.indexOf(a.s) - syms.indexOf(b.s));
+  // Past the lookup, "no dates" would only be true of the first few: claim nothing then.
+  if (!up.length && n > WATCH_SHARE_LOOKUP) return { title, desc: `${names(syms)}. ${tail}` };
   if (!up.length) return { title, desc: `${names(syms)}. No report dates are out yet for ${n === 1 ? "it" : "these"}. ${tail}` };
   const say = (x: ShareNext) => (x.projected ? `${x.s} around ${shortDay(x.date)} (not confirmed)` : `${x.s} ${x.date === today ? "today" : shortDay(x.date)}`);
-  return { title, desc: `Next up: ${up.slice(0, 3).map(say).join(", ")}. ${tail}` };
+  const among = n > WATCH_SHARE_LOOKUP ? ` among the first ${WATCH_SHARE_LOOKUP}` : "";
+  return { title, desc: `Next up${among}: ${up.slice(0, 3).map(say).join(", ")}. ${tail}` };
 }

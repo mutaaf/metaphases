@@ -96,6 +96,7 @@ function ShareListBox({ symbols }: { symbols: string[] }) {
   );
 }
 
+const SHOWN = 12;
 /** 0016: /w?s=AAPL,MSFT, a list someone shared. Read-only: nothing is saved until "Add all" is tapped. */
 export function SharedWatchlist({ onSearch }: { onSearch: () => void }) {
   const loc = useLocation();
@@ -103,6 +104,8 @@ export function SharedWatchlist({ onSearch }: { onSearch: () => void }) {
   const syms = useMemo(() => parseWatchShare(param("s"), (s) => !!co(s)), [loc]);
   const { watch } = useStore();
   const [added, setAdded] = useState<number | null>(null);
+  // A stranger sets the list's length: open the first 12 rows (each reads a sheet), the rest on a tap.
+  const [all, setAll] = useState(false);
   useEffect(() => { document.title = syms.length ? `${syms.length} ${syms.length === 1 ? "earnings report" : "earnings"} to watch · Metaphases` : "A shared watchlist · Metaphases"; }, [syms.length]);
   const have = new Set(watch.map((w) => w.s));
   const missing = syms.filter((s) => !have.has(s));
@@ -132,7 +135,8 @@ export function SharedWatchlist({ onSearch }: { onSearch: () => void }) {
       <p className="muted small wl-added" role="status" data-testid="shared-status">
         {added != null ? `Added ${added} to your watchlist.` : !missing.length ? "All of these are on your watchlist already." : ""}
       </p>
-      <div className="wl" data-fab-clear>{syms.map((s) => <WatchRow key={s} s={s} />)}</div>
+      <div className="wl" data-fab-clear>{(all ? syms : syms.slice(0, SHOWN)).map((s) => <WatchRow key={s} s={s} />)}</div>
+      {!all && n > SHOWN && <button className="cta cta-ghost wl-more" onClick={() => setAll(true)}>Show all {n}</button>}
       <IcsButtons symbols={syms} />
     </div>
   );
