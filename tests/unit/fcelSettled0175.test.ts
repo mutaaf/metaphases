@@ -97,5 +97,9 @@ describe("0175 through the worker: FuelCell's history quotes only figures its re
     expect(r.beatRate).toMatchObject({ total: 3 });
     const desc = tickerShareDesc(r.profile?.name ?? "Fuelcell Energy Inc", r);
     expect(desc).not.toMatch(/0\.67/);
+    // 0175 review: the og card is built from the same sheet, so it never names -$0.67 either.
+    const svg = await (await get("/og/t/FCEL.svg")).text();
+    expect(svg).toMatch(/<svg/);
+    expect(svg).not.toMatch(/0\.67/);
   });
 });
