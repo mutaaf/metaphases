@@ -14,7 +14,7 @@ export { SHARE_DAY };
 // Exact routes, like App.tsx: a URL the app doesn't route as a share link (/t/123, /check/) keeps the picker.
 export function isDeepLink(path: string, search: string): boolean {
   if (SHARE_TICKER.test(path) || /^\/w\/[^/]+/.test(path) || SHARE_DAY.test(path)) return true;
-  if (path === "/check" || path === "/today") return true;
+  if (path === "/check" || path === "/today" || path === "/w") return true; // 0016: /w?s= is a shared watchlist
   // 0065: the day drawer's own share URL (?day=YYYY-MM-DD) is a shared link too.
   if (path === "/") { const q = new URLSearchParams(search); return !!q.get("t") || isISODay(q.get("day")); }
   return false;

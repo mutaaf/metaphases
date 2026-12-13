@@ -15,6 +15,7 @@ import { isEveryday, LensNote, LensPicker, LensSwitch, TabBar } from "./componen
 
 // The calendar ships in the main bundle; every other page loads on demand.
 const WatchlistPage = lazy(() => import("./pages/Watchlist"));
+const SharedWatchlist = lazy(() => import("./pages/Watchlist").then((m) => ({ default: m.SharedWatchlist })));
 const CompassPage = lazy(() => import("./pages/Compass"));
 const RetracePage = lazy(() => import("./pages/Retrace"));
 const LearnPage = lazy(() => import("./pages/Learn"));
@@ -166,6 +167,7 @@ export default function App() {
   const closeSheet = () => setParam("t", null);
   const page =
     path === "/watchlist" ? <WatchlistPage onSearch={openSearch} /> :
+    path === "/w" ? <SharedWatchlist onSearch={openSearch} /> :
     path === "/compass" ? <CompassPage /> :
     path === "/retrace" ? <RetracePage /> :
     path === "/learn" ? <LearnPage /> :
