@@ -4,6 +4,7 @@
 .page > .dek { margin-bottom: 8px; }
 .wl { display: grid; border-top: 1px solid var(--line-2); }
 .wl-row { display: grid; grid-template-columns: 44px minmax(0, 1.4fr) 150px 100px 100px 80px; gap: 16px; align-items: center; padding: 14px 8px; text-align: left; border-bottom: 1px solid var(--line); }
+.wl-row.shared { grid-template-columns: 44px minmax(0, 1.4fr) 150px 100px 80px; }
 .wl-row:hover { background: var(--paper); }
 .wl-row.alert { background: color-mix(in srgb, var(--beat) 8%, transparent); }
 .wl-id { display: grid; min-width: 0; }

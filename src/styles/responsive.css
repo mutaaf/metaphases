@@ -68,6 +68,9 @@
   .next-card h3 { font-size: 20px; }
   .wl-row { grid-template-columns: 44px minmax(0, 1fr) auto; }
   .wl-row .wl-num, .wl-row .wl-grades { display: none; }
+  /* 0174: a shared row keeps the grades its intro names; the price column goes instead. */
+  .wl-row.shared { grid-template-columns: 40px minmax(0, 1fr) auto auto; gap: 10px; padding: 10px 4px; }
+  .wl-row.shared .wl-grades { display: flex; gap: 4px; }
   .ex-row { grid-template-columns: 70px 30px minmax(0, 1fr) 76px; }
   .ex-via { display: none; }
   .legend, .colophon { padding: 14px 16px; }

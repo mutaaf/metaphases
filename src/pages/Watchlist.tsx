@@ -13,13 +13,15 @@ import { shownSession } from "../../shared/contestedTime";
 import { parseWatchShare, WATCH_SHARE_MAX, watchSharePath } from "../../shared/watchShare";
 
 
-function WatchRow({ s, buy, note }: { s: string; buy?: number; note?: string }) {
+/** `shared` (0174): a row on someone else's list. No "Buy below" cell (that's the viewer's own note, empty by
+ *  definition here, and it would read like a missing buy price), and the grades stay on phones too. */
+function WatchRow({ s, buy, note, shared }: { s: string; buy?: number; note?: string; shared?: boolean }) {
   const { data, loading } = useTicker(s);
   const today = todayISO();
   const n = isDated(data?.next) ? daysBetween(today, data.next.date) : null;
   const below = buy && data?.quote ? data.quote.price <= buy : false;
   return (
-    <button className={`wl-row ${below ? "alert" : ""}`} onClick={() => setParam("t", s)} aria-label={`${nameOf(s)}${data?.justReported ? ", just reported" : data?.next?.status === "results-pending" ? ", results expected, none in yet" : data?.next?.status === "checking" ? ", no figures yet, report date being checked" : data?.next ? (data.next.closed || data.next.overdue ? ", report date not confirmed" : data.next.projected && !data.next.nasdaq ? `, expected around ${fmtShort(data.next.date)}, date not confirmed` : `, reports ${fmtShort(data.next.date)}${data.next.feedDay ? ", date not confirmed" : ""}`) : ""}${below ? ", at or below your buy price" : ""}`}>
+    <button className={`wl-row${shared ? " shared" : ""}${below ? " alert" : ""}`} onClick={() => setParam("t", s)} aria-label={`${nameOf(s)}${data?.justReported ? ", just reported" : data?.next?.status === "results-pending" ? ", results expected, none in yet" : data?.next?.status === "checking" ? ", no figures yet, report date being checked" : data?.next ? (data.next.closed || data.next.overdue ? ", report date not confirmed" : data.next.projected && !data.next.nasdaq ? `, expected around ${fmtShort(data.next.date)}, date not confirmed` : `, reports ${fmtShort(data.next.date)}${data.next.feedDay ? ", date not confirmed" : ""}`) : ""}${below ? ", at or below your buy price" : ""}`}>
       <Tile s={s} size={44} />
       <span className="wl-id"><b>{s}</b><span className="muted">{data?.profile?.name ?? nameOf(s)}</span>{note && <span className="wl-note">“{note}”</span>}</span>
       <span className="wl-next">
@@ -28,7 +30,7 @@ function WatchRow({ s, buy, note }: { s: string; buy?: number; note?: string }) 
         ) : <span className="muted small">No date yet</span>}
       </span>
       <span className="wl-num"><span className="eyebrow">Price</span>{data?.quote ? `$${data.quote.price.toFixed(2)}` : "—"}</span>
-      <span className="wl-num"><span className="eyebrow">Buy below</span>{buy ? `$${buy.toFixed(2)}` : "—"}</span>
+      {!shared && <span className="wl-num"><span className="eyebrow">Buy below</span>{buy ? `$${buy.toFixed(2)}` : "—"}</span>}
       <span className="wl-grades"><GradeBadge g={data?.setup.grade ?? null} size="sm" /><GradeBadge g={data?.compass.grade ?? null} size="sm" /></span>
     </button>
   );
@@ -123,20 +125,24 @@ export function SharedWatchlist({ onSearch }: { onSearch: () => void }) {
     );
   }
   const n = syms.length;
+  const addLabel = missing.length === n ? (n === 1 ? "Add it to my watchlist" : `Add all ${n} to my watchlist`) : `Add the ${missing.length} I don't have`;
+  // 0174: the companies come first (she came from a group chat to see which ones and when), then the buttons.
   return (
-    <div className="page" data-testid="shared-list">
+    <div className="page wl-shared-page" data-testid="shared-list">
       <PageHero
         eyebrow={`Shared list · ${n} ${n === 1 ? "company" : "companies"}`}
         title={<>A shared <em>watchlist</em>.</>}
-        dek={<>Someone sent you {n === 1 ? "this company" : "these companies"}: when each reports next and how it's set up. Grades: <Term k="setup">setup</Term> · <Term k="compass">Compass</Term>. Nothing is saved on your device until you add them.</>}
-        primary={missing.length ? { label: missing.length === n ? (n === 1 ? "Add it to my watchlist" : `Add all ${n} to my watchlist`) : `Add the ${missing.length} I don't have`, onClick: () => setAdded(actions.addWatch(syms)), icon: "star" } : undefined}
-        secondary={{ label: "Open my watchlist", onClick: () => navigate("/watchlist") }}
+        dek={<>When {n === 1 ? "it reports" : "each reports"} next and how it's set up. Grades: <Term k="setup">setup</Term> · <Term k="compass">Compass</Term>.</>}
       />
-      <p className="muted small wl-added" role="status" data-testid="shared-status">
-        {added != null ? `Added ${added} to your watchlist.` : !missing.length ? "All of these are on your watchlist already." : ""}
-      </p>
-      <div className="wl" data-fab-clear>{(all ? syms : syms.slice(0, SHOWN)).map((s) => <WatchRow key={s} s={s} />)}</div>
+      <div className="wl wl-shared" data-fab-clear>{(all ? syms : syms.slice(0, SHOWN)).map((s) => <WatchRow key={s} s={s} shared />)}</div>
       {!all && n > SHOWN && <button className="cta cta-ghost wl-more" data-fab-clear onClick={() => setAll(true)}>Show all {n}</button>}
+      <div className="cta-row wl-shared-cta" data-fab-clear>
+        {missing.length > 0 && <button className="cta cta-primary" onClick={() => setAdded(actions.addWatch(syms))}>{addLabel}<Icon name="star" size={14} /></button>}
+        <button className="cta cta-secondary" onClick={() => navigate("/watchlist")}>Open my watchlist</button>
+      </div>
+      <p className="muted small wl-added" role="status" data-testid="shared-status">
+        {added != null ? `Added ${added} to your watchlist.` : !missing.length ? "All of these are on your watchlist already." : "Nothing is saved on your device until you add them."}
+      </p>
       <IcsButtons symbols={syms} />
     </div>
   );

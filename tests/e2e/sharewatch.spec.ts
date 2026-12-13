@@ -89,3 +89,58 @@ test("a long shared list opens 12 rows, the rest on a tap", async ({ page }) => 
   await expect(page.getByRole("button", { name: "Add all 14 to my watchlist" })).toBeVisible();
 });
 });
+
+// 0174: the person who opens a shared link sees which companies and when before any button, the phone rows carry
+// the setup and Compass grades the intro names, and nothing reads "Buy below" (that's the viewer's own note).
+test.describe("a shared list shows its companies first", () => {
+  test.use({ lens: "unset" });
+  test("at 390×844 all three rows sit above the fold, with grades, before the buttons", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("./w?s=AAPL,MSFT,NVDA");
+    const list = page.getByTestId("shared-list");
+    const rows = list.locator(".wl-row");
+    await expect(rows).toHaveCount(3);
+    await expect(rows.nth(2).locator(".wl-next b")).toBeVisible();
+    const third = (await rows.nth(2).boundingBox())!;
+    expect(third.y).toBeLessThanOrEqual(700);
+    // Nothing fixed at the bottom (tab bar, Ask pill) covers any part of the third row.
+    const covered = await page.evaluate(() => {
+      const r = document.querySelectorAll("[data-testid=shared-list] .wl-row")[2].getBoundingClientRect();
+      const fixed = [...document.querySelectorAll("body *")].filter((el) => { const cs = getComputedStyle(el); return (cs.position === "fixed" || cs.position === "sticky") && cs.visibility !== "hidden" && el.getBoundingClientRect().top > 400; });
+      return fixed.some((el) => { const b = el.getBoundingClientRect(); return b.height > 0 && b.top < r.bottom && b.bottom > r.top && b.left < r.right && b.right > r.left; });
+    });
+    expect(covered).toBe(false);
+    // The rows come before "Add all" in the page.
+    const add = page.getByRole("button", { name: "Add all 3 to my watchlist" });
+    expect((await add.boundingBox())!.y).toBeGreaterThan(third.y);
+    expect((await add.boundingBox())!.height).toBeGreaterThanOrEqual(40);
+    // Each phone row shows the two grades the intro promises.
+    await expect(list.locator(".dek")).toContainText("Grades: setup · Compass");
+    for (let i = 0; i < 3; i++) await expect(rows.nth(i).locator(".wl-grades")).toBeVisible();
+    await expect(page.getByText("Buy below")).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    expect(await watchOf(page)).toBeNull();
+    await page.screenshot({ path: "test-results/0174-shared-390.png" });
+  });
+
+  test("at 1440×900 the shared rows have no Buy below column; the viewer's own list keeps it", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("./w?s=AAPL,MSFT,NVDA");
+    await expect(page.getByTestId("shared-list").locator(".wl-row")).toHaveCount(3);
+    await expect(page.getByText("Buy below")).toHaveCount(0);
+    expect(await watchOf(page)).toBeNull();
+    await page.screenshot({ path: "test-results/0174-shared-1440.png" });
+  });
+});
+
+test("the viewer's own watchlist still shows Buy below for a row with a buy note", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(() => {
+    const k = "metaphases:v1";
+    const cur = JSON.parse(localStorage.getItem(k) || "{}");
+    if (!cur.marked) localStorage.setItem(k, JSON.stringify({ ...cur, marked: 1, watch: [{ s: "AAPL", added: "2026-10-01", buy: 150 }] }));
+  });
+  await page.goto("./watchlist");
+  await expect(page.locator(".wl-row").first()).toContainText("Buy below");
+  await expect(page.locator(".wl-row").first()).toContainText("$150.00");
+});
