@@ -5,21 +5,19 @@ import { validateFigures } from "../../shared/settledFigures";
 import { tickerShareDesc } from "../../shared/reported";
 
 // 0170: Micron reports Dec 17. Its sheet's history quoted Nasdaq's $33.19 for fiscal Q4 2026 (Sep 30), a figure the 8-K
-// never prints (GAAP $32.87, non-GAAP $33.42), and the Read said "the two sources report different figures". The three
-// older rows are vendor figures too: $24.89 (printed non-GAAP $25.11), $12.08 ($12.20) and $4.61 ($4.78). All four are
-// settled from the 8-Ks' ex. 99.1, against the bar each row already shows (no feed snapshot exists for reports this old).
+// never prints (GAAP $32.87, non-GAAP $33.42), and the Read said "the two sources report different figures". It is settled
+// from the 8-K's ex. 99.1 against the $31.41 bar the ticket names. The three older rows ($24.89, $12.08, $4.61 against
+// printed $25.11, $12.20, $4.78) are vendor figures too, but they have no approved bar yet (0167's rule), so they stay as Nasdaq gives them.
 
 const FIGS = figuresFile as unknown as Record<string, any[]>;
 const SETTLED = [
   { date: "2026-09-30", eps: 33.42, est: 31.41, rev: 54229000000, filing: "0000723125-26-000018", quarter: 4, year: 2026 },
-  { date: "2026-06-24", eps: 25.11, est: 20.98, rev: 41456000000, filing: "0000723125-26-000013", quarter: 3, year: 2026 },
-  { date: "2026-03-18", eps: 12.2, est: 8.64, rev: 23860000000, filing: "0000723125-26-000004", quarter: 2, year: 2026 },
-  { date: "2025-12-17", eps: 4.78, est: 3.67, rev: 13643000000, filing: "0000723125-25-000044", quarter: 1, year: 2026 },
 ];
 
 describe("data/settled-figures.json: MU (0170)", () => {
-  it("settles each of the last four reports at the 8-K's non-GAAP diluted EPS, with the releases' revenue", () => {
+  it("settles Sep 30 at the 8-K's non-GAAP $33.42 with the release's revenue; older rows wait for an approved bar", () => {
     for (const s of SETTLED) expect(FIGS.MU?.find((f) => f.date === s.date)).toMatchObject({ ...s, currency: "USD", basis: "adjusted" });
+    expect(FIGS.MU?.length).toBe(1);
     expect(validateFigures({ MU: FIGS.MU }, "2026-12-13")).toEqual([]);
   });
 });
@@ -73,21 +71,24 @@ const json = async (path: string) => (await get(path)).json() as Promise<any>;
 const row = (r: any, date: string) => (r.history as any[]).find((x) => x.date === date);
 
 describe("0170 through the worker: Micron's history quotes only figures its releases print", () => {
-  it("without the entries, Nasdaq's unprinted $33.19 is the history and the Read hedges (the bug)", async () => {
+  it("without the entry, Nasdaq's unprinted $33.19 is the history and the Read hedges (the bug)", async () => {
     delete FIGS.MU;
     const r = await json("/api/ticker/MU");
     expect(row(r, "2026-09-30")).toMatchObject({ epsA: 33.19 });
+    expect((r.read as string[]).join(" ")).toMatch(/two sources report different figures/);
   });
 
-  it("with the releases settled, every row is a printed figure; $33.19 and the two-sources hedge are gone", async () => {
+  it("with Sep 30 settled, it reads $33.42 vs $31.41; $33.19 and the two-sources hedge are gone", async () => {
     const r = await json("/api/ticker/MU");
     for (const s of SETTLED) expect(row(r, s.date)).toMatchObject({ epsE: s.est, epsA: s.eps });
     const read = (r.read as string[]).join(" ");
     expect(read).toMatch(/\$39\.39 a share/);
     expect(read).toMatch(/\$33\.42 last quarter/);
-    expect(read).not.toMatch(/33\.19|24\.89|12\.08|4\.61/);
+    expect(read).not.toMatch(/33\.19/);
     expect(read).not.toMatch(/two sources report different figures/);
-    expect(JSON.stringify(r.history)).not.toMatch(/"epsA":(33\.19|24\.89|12\.08|4\.61)\b/);
+    expect(JSON.stringify(r)).not.toMatch(/33\.19/);
+    // The unsettled rows keep Nasdaq's pair, unchanged.
+    expect(row(r, "2026-06-24")).toMatchObject({ epsE: 20.98, epsA: 24.89 });
     expect(r.beatRate).toEqual({ beats: 4, total: 4 });
     const desc = tickerShareDesc(r.profile?.name ?? "Micron Technology, Inc.", r);
     expect(desc).not.toMatch(/33\.19/);
