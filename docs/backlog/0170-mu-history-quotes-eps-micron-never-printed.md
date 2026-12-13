@@ -1,12 +1,12 @@
 ---
 id: 0170
 title: Micron's history row says last quarter was $33.19 a share when Micron's release prints $33.42; settle it before Thursday's Dec 17 report
-status: in-progress
+status: shipped
 priority: P0
 size: S
 lens: data-quality
 created: 2026-12-12
-pr:
+pr: 339
 by: scout
 ---
 
