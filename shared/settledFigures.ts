@@ -120,7 +120,7 @@ export function validateFigures(raw: unknown, today: string): string[] {
       if (v.date > today) bad("a report that hasn't happened has no figures");
       if (!Number.isInteger(v.quarter) || v.quarter < 1 || v.quarter > 4) bad("quarter must be 1–4");
       if (!Number.isInteger(v.year)) bad("year must be a number");
-      if (v.est === null) { if (typeof v.note !== "string" || !/\bbar\b/.test(v.note)) bad("est null (no feed-basis bar) needs a note saying why there's no bar"); }
+      if (v.est === null) { if (typeof v.note !== "string" || !/\bno\b[^.]*\bbar\b/i.test(v.note)) bad("est null (no feed-basis bar) needs a note saying why there's no bar"); }
       else if (typeof v.est !== "number" || !Number.isFinite(v.est)) bad("est must be the pre-report consensus, a number in the same currency");
       // A slipped digit (25.943 for 2.5943) would make every surface call a huge miss: the consensus sits near the print.
       else if (typeof v.eps === "number" && (Math.sign(v.est) !== Math.sign(v.eps) || Math.abs(v.est - v.eps) > 0.5 * Math.max(Math.abs(v.est), Math.abs(v.eps)))) bad("est is too far from eps to be this report's consensus");

@@ -46,7 +46,7 @@ const nqh = (fiscalQtrEnd: string, dateReported: string, eps: number, consensusF
 const NQ = [nqh("Aug 2026", "9/30/2026", 4.17, "3.89", "7.2"), nqh("May 2026", "6/17/2026", 3.16, "3.13", "0.96"), nqh("Feb 2026", "3/18/2026", 2.44, "2.39", "2.09"), nqh("Nov 2025", "12/17/2025", 2.3, "2.29", "0.44")];
 // The feed's quarters: Aug 2026 is the release's core $4.40 (the Read's "versus $4.40 last quarter"), with no estimate known.
 const fh = (period: string, quarter: number, year: number, actual: number, estimate: number | null) => ({ period, quarter, year, actual, estimate, surprisePercent: null, symbol: "JBL" });
-const FH = [fh("2026-08-31", 4, 2026, 4.4, null), fh("2026-05-31", 3, 2026, 3.16, 3.1303), fh("2026-02-28", 2, 2026, 2.44, null), fh("2025-11-30", 1, 2026, 2.3, null)];
+const FH: any[] = [fh("2026-08-31", 4, 2026, 4.4, null), fh("2026-05-31", 3, 2026, 3.16, 3.1303), fh("2026-02-28", 2, 2026, 2.44, null), fh("2025-11-30", 1, 2026, 2.3, null)];
 let saved: any[] | undefined;
 
 beforeEach(() => {
@@ -112,5 +112,29 @@ describe("0173: the history explains a row with no bar", () => {
     expect(noBarFootnote([{ epsE: null, epsA: 4.4 }, { epsE: 3.13, epsA: 3.16 }])).toMatch(/isn't in the beat record/);
     expect(noBarFootnote([{ epsE: 3.13, epsA: 3.16 }, { epsE: null, epsA: null }])).toBeNull();
     expect(noBarFootnote([{ epsE: null, epsA: 4.4, basis: "differs" }])).toBeNull();
+  });
+});
+
+describe("0173 review: no-bar edges", () => {
+  it("a note that merely mentions a bar doesn't excuse a null est", () => {
+    const base = { ...FIGS.JBL[0] };
+    expect(validateFigures({ JBL: [{ ...base, note: "Read the release; the bar chart is nice." }] }, "2026-12-13").join()).toMatch(/needs a note/);
+  });
+
+  it("the AI facts never say 'against an estimate of —' for a just-reported report with no bar", async () => {
+    const { factsFor } = await import("../../worker/ai/prompts");
+    const f = factsFor("ticker", { symbol: "JBL", justReported: { date: "2026-12-16", quarter: 1, year: 2027, epsA: 4.4, epsE: null, currency: "USD" } }).join("\n");
+    expect(f).toMatch(/No estimate on that figure's basis is on record/);
+    expect(f).not.toMatch(/estimate of —/);
+  });
+
+  it("a feed estimate for the settled quarter never pairs with $4.40 (settledDollarPair writes the null bar)", async () => {
+    FH[0] = { ...FH[0], estimate: 3.95 };
+    try {
+      const r = await json("/api/ticker/JBL");
+      expect(row(r, "2026-09-30")).toMatchObject({ epsA: 4.4, epsE: null });
+      expect(JSON.stringify(r)).not.toMatch(/3\.95/);
+      expect(r.beatRate).toMatchObject({ beats: 2, total: 3 });
+    } finally { FH[0] = { ...FH[0], estimate: null }; }
   });
 });

@@ -32,3 +32,6 @@ export function noBarFootnote(history: Pick<Reaction, "epsE" | "epsA" | "basis">
     ? "\"—\" before an actual: no estimate on the same basis as the company's figure is on record for that report, so it isn't a beat or a miss and isn't in the beat record."
     : null;
 }
+
+/** 0173 review: the calendar row's "—" estimate beside an actual, explained in its title (the sheet has the footnote). */
+export const NO_BAR_TITLE = "No estimate on the same basis as the company's figure is on record for this report, so it isn't a beat or a miss.";
