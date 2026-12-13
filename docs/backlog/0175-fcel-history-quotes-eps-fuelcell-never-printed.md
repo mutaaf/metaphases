@@ -1,7 +1,8 @@
 ---
 id: 0175
 title: FuelCell's history says last quarter was -$0.67 a share when FuelCell's release prints -$0.64 (its only EPS line); settle it before Thursday's Dec 17 report
-status: ready
+status: shipped
+pr: 345
 priority: P0
 size: S
 lens: data-quality
@@ -29,3 +30,12 @@ Critic 2026-12-13 19:00 UTC. `/api/ticker/FCEL` (reports Thu Dec 17 before the o
 
 ## Out of scope
 The rest of the Dec 14–23 sweep (0171), and settling Thursday's print (the critic checks it on Dec 18).
+
+## Shipped (builder, 2026-12-13)
+Settled Sep 2 from 8-K 0001104659-26-104498 ex. 99.1 at -$0.64 (the release prints **both** GAAP and adjusted net loss per share at $(0.64); the ticket's "no adjusted EPS" was off, but the figure is the same), revenue $33,001K, `est: null`. The other rows in Nasdaq's last 4, checked against FuelCell's 8-Ks:
+
+| Report | Nasdaq | Release prints | Action |
+|---|---|---|---|
+| Jun 8, 2026 (Q2 FY26) | -0.66 | adjusted -0.53, GAAP -1.45 (0001104659-26-071181) | **vendor figure, not settled**: no bar named or approved (the history pairs it with -0.5253) |
+| Mar 9, 2026 (Q1 FY26) | -0.52 | adjusted -0.52, GAAP -0.49 (0001104659-26-024968) | matches |
+| Dec 18, 2025 (Q4 FY25) | -0.83 | adjusted -0.83, GAAP -0.85 (0001104659-25-122295) | matches |
