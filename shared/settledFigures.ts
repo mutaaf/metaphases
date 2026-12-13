@@ -18,8 +18,10 @@ export interface SettledFigure {
   eps: number;
   /** 0139 bounce 2: the consensus this report is judged against, in `currency`: the feed's pre-report estimate as the
    *  calendar served it before the print. Settled with the figure, so no other pair (Nasdaq's dollars, a revised
-   *  estimate) can give the report another verdict on any surface. */
-  est: number;
+   *  estimate) can give the report another verdict on any surface. 0173: `null` when no bar on the feed's basis is
+   *  known (no snapshot, none approved): the release's figure is shown with no surprise and no verdict, and the report
+   *  stays out of the beat record. Never filled with another vendor's consensus (JBL: Nasdaq's $3.89 isn't the $4.40's basis). */
+  est: number | null;
   /** ISO currency of `eps` ("CAD"). */
   currency: string;
   /** Which of the release's per-share figures this is: the one the consensus is set on. */
@@ -118,7 +120,8 @@ export function validateFigures(raw: unknown, today: string): string[] {
       if (v.date > today) bad("a report that hasn't happened has no figures");
       if (!Number.isInteger(v.quarter) || v.quarter < 1 || v.quarter > 4) bad("quarter must be 1–4");
       if (!Number.isInteger(v.year)) bad("year must be a number");
-      if (typeof v.est !== "number" || !Number.isFinite(v.est)) bad("est must be the pre-report consensus, a number in the same currency");
+      if (v.est === null) { if (typeof v.note !== "string" || !/\bno\b[^.]*\bbar\b/i.test(v.note)) bad("est null (no feed-basis bar) needs a note saying why there's no bar"); }
+      else if (typeof v.est !== "number" || !Number.isFinite(v.est)) bad("est must be the pre-report consensus, a number in the same currency");
       // A slipped digit (25.943 for 2.5943) would make every surface call a huge miss: the consensus sits near the print.
       else if (typeof v.eps === "number" && (Math.sign(v.est) !== Math.sign(v.eps) || Math.abs(v.est - v.eps) > 0.5 * Math.max(Math.abs(v.est), Math.abs(v.eps)))) bad("est is too far from eps to be this report's consensus");
       if (typeof v.eps !== "number" || !Number.isFinite(v.eps)) bad("eps must be a number");

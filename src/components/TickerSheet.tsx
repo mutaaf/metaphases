@@ -19,7 +19,7 @@ import { historyTone, justResult, recordHead, recordShort, surpriseCell } from "
 import { nextTimeContested, shownSession } from "../../shared/contestedTime";
 import { Bar, GradeBadge, Icon, Notice, Phase, PHASE_LABEL, share, Skeleton, Spark, Term, Tile } from "./bits";
 import { sessionText } from "../lib/sessionText";
-import { basisFootnote, surpriseWords } from "../../shared/basisWords";
+import { basisFootnote, noBarFootnote, surpriseWords } from "../../shared/basisWords";
 import { periodText, quarterLabel } from "../../shared/quarterLabel";
 import { basisNote } from "../../shared/epsBasis";
 const SESSION_WORDS: Record<string, string> = { bmo: "before the open", amc: "after the close", dmh: "during market hours", "": "at another time" };
@@ -110,6 +110,7 @@ function Reactions({ history, expected, usd, reit = false }: { history: Reaction
       {history.filter((r) => r.printed != null).map((r) => <p key={r.date} className="muted small rx-basis" data-testid="rx-printed-note">* {rowEps(r, r.epsA)} excludes {r.excludes ?? "one-time items"}; the company's release says {rowEps(r, r.printed)} a share, including them.</p>)}
       {history.some((r) => r.why === "fx") && <p className="muted small rx-basis" data-testid="rx-fxbasis">"basis differs" on the older reports: Nasdaq's latest US-dollar result doesn't match the company's own, converted to dollars, so Nasdaq's older dollar figures aren't counted as beats or misses or in the beat record.</p>}
       {history.some((r) => r.basis && r.why !== "fx") && <p className="muted small rx-basis" data-testid="rx-epsbasis">"basis differs": <Term k="epsbasis">EPS basis differs from the estimate</Term> ({basisFootnote(reit)}), so that quarter isn't a beat or a miss and isn't in the beat record.</p>}
+      {noBarFootnote(history) && <p className="muted small rx-basis" data-testid="rx-nobar">{noBarFootnote(history)}</p>}
       {history.some((r) => r.move == null && !r.session && r.date.length === 10) && <p className="muted small rx-basis">"—" means no feed says whether that report came before the open or after the close, so we don't guess which day it moved.</p>}
       <p className="muted small rx-basis">{usd && "Estimates use the calendar's consensus wherever we have it for that quarter. "}{history.some((r) => r.basis) && history.some((r) => !r.basis && r.epsA != null) ? "The other actuals" : "Actuals"} are usually <Term k="adjustedeps">adjusted EPS</Term>, the figure analysts forecast, so they can differ from the profit in the company's filings.</p>
     </div>

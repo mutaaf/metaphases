@@ -87,6 +87,9 @@ function tickerFacts(t: Obj): string[] {
       ? `Just reported: ${quarterLabel(j.quarter, j.periodEnd)} on ${clip(j.date, 10)}; EPS ${epsIn(j.epsA, cur3(j.currency))}. That figure is on a different basis from the estimate (e.g. FFO or adjusted vs net income); don't call it a beat or a miss and don't compute a surprise.`
       : jv.act != null
       ? `Just reported: ${quarterLabel(j.quarter, j.periodEnd)} on ${clip(j.date, 10)}; EPS ${epsIn(j.epsA, cur3(j.currency))} in the data feed, ${epsIn(jv.act, cur3(j.currency))} on the basis of the ${epsIn(jv.est, cur3(j.currency))} estimate (judge the beat or miss on that pair: ${inLine(jv.pct, jv.act, jv.est) ? "in line with the estimate, neither a beat nor a miss" : jv.v}).`
+      : (jv.est ?? j.epsE) == null
+      // 0173 review: a settled report with no feed-basis bar has no estimate; never "against an estimate of —".
+      ? `Just reported: ${quarterLabel(j.quarter, j.periodEnd)} on ${clip(j.date, 10)}; EPS ${epsIn(j.epsA, cur3(j.currency))}. No estimate on that figure's basis is on record; don't call it a beat or a miss and don't compute a surprise.`
       : `Just reported: ${quarterLabel(j.quarter, j.periodEnd)} on ${clip(j.date, 10)}; EPS ${epsIn(j.epsA, cur3(j.currency))} against an estimate of ${epsIn(jv.est ?? j.epsE, cur3(j.currency))}.`);
   }
   if (t.next?.status === "checking") L.push(`${quarterLabel(t.next.quarter, t.next.periodEnd)}: our data feed dated this report ${clip(t.next.date, 10)}, no figures are in the data, and the date is still being compared with Nasdaq's calendar, so it may not have been the report day; don't say results were expected or missed, don't state a report date as fact, and don't guess the results.`);
