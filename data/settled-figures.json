@@ -38,5 +38,8 @@
   ],
   "WMB": [
     { "date": "2026-11-02", "quarter": 3, "year": 2026, "eps": 0.54, "est": 0.5516, "currency": "USD", "basis": "adjusted", "rev": 3223000000, "filing": "0000107263-26-000035", "source": "https://www.sec.gov/Archives/edgar/data/107263/000010726326000035/wmb_20260930xer.htm", "checked": "2026-12-07", "note": "Williams Q3 2026 earnings release (8-K ex. 99.1, Nov 2, read 2026-12-07): 'GAAP net income: $699 million, or $0.56 per diluted share ... Adjusted net income: $663 million, or $0.54 per diluted share (Adj. EPS)'. The consensus is Finnhub's adjusted $0.5516 (the sheet's pair; Nasdaq's $0.55). Finnhub served $0.51, a figure the release doesn't print, graded a 7.5% miss on the sheet. Total revenues $3,223 million, as the release prints it (0152 sweep)." }
+  ],
+  "MU": [
+    { "date": "2026-09-30", "quarter": 4, "year": 2026, "eps": 33.42, "est": 31.41, "currency": "USD", "basis": "adjusted", "rev": 54229000000, "filing": "0000723125-26-000018", "source": "https://www.sec.gov/Archives/edgar/data/723125/000072312526000018/a2026q4ex991-pressrelease.htm", "checked": "2026-12-13", "note": "Micron Q4 fiscal 2026 release (8-K ex. 99.1, 2026-09-30, read 2026-12-13): 'GAAP net income of ... $32.87 per diluted share'; 'Non-GAAP net income of ... $33.42 per diluted share' (quarter ended September 3, 2026); 'Revenue $ 54,229' ($M) in the statement of operations. Nasdaq's $33.19 is a normalized figure the release doesn't print. No feed snapshot exists for a report this old, so est is the pre-report consensus the sheet's history already showed (Nasdaq's $31.41), the bar ticket 0170 names. Nasdaq's three older MU rows are vendor figures too, but they have no approved bar yet (see 0170)." }
   ]
 }

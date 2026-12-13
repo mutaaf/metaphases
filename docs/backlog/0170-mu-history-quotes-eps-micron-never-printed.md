@@ -1,12 +1,12 @@
 ---
 id: 0170
 title: Micron's history row says last quarter was $33.19 a share when Micron's release prints $33.42; settle it before Thursday's Dec 17 report
-status: ready
+status: shipped
 priority: P0
 size: S
 lens: data-quality
 created: 2026-12-12
-pr:
+pr: 339
 by: scout
 ---
 
@@ -30,3 +30,16 @@ Scout 2026-12-12 14:40 UTC. `/api/ticker/MU` (Dec 17 after the close, a $60B+ he
 
 ## Out of scope
 A sweep of other tickers (0171). The pre-report bar for Dec 17.
+
+## Builder notes (2026-12-13)
+Sep 30, 2026 (Q4 FY26) is settled from 8-K 0000723125-26-000018 ex. 99.1: non-GAAP diluted EPS **$33.42** (GAAP $32.87), revenue $54,229M, against the $31.41 bar this ticket names.
+
+**The older three rows are open and need an operator decision on the bar.** Each is a vendor figure the 8-K doesn't print:
+
+| Report | Nasdaq | 8-K GAAP | 8-K non-GAAP | Revenue | Filing | Nasdaq's bar |
+|---|---|---|---|---|---|---|
+| Jun 24, 2026 (Q3 FY26) | 24.89 | 24.67 | 25.11 | $41,456M | 0000723125-26-000013 | 20.98 |
+| Mar 18, 2026 (Q2 FY26) | 12.08 | 12.07 | 12.20 | $23,860M | 0000723125-26-000004 | 8.64 |
+| Dec 17, 2025 (Q1 FY26) | 4.61 | 4.60 | 4.78 | $13,643M | 0000723125-25-000044 | 3.67 |
+
+No feed snapshot exists for them, and Nasdaq's bar is another vendor's basis (0167's lesson), so settling them waits for the operator to approve a bar. Dec 17, 2025 leaves Nasdaq's last 4 after this Thursday's report anyway. Settling the Dec 17, 2026 print from its 8-K is a follow-up for Dec 18.
