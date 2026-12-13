@@ -24,3 +24,11 @@ export function basisFootnote(reit: boolean): string {
     ? "for example funds from operations (FFO) against net income a share"
     : "the estimate and the result look like different measures, such as adjusted profit against GAAP profit";
 }
+
+/** 0173: the footnote for a history row with an actual but no estimate (a settled report with no feed-basis bar, JBL
+ *  Sep 30: Nasdaq's $3.89 isn't the $4.40's basis), so its "—" never reads as a figure that failed to load. */
+export function noBarFootnote(history: Pick<Reaction, "epsE" | "epsA" | "basis">[]): string | null {
+  return history.some((r) => !r.basis && r.epsA != null && r.epsE == null)
+    ? "\"—\" before an actual: no estimate on the same basis as the company's figure is on record for that report, so it isn't a beat or a miss and isn't in the beat record."
+    : null;
+}
