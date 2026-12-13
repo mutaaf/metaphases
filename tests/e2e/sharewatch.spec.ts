@@ -92,8 +92,9 @@ test("a long shared list opens 12 rows, the rest on a tap", async ({ page }) => 
 
 // 0174: the person who opens a shared link sees which companies and when before any button, the phone rows carry
 // the setup and Compass grades the intro names, and nothing reads "Buy below" (that's the viewer's own note).
-test.describe("a shared list shows its companies first", () => {
-  test.use({ lens: "unset" });
+for (const lens of ["unset", "everyday"] as const)
+test.describe(`a shared list shows its companies first (${lens})`, () => {
+  test.use({ lens, seedWatch: [] });
   test("at 390×844 all three rows sit above the fold, with grades, before the buttons", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("./w?s=AAPL,MSFT,NVDA");
@@ -116,20 +117,31 @@ test.describe("a shared list shows its companies first", () => {
     expect((await add.boundingBox())!.height).toBeGreaterThanOrEqual(40);
     // Each phone row shows the two grades the intro promises.
     await expect(list.locator(".dek")).toContainText("Grades: setup · Compass");
-    for (let i = 0; i < 3; i++) await expect(rows.nth(i).locator(".wl-grades")).toBeVisible();
+    for (let i = 0; i < 3; i++) {
+      const g = rows.nth(i).locator(".wl-grades");
+      await expect(g).toBeVisible();
+      await expect(g).toHaveText(/^[A-F][+-]?\s*[A-F][+-]?$/);
+      expect((await g.boundingBox())!.x + (await g.boundingBox())!.width).toBeLessThanOrEqual(390);
+      // The name column never runs into the date column.
+      const id = (await rows.nth(i).locator(".wl-id").boundingBox())!, next = (await rows.nth(i).locator(".wl-next").boundingBox())!;
+      expect(id.x + id.width).toBeLessThanOrEqual(next.x);
+    }
+    // The buttons below the rows aren't hidden under the tab bar's top edge on first paint either: they're reachable by scroll.
+    await add.scrollIntoViewIfNeeded();
+    await expect(add).toBeInViewport();
     await expect(page.getByText("Buy below")).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     expect(await watchOf(page)).toBeNull();
-    await page.screenshot({ path: "test-results/0174-shared-390.png" });
+    await page.screenshot({ path: `test-results/0174-shared-390-${lens}.png` });
   });
 
-  test("at 1440×900 the shared rows have no Buy below column; the viewer's own list keeps it", async ({ page }) => {
+  test("at 1440×900 the shared rows have no Buy below column", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("./w?s=AAPL,MSFT,NVDA");
     await expect(page.getByTestId("shared-list").locator(".wl-row")).toHaveCount(3);
     await expect(page.getByText("Buy below")).toHaveCount(0);
     expect(await watchOf(page)).toBeNull();
-    await page.screenshot({ path: "test-results/0174-shared-1440.png" });
+    await page.screenshot({ path: `test-results/0174-shared-1440-${lens}.png` });
   });
 });
 
