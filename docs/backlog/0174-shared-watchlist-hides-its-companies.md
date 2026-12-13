@@ -1,12 +1,12 @@
 ---
 id: 0174
 title: A shared watchlist link opens on "Add all 3 to my watchlist" before showing which 3 companies, promises grades it hides on phones, and shows the sender-less "Buy below —" column on desktop
-status: ready
+status: shipped
 priority: P1
 size: S
 lens: clarity
 created: 2026-12-13
-pr:
+pr: 342
 by: critic
 ---
 
