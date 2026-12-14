@@ -132,6 +132,8 @@ export interface TickerResponse {
   /** Last ≤ 8 fiscal quarters from Finnhub's free quarterly series (oldest first). rev ≈ salesPerShare × shares. */
   quarters: Quarter[];
   read: string[]; // plain-English bullets
+  /** 0163: the company changed its fiscal year, so the feed's old-habit projection was left out and no next report is dated. `source`: the filing (data/fiscal-changes.json). */
+  fiscal?: { note: string; source?: string };
   warnings: string[];
 }
 
