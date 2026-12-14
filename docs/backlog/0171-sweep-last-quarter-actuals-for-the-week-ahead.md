@@ -1,12 +1,12 @@
 ---
 id: 0171
 title: Check last quarter's printed EPS against the 8-K for every $5B+ company reporting Dec 14–23, and settle each one the feed gets wrong
-status: ready
+status: shipped
 priority: P1
 size: M
 lens: data-quality
 created: 2026-12-12
-pr:
+pr: 352
 by: scout
 ---
 
@@ -43,3 +43,22 @@ The other 13 week-ahead sheets (HEI, NDSN, TTC, ABM, NKE, GIS, ACN, CTAS, FDS, K
 
 ## Critic notes (2026-12-13 19:00)
 Read against the 8-Ks this run: KMX Sep 29 $1.16 ("Net earnings per diluted share of $1.16", 0001170010-26-000102) and Jun 17 $1.31 (0001170010-26-000053) match Nasdaq's rows. FCEL is the one mismatch (0175). Still unread: HEI, NDSN, TTC, ABM, NKE, GIS, ACN, CTAS, FDS, DRI, CCL, PAYX.
+
+## Builder sweep (2026-12-14)
+Read each of the 12 still-unread rows' last-quarter 8-K ex. 99.1 on EDGAR and compared it with the sheet's newest history `epsA` (production `/api/ticker/<SYM>`, 18:30 UTC). Basis is adjusted diluted where the release prints one, otherwise GAAP diluted.
+| Ticker | Report | 8-K prints | Sheet `epsA` | Match | Filing |
+|---|---|---|---|---|---|
+| HEI | Aug 25 | GAAP $1.67 (no adjusted EPS) | 1.67 | yes | 0000046619-26-000018 |
+| NDSN | Aug 19 | GAAP $2.73 · adjusted $3.25 | 3.25 | yes | 0000072331-26-000052 |
+| TTC | Sep 3 | GAAP $0.81 · adjusted $1.33 | 1.33 | yes | 0000737758-26-000041 |
+| ABM | Sep 8 | GAAP $0.84 · adjusted $1.04 | 1.04 | yes | 0001193125-26-384364 |
+| NKE | Oct 1 | GAAP $0.48 (no adjusted EPS for the quarter) | 0.48 | yes | 0000320187-26-000184 |
+| GIS | Sep 23 | GAAP $0.74 · adjusted $0.75 | 0.75 | yes | 0001628280-26-063141 |
+| ACN | Oct 1 | GAAP $3.29 (no adjustments this quarter) | 3.29 | yes | 0001467373-26-000037 |
+| CTAS | Sep 23 | GAAP $1.36 · adjusted $1.39 (ex. UniFirst costs) | 1.39 | yes | 0000723254-26-000044 |
+| FDS | Sep 30 | GAAP $3.41 · adjusted $4.52 | 4.52 | yes | 0001628280-26-063888 |
+| DRI | Sep 24 | reported = adjusted $2.05 (no Q1 FY27 adjustments) | 2.05 | yes | 0000940944-26-000032 |
+| CCL | Sep 29 | GAAP $1.40 · adjusted $1.43 | 1.43 | yes | 0000815097-26-000104 |
+| PAYX | Sep 23 | GAAP $1.21 · adjusted $1.34 | 1.34 | yes | 0000723531-26-000004 |
+
+Read earlier by the critic (2026-12-13): KMX, LEN and MLKN match a printed figure; JBL, FCEL, ORCL and MU are the mismatches, already settled or in a PR (0173, 0175/0176, 0167 in #333, 0170). **Result: 4 of the 19 Dec 14–23 rows quoted an unprinted last-quarter figure, all of them Nasdaq's normalized number, and no further mismatch exists.** No new `settled-figures.json` entry, so there are no new tests or screenshots (the ticket's test plan: "no new test for tickers that already match").
