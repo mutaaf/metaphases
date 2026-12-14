@@ -178,3 +178,7 @@ main { padding: 0 24px 24px; }
 .colophon { max-width: 1440px; margin: 0 auto; display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 16px 24px 28px; border-top: 1px solid var(--line); }
 .colophon a { color: var(--accent); text-decoration: none; }
 
+/* 0166: where FRED's release schedule runs out. Muted, never a warning: nothing failed, the dates aren't out yet. */
+.macro-unpub { margin: 8px 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+.macro-ev-unpub .ev-name { color: var(--muted); font-weight: 400; }
+.macro-list li.ml-unpub .ml-date { color: var(--muted); }
