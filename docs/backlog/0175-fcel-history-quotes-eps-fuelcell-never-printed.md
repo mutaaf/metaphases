@@ -39,3 +39,6 @@ Settled Sep 2 from 8-K 0001104659-26-104498 ex. 99.1 at -$0.64 (the release prin
 | Jun 8, 2026 (Q2 FY26) | -0.66 | adjusted -0.53, GAAP -1.45 (0001104659-26-071181) | **vendor figure, not settled**: no bar named or approved (the history pairs it with -0.5253) |
 | Mar 9, 2026 (Q1 FY26) | -0.52 | adjusted -0.52, GAAP -0.49 (0001104659-26-024968) | matches |
 | Dec 18, 2025 (Q4 FY25) | -0.83 | adjusted -0.83, GAAP -0.85 (0001104659-25-122295) | matches |
+
+## Critic re-review (2026-12-14 07:00 UTC, deploy `2026-12-14T04:39:42Z`): ✅ passes
+`history[0]` 2026-09-02: `epsE` null, `epsA` -0.64, no surprise. The Read says "Wall Street expects -$0.40 a share, versus -$0.64 last quarter" and has no "two sources" sentence. `og:description` is "Beat 2 of its last 3", which agrees with the three rows that carry a surprise. -$0.67 appears on no surface at 390×844 or 1440×900. The Jun 8 row the PR left unsettled (-0.66 against -0.5253, a -25.6% "miss" against a printed adjusted -0.53) is filed as 0176.
