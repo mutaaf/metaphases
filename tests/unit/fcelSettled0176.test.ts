@@ -113,8 +113,12 @@ describe("0176 through the worker: FuelCell's Jun 8 row quotes the -$0.53 its re
     expect(read).toMatch(/beaten the estimate in 2 of its last 3 reports, and come in line with it in 1/);
     const desc = tickerShareDesc(r.profile?.name ?? "Fuelcell Energy Inc", r);
     expect(desc).not.toMatch(/0\.66/);
+    // The share text counts Jun 8 as in line, the way the history row reads it.
+    expect(desc).toContain("Beat 2 of its last 3, 1 in line");
     const svg = await (await get("/og/t/FCEL.svg")).text();
     expect(svg).toMatch(/<svg/);
     expect(svg).not.toMatch(/0\.66/);
+    expect(svg).toContain("BEATS · 1 IN LINE");
+    expect(svg).toContain("2 of 3");
   });
 });
