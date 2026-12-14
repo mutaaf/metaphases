@@ -33,7 +33,9 @@ describe("0075 announced dates and sessions", () => {
   for (const c of CASES) {
     it(`${c.s}: the entry passes the gate, ${c.date} ${c.hour}`, () => {
       expect(FILE[c.s]).toMatchObject({ date: c.date, hour: c.hour, quarter: c.q, year: c.y });
-      expect(validateOverrides({ [c.s]: FILE[c.s] }, today)).toEqual([]);
+      // Valid as of its latest read: a re-read stamps `checked` after the pinned day (dateOverrides.test.ts checks today).
+      const asOf = FILE[c.s].checked > today ? FILE[c.s].checked : today;
+      expect(validateOverrides({ [c.s]: FILE[c.s] }, asOf)).toEqual([]);
     });
 
     it(`${c.s}: the feed's session-less row takes the company's session, estimates kept; the share title is firm`, () => {
