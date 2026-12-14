@@ -165,6 +165,8 @@ export interface MacroResponse {
   events: MacroEvent[];
   mood: { score: number; label: string; components: MoodComponent[]; history: number[] } | null;
   holidays: { date: string; name: string }[];
+  /** 0166: the last date FRED's release schedule reaches (FOMC excluded); null when any FRED read failed. */
+  knownThrough?: string | null;
   asOf: string;
   warnings: string[];
 }

@@ -28,6 +28,7 @@ import { useDialog } from "../lib/dialog";
 import { HomeHero } from "./Hero";
 import { LensNote } from "./Everyday";
 import { isISODay, sharedDaySearch } from "../lib/deepLink";
+import { MACRO_UNPUBLISHED, macroUnpublishedOn, macroUnpublishedRange } from "../../shared/macroGap";
 
 const HOLIDAY = Object.fromEntries(HOLIDAYS.map((h) => [h.date, h.name]));
 // 0040: the session is over and the feed has no figures yet. Never styled as upcoming, never tinted.
@@ -348,7 +349,7 @@ function drawerEmpty(day: string, unknown: DrawerUnknown | undefined, narrowed: 
   return { eyebrow: more ? `0 ${kind} · ${more} in all` : "None we follow", body: <><Term k="follow">{NONE_OURS}</Term> report on {WEEKDAY_LONG[dow]}.{others ?? <> Smaller companies, and some listed only overseas, may.</>}</> };
 }
 
-export function DayDrawer({ day, events, all = events, macro, onClose, unknown, checking = false }: { day: string; events: EarningsEvent[]; all?: EarningsEvent[]; macro: MacroEvent[]; onClose: () => void; unknown?: DrawerUnknown; checking?: boolean }) {
+export function DayDrawer({ day, events, all = events, macro, unpublished = false, onClose, unknown, checking = false }: { day: string; events: EarningsEvent[]; all?: EarningsEvent[]; macro: MacroEvent[]; unpublished?: boolean; onClose: () => void; unknown?: DrawerUnknown; checking?: boolean }) {
   const ref = useRef<HTMLElement>(null);
   useDialog(ref, onClose);
   const { prefs } = useStore();
@@ -378,6 +379,7 @@ export function DayDrawer({ day, events, all = events, macro, onClose, unknown, 
         {/* 0065: a shared ?day= link skips the picker; the drawer covers the page, so its lens line lives here. */}
         <LensNote />
         {macro.map((m) => <Notice key={m.key}><b>{m.name}.</b> {m.blurb}</Notice>)}
+        {unpublished && <p className="macro-unpub" data-testid="macro-unpub">{MACRO_UNPUBLISHED}</p>}
         {(() => {
           const n = events.filter((e) => e.x === "differs").length;
           // 0099: rows placed here on Nasdaq's word (`xf`) are marked "Feed projects …" instead.
@@ -522,6 +524,10 @@ export function CalendarPage({ onSearch }: { onSearch: () => void }) {
     for (const e of macro.data?.events ?? []) if (["jobs", "cpi", "fomc", "gdp", "pce"].includes(e.key)) (m[e.date] ??= []).push(e);
     return m;
   }, [macro.data]);
+  // 0166: past the last date FRED's schedule reaches, the economic tags stop because the dates aren't out yet.
+  const unpublishedOn = (d: string) => macroUnpublishedOn(d, macro.data?.knownThrough, macro.data?.events ?? []);
+  const gridUnpublished = view !== "day" && weeks.flat().some((d) => (view === "week" || inMonth(d)) && unpublishedOn(d));
+  const unpubFrom = macroUnpublishedRange(macro.data?.knownThrough, macro.data?.events ?? [])?.from;
 
   const step = (dir: number) => {
     let d: string;
@@ -612,8 +618,9 @@ export function CalendarPage({ onSearch }: { onSearch: () => void }) {
         <Notice>You haven't added holdings yet. <button className="link" onClick={() => navigate("/compass")}>Open Compass</button> to paste them in — funds count too.</Notice>
       )}
 
+      {gridUnpublished && unpubFrom && <p className="macro-unpub" data-testid="macro-unpub">From {fmtDay(unpubFrom)}: {MACRO_UNPUBLISHED[0].toLowerCase()}{MACRO_UNPUBLISHED.slice(1)}</p>}
       {view === "day" ? (
-        <DayView day={anchor} events={byDay[anchor] ?? []} all={allByDay[anchor] ?? []} checking={checkingDays.has(anchor)} loading={unknownDay(anchor) === "loading"} failed={unknownDay(anchor) === "failed" || failedDays.has(anchor)} gone={goneDays.has(anchor)} macro={macroByDay[anchor] ?? []} />
+        <DayView day={anchor} events={byDay[anchor] ?? []} all={allByDay[anchor] ?? []} checking={checkingDays.has(anchor)} loading={unknownDay(anchor) === "loading"} failed={unknownDay(anchor) === "failed" || failedDays.has(anchor)} gone={goneDays.has(anchor)} macro={macroByDay[anchor] ?? []} unpublished={unpublishedOn(anchor)} />
       ) : (
         <div className={`grid ${view}`} onKeyDown={view === "month" ? gridKeys : undefined}>
           {WEEKDAYS.map((w, i) => <div key={w} className={`wd wd-${i}`}><span>{w}</span></div>)}
@@ -628,7 +635,7 @@ export function CalendarPage({ onSearch }: { onSearch: () => void }) {
           )}
         </div>
       )}
-      {openDay && <DayDrawer day={openDay} events={byDay[openDay] ?? []} all={allByDay[openDay] ?? []} checking={checkingDays.has(openDay)} unknown={covered(openDay) ? (goneDays.has(openDay) ? "gone" : failedDays.has(openDay) ? "failed" : undefined) : error ? "failed" : loading ? "loading" : "outside"} macro={macroByDay[openDay] ?? []} onClose={closeDrawer} />}
+      {openDay && <DayDrawer day={openDay} events={byDay[openDay] ?? []} all={allByDay[openDay] ?? []} checking={checkingDays.has(openDay)} unknown={covered(openDay) ? (goneDays.has(openDay) ? "gone" : failedDays.has(openDay) ? "failed" : undefined) : error ? "failed" : loading ? "loading" : "outside"} macro={macroByDay[openDay] ?? []} unpublished={unpublishedOn(openDay)} onClose={closeDrawer} />}
     </>
   );
 }
@@ -665,7 +672,7 @@ function WeekColumn({ day, events, all = events, next, macro, failed, loaded, ch
   );
 }
 
-function DayView({ day, events, all = events, loading, macro, failed, gone, checking = false }: { day: string; events: EarningsEvent[]; all?: EarningsEvent[]; loading: boolean; macro: MacroEvent[]; failed?: boolean; gone?: boolean; checking?: boolean }) {
+function DayView({ day, events, all = events, loading, macro, unpublished = false, failed, gone, checking = false }: { day: string; events: EarningsEvent[]; all?: EarningsEvent[]; loading: boolean; macro: MacroEvent[]; unpublished?: boolean; failed?: boolean; gone?: boolean; checking?: boolean }) {
   const { prefs } = useStore();
   const narrowed = prefs.filter !== "everything" || !!prefs.sector || !!prefs.time;
   const wd = WEEKDAY_LONG[parse(day).getDay()];
@@ -674,6 +681,7 @@ function DayView({ day, events, all = events, loading, macro, failed, gone, chec
   return (
     <div className="dayview">
       {macro.map((m) => <Notice key={m.key}><b>{m.name}.</b> {m.blurb}</Notice>)}
+      {unpublished && <p className="macro-unpub" data-testid="macro-unpub">{MACRO_UNPUBLISHED}</p>}
       {HOLIDAY[day] && <Notice>Markets are closed for {HOLIDAY[day]}.</Notice>}
       {!events.length && !HOLIDAY[day] && (failed
         ? <p className="empty-big">{gone ? GONE_DAY_COPY : "This day's earnings didn't load, so we can't say who reports. Try again in a moment."}</p>

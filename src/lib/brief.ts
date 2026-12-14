@@ -4,6 +4,7 @@ import type { EarningsEvent, MacroResponse, MacroEvent, Session } from "../../sh
 import { addDays } from "./dates";
 import { HOLIDAYS } from "../../shared/market";
 import type { Co } from "./data";
+import { macroUnpublishedAny } from "../../shared/macroGap";
 
 export interface BriefReporter { s: string; name: string; d: string; h: Session; mc: number; c?: string }
 export interface Brief {
@@ -13,6 +14,7 @@ export interface Brief {
   tracked: number; // of those, companies on the Metaphases watch list (matches the calendar's "Most popular" count)
   missingDays: string[]; // weekdays whose earnings didn't load (calendar warnings)
   macroComplete: boolean; // false when the economic calendar can't vouch for this week
+  macroUnpublished: boolean; // 0166: part of this week is past where FRED's schedule reaches
   sp: number; // S&P 500 members reporting
   largest: { reporting: string[]; of: number }; // which of the 10 largest S&P 500 companies report
   top: BriefReporter[]; // up to 5 biggest by market cap
@@ -54,7 +56,9 @@ export function buildBrief(
   const syms = new Set(dated.map((e) => e.s));
   const companies = new Set(dated.map((e) => universe[e.s]?.n ?? e.s));
   const missingDays = [...new Set(calWarnings.flatMap((w) => w.match(/\d{4}-\d{2}-\d{2}/g) ?? []))].filter((d) => inWeek(d) && !HOLIDAYS.some((x) => x.date === d)).sort();
-  const macroComplete = !!macro && macro.warnings.length === 0 && from >= addDays(today, -MACRO_WINDOW.back) && to <= addDays(today, MACRO_WINDOW.ahead);
+  // 0166: a week past where FRED's schedule reaches isn't "no releases": its dates aren't published yet.
+  const macroUnpublished = !!macro && macroUnpublishedAny(week, macro.knownThrough, macro.events);
+  const macroComplete = !!macro && macro.warnings.length === 0 && !macroUnpublished && from >= addDays(today, -MACRO_WINDOW.back) && to <= addDays(today, MACRO_WINDOW.ahead);
 
   // One row per company: share classes (GOOG/GOOGL) collapse to the first by market cap.
   const seen = new Set<string>();
@@ -83,6 +87,7 @@ export function buildBrief(
     unconfirmed: new Set(ranked.filter((e) => e.c).map((e) => universe[e.s].n)).size,
     missingDays,
     macroComplete,
+    macroUnpublished,
     sp: spNames.size,
     largest: { reporting, of: big.length },
     top,

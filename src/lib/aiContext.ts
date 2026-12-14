@@ -5,6 +5,7 @@ import type { EarningsEvent, MacroResponse, TickerResponse } from "../../shared/
 import { co, curOf, epsOf, rowCur, heldVia, resultOf, surprise, UNIVERSE } from "./data";
 import { epsJudged, revenueBeatRate, revenueSkipped, revenueVerdict } from "../../shared/compare";
 import { weekOf } from "./dates";
+import { MACRO_UNPUBLISHED, macroUnpublishedRange } from "../../shared/macroGap";
 import type { Holding } from "./store";
 
 const slimEvent = (e: EarningsEvent) => {
@@ -22,9 +23,12 @@ const slimEvent = (e: EarningsEvent) => {
 
 export function slimMacro(m: MacroResponse | null | undefined, from: string, to: string) {
   if (!m) return undefined;
+  const unpub = macroUnpublishedRange(m.knownThrough, m.events);
   return {
     mood: m.mood ? { score: m.mood.score, label: m.mood.label, components: m.mood.components.map((c) => ({ label: c.label, score: c.score, reading: c.reading })) } : undefined,
     events: m.events.filter((e) => e.date >= from && e.date <= to).map((e) => ({ date: e.date, name: e.name, blurb: e.blurb })),
+    // 0166: past where FRED's schedule reaches, an empty list means "not published yet", not "nothing happens".
+    ...(unpub && unpub.from <= to && (unpub.until == null || unpub.until > from) ? { unpublished: { from: unpub.from, until: unpub.until, note: MACRO_UNPUBLISHED } } : {}),
   };
 }
 

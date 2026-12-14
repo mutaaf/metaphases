@@ -67,6 +67,7 @@ import estSnapshotsFile from "../data/est-snapshots.json" with { type: "json" };
 import { committedBar, withBundledSnap, type EstSnapshotsFile } from "../shared/estSnapshots";
 import { settledDayRows, settledPulls, SETTLED_FINAL_AGE_DAYS, type SettledDaysFile } from "../shared/settledDays";
 import { rsiLine, trendLine } from "../shared/trend";
+import { macroKnownThrough } from "../shared/macroGap";
 
 interface Env {
   FINNHUB_API_KEY: string;
@@ -2727,7 +2728,9 @@ async function macro(env: Env, ctx: ExecutionContext): Promise<Response> {
   } catch {
     warnings.push("Market Mood is resting — price data didn't load.");
   }
-  const body: MacroResponse = { events, mood, holidays: HOLIDAYS, asOf: new Date().toISOString(), warnings };
+  // 0166: how far FRED's schedule reaches. Unknown when a read failed, so the warning above speaks alone.
+  const knownThrough = rel.some((x) => x.status === "rejected") ? null : macroKnownThrough(events, horizon);
+  const body: MacroResponse = { events, mood, holidays: HOLIDAYS, knownThrough, asOf: new Date().toISOString(), warnings };
   return json(body, 900);
 }
 

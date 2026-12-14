@@ -1,12 +1,12 @@
 ---
 id: 0166
 title: The economic strip goes silent after Dec 23 until the Jan 27 FOMC: say the dates aren't published yet instead of looking like a quiet month
-status: ready
+status: shipped
 priority: P1
 size: S
 lens: data-quality
 created: 2026-12-12
-pr:
+pr: 348
 by: scout
 ---
 
