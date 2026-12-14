@@ -113,6 +113,7 @@ const CO: Record<string, Co> = {
   },
 };
 let fiscalSaved: any;
+let nqDown = false;
 
 beforeEach(() => {
   waits = [];
@@ -120,10 +121,12 @@ beforeEach(() => {
   vi.setSystemTime(new Date("2026-12-14T16:00:00Z"));
   (globalThis as any).caches = { default: new MemCache() };
   fiscalSaved = FISCAL.FDX;
+  nqDown = false;
   vi.stubGlobal("fetch", vi.fn(async (u: string) => {
     const url = new URL(u);
     const sym = (url.searchParams.get("symbol") ?? /\/company\/([^/]+)\//.exec(url.pathname)?.[1] ?? "").toUpperCase();
     const co = CO[sym];
+    if (url.hostname === "api.nasdaq.com" && nqDown) return new Response("busy", { status: 503 });
     if (url.hostname === "api.nasdaq.com" && url.pathname.endsWith("/earnings-surprise")) return new Response(JSON.stringify({ data: { earningsSurpriseTable: { rows: co?.nq ?? [] } } }));
     if (url.hostname === "api.nasdaq.com") return new Response(JSON.stringify({ data: { rows: null } }));
     if (url.pathname.endsWith("/calendar/earnings")) {
@@ -177,6 +180,14 @@ describe("0163 through the worker: FedEx's sheet after its fiscal-year change", 
     expect(r.next).toBeNull();
     expect(r.fiscal.note).toMatch(/^FedEx Corp's quarters in our data moved off their old schedule \(the latest ended in Sep 2026\), so we don't show our data feed's projected date/);
     expect(r.fiscal.source).toBeUndefined();
+    noOldHabit(JSON.stringify(r));
+  });
+
+  it("with Nasdaq down, the curated entry still leaves Mar 17 out (the generic rule's 45-day default lag alone wouldn't)", async () => {
+    nqDown = true;
+    const r = await json("/api/ticker/FDX");
+    expect(r.next).toBeNull();
+    expect(r.fiscal?.source).toBe(FISCAL.FDX.source);
     noOldHabit(JSON.stringify(r));
   });
 
