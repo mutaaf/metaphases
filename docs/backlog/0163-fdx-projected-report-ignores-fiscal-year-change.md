@@ -1,12 +1,12 @@
 ---
 id: 0163
 title: FedEx's sheet projects a "Q3 2027" report on Mar 17 after the company moved its fiscal year to December
-status: ready
+status: shipped
 priority: P1
 size: M
 lens: data-quality
 created: 2026-12-11
-pr:
+pr: 346
 by: scout
 ---
 
@@ -33,3 +33,9 @@ Unit: a fiscal-year-change fixture (period ends May → Aug → Nov, then a gap 
 
 ## Out of scope
 Guessing Feb 2 as a date. Only a company-published date may appear (AGENTS.md invariant).
+
+## Shipped (builder, 2026-12-14)
+- `shared/fiscalChange.ts`: `cycleShift` spots quarter ends that moved onto another cycle. It snaps ends to their month, so a 52/53-week first-week end isn't a change, and needs three steady ends before the change. `offCycle` drops a feed row (no company date, no figures) that lands more than 35 days after the new cycle's next report, i.e. the next quarter end plus the last reporting lag. FDX: Dec 31 + 28 d = Jan 28, so Mar 17 is 48 days late.
+- `data/fiscal-changes.json`: FDX, from its Sep 30 10-Q ("On June 1, 2026, FedEx changed its fiscal year end from May 31 to December 31"), until 2027-03-31. Its projected feed rows are left off the calendar (range, pad and day share), the watchlist next dates and the ICS feed, which can't see quarter ends. A company date in date-overrides.json still shows: when FedEx dates the Dec 31 quarter, add it there.
+- The sheet: `next: null`, `fiscal: { note, source }`, a "Date not announced" card with the note and the filing link, and the Read line in place of 0141's "isn't known yet".
+- Sweep: not run. The feed's quarterly series needs a Finnhub key the sandbox lacks, and 633 production sheet reads would spend the live key's budget. The generic rule covers any such company on its sheet. The calendar needs an entry per company.

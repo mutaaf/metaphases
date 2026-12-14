@@ -30,6 +30,8 @@ import { contestedSession, isContested, pastSession, projectedSession, reactionM
 import { applyPreReport, calendarFeedActual, feedActualsSplit, snapIsBar, epsVerdict, epsJudged, fillMovedFigures, isReit, judgeReaction, matchQuarters, moveEstimatesDisagree, nasdaqHistoryOffBasis, reitEstimateOffBasis, sameActual, nasdaqDayActuals, nasdaqDayEps, needsEpsBasis, periodKey, pickConsensus, sameEpsUnit, type EstSnapshot } from "../shared/compare";
 import { shareEps, yahooSymbol } from "../shared/shareClass";
 import overridesFile from "../data/date-overrides.json" with { type: "json" };
+import fiscalFile from "../data/fiscal-changes.json" with { type: "json" };
+import { activeChange, cycleShift, fiscalNote, listedDrop, offCycle, withoutListed, type FiscalChanges } from "../shared/fiscalChange";
 import settledFile from "../data/settled-sessions.json" with { type: "json" };
 import { applySettledEvents, applySettledRows, settledHour, type SettledSessions } from "../shared/settledSessions";
 import figuresFile from "../data/settled-figures.json" with { type: "json" };
@@ -82,6 +84,8 @@ const U = universe as Record<string, { n: string; mc: number; px?: number; mcAt?
 const FH = "https://finnhub.io/api/v1";
 /** Company-announced dates that beat Finnhub's projection (0013). */
 const OVERRIDES = overridesFile as unknown as DateOverrides;
+/** 0163: fiscal-year changes a filing states; their projected feed rows are left out. */
+const FISCAL = fiscalFile as unknown as FiscalChanges;
 /** 0127: past sessions settled from the company's 8-K; never expire. */
 const SETTLED = settledFile as unknown as SettledSessions;
 /** 0139: report EPS settled from the company's own release. */
@@ -1327,7 +1331,7 @@ async function oneRowInRange(fixed: EarningsEvent[], from: string, to: string, t
   const movers = new Set([...lone, ...figured]);
   const raw = all.filter((e) => syms.has(e.s) || movers.has(e.s));
   if (!raw.length) return oneReportOneRow(fixed.filter(inRange));
-  const applied = flagClosed(applyToEvents(raw, OVERRIDES, padFrom, padTo, today, (s) => s in U));
+  const applied = flagClosed(withoutListed(applyToEvents(raw, OVERRIDES, padFrom, padTo, today, (s) => s in U), FISCAL, today));
   // 0085: a company-dated row here whose feed row sits on a neighbouring day was rebuilt without estimates; the same
   // override applied to the neighbours carries them (cache only, so a cold neighbour leaves "—").
   fixed = carryEstimates(fixed, applied.filter(inRange));
@@ -1509,7 +1513,7 @@ async function calendar(url: URL, env: Env, ctx: ExecutionContext): Promise<Resp
     // A progress count, not a warning (0047): nothing failed, so the client mustn't say "busy" or retry.
     pending = unfetched(doc, SUPP_SYMBOLS);
   }
-  let fixed = flagClosed(applyToEvents(events, OVERRIDES, from, to, today, (s) => s in U));
+  let fixed = flagClosed(withoutListed(applyToEvents(events, OVERRIDES, from, to, today, (s) => s in U), FISCAL, today));
   const unreadFigures = new Map<string, boolean>();
   if (from < today) fixed = await preReportMoved(fixed, today, ctx, true, unreadFigures, moved).catch(() => fixed);
   // 0103: remembered ADS decisions, read once for the range and its neighbours (only when it reaches checked days).
@@ -1743,6 +1747,17 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     if (actualCurrency(symbol, { eE: e.epsEstimate, eA: e.epsActual }, estCur(symbol)) !== undefined) e.epsActual = null;
     if (revenueActualOff({ rE: e.revenueEstimate, rA: e.revenueActual }, estCur(symbol))) e.revenueActual = null;
   }
+  // 0163: a company that changed its fiscal year (FedEx: May 31 → Dec 31). The feed's upcoming rows on the old habit
+  // ("Q3 2027" on Mar 17) are no date, quarter or comparison, so they're left out and the sheet says why. Generic: its
+  // quarter ends moved cycle and the row lands well after the new cycle's next report; curated: data/fiscal-changes.json.
+  const fyShift = cycleShift([...listOf(quarterly?.eps).map((p: any) => p?.period), ...listOf(surprises).map((f: any) => f?.period)]);
+  const fyLast = !fyShift ? null : nqNewestPe && nqReported[0] && nqNewestPe.slice(0, 7) === fyShift.newest.slice(0, 7) ? nqReported[0]
+    : cal.filter((e) => e.date < today && e.date > fyShift.newest).map((e) => e.date as string).sort()[0] ?? null;
+  const fyChange = activeChange(FISCAL, symbol, today);
+  const oldHabit = (e: any) => e.date > today && !e.source && e.epsActual == null && e.revenueActual == null
+    && ((!!fyShift && offCycle(e.date, fyShift.newest, fyLast)) || listedDrop(FISCAL, symbol, { date: e.date, session: e.hour || "", source: e.source }, today));
+  const fyDropped = cal.some(oldHabit);
+  if (fyDropped) for (let i = cal.length - 1; i >= 0; i--) if (oldHabit(cal[i])) cal.splice(i, 1);
   const nextE = cal.filter((e) => e.date >= today && !alreadyReported(e, nqReported, today, nqNewestPe)).sort((a, b) => a.date.localeCompare(b.date))[0];
   const lastE = cal.filter((e) => e.date < today).sort((a, b) => b.date.localeCompare(a.date))[0];
   // 0015/0059: the calendar's Nasdaq cross-check, from the cached days (folded or not: one slow day must not
@@ -2367,7 +2382,9 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   // 0141: no next report anywhere (no feed row, no company date): said plainly, never left for the reader to infer.
   // Review: not when the feed never answered (`fhDown`: it may list one), nor beside a company date we hold for a report
   // whose figures aren't in yet (that notice *is* the company's announcement; the sheet says nothing new about it).
-  if (!upNext && !pending && !duePending && !checking && !fhDown && (latest || !(activeOverrides(OVERRIDES, today)[symbol]?.date > (history.find((h) => h.date.length === 10)?.date ?? ""))) && history.some((h) => h.date.length === 10))
+  const fiscal = fyDropped && !upNext && !pending && !duePending && !checking ? { note: fiscalNote(name, fyChange, fyShift?.newest), ...(fyChange ? { source: fyChange.source } : {}) } : null;
+  if (fiscal) read.push(fiscal.note);
+  else if (!upNext && !pending && !duePending && !checking && !fhDown && (latest || !(activeOverrides(OVERRIDES, today)[symbol]?.date > (history.find((h) => h.date.length === 10)?.date ?? ""))) && history.some((h) => h.date.length === 10))
     read.push(`${name}'s next report date isn't known yet: our data feed doesn't list one, and we haven't found the company's announcement.`);
   const estLine = duePending || checking ? null
     : ffo ? ((pending ? pending.eE : upNext?.epsEstimate) != null ? `${name} is a REIT whose recent results came in on a different measure from the feed's estimate (usually funds from operations against net income a share), so we don't quote the estimate as the bar.` : null)
@@ -2412,6 +2429,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     chart: chart ? shapeChart(chart.t, chart.c) : null,
     quarters: quartersFrom(withoutOff(quarterly, brk.off), profile?.shareOutstanding ?? null),
     read, warnings,
+    ...(fiscal ? { fiscal } : {}),
   };
   if (ffo && body.next) body.next.epsBasis = "ffo";
   { const eb = ffo ? undefined : estimateBasis(EPS_BASIS, symbol); if (eb && body.next && body.next.epsE != null) body.next.estBasis = { est: eb.estimate, headline: eb.headline }; if (eb && body.justReported && body.justReported.epsE != null && !body.justReported.ac) body.justReported.estBasis = { est: eb.estimate, headline: eb.headline }; }
@@ -2782,7 +2800,7 @@ async function dayShareRows(day: string, env: Env, ctx: ExecutionContext): Promi
   const today = iso(todayNY());
   const withSupp = mergeSupplement(await calendarDay(day, env, ctx), await readSuppShared(env, ctx, today), day, day, () => true, today);
   // 0072 (and 0064): a projection that never happened, or one on a holiday, isn't counted. Cache only here.
-  const moved = flagClosed(applyToEvents(withSupp, OVERRIDES, day, day, today, (s) => s in U));
+  const moved = flagClosed(withoutListed(applyToEvents(withSupp, OVERRIDES, day, day, today, (s) => s in U), FISCAL, today));
   const base = await preReportMoved(moved, today, ctx, false).catch(() => moved);
   const past = await settlePast(base, today, ctx, false).catch(() => base);
   const settled = applySettledFigures(await oneRowInRange(past, day, day, today, ctx).catch(() => oneReportOneRow(past.filter((e) => e.d === day))), FIGURES, today, estCur);
@@ -3008,7 +3026,7 @@ async function feedNext(syms: string[], env: Env, ctx: ExecutionContext, today: 
   const out: ShareNext[] = [];
   results.forEach((r, i) => {
     const sym = look[i];
-    const rows = applyToRows(sym, (r as PromiseFulfilledResult<any>).value?.earningsCalendar ?? [], OVERRIDES, today).filter((e) => e.date >= today).sort((a, b) => a.date.localeCompare(b.date));
+    const rows = applyToRows(sym, (r as PromiseFulfilledResult<any>).value?.earningsCalendar ?? [], OVERRIDES, today).filter((e) => e.date >= today && !listedDrop(FISCAL, sym, { date: e.date, session: e.hour || "", source: e.source }, today)).sort((a, b) => a.date.localeCompare(b.date));
     const e = rows[0];
     // 0064: a feed date on a market holiday is never a dated report, so it's said as unconfirmed, like the page does.
     if (e) out.push({ s: sym, date: e.date, ...(isProjected({ date: e.date, session: e.hour || "", source: e.source }, today) || (!e.source && closedDay(e.date)) ? { projected: true } : {}) });
@@ -3035,6 +3053,8 @@ async function ics(url: URL, env: Env, ctx: ExecutionContext): Promise<Response>
     const sym = syms[i];
     for (const e of applyToRows(sym, r.value?.earningsCalendar ?? [], OVERRIDES, today)) {
       if (e.date < today) continue;
+      // 0163: the old habit's projection for a company that changed its fiscal year isn't a date.
+      if (listedDrop(FISCAL, sym, { date: e.date, session: e.hour || "", source: e.source }, today)) continue;
       let feedH = (e.hour || "") as Session;
       // 0108: a company date with no session (nor one its call time settles) takes Nasdaq's timed listing that day, expected.
       const nqFill = nqWin && e.source && !feedH && e.date > today ? companyDayFill({ s: sym, d: e.date, h: "" } as EarningsEvent, nqWin).h : "";

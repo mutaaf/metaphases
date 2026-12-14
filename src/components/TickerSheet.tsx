@@ -268,6 +268,18 @@ export function TickerSheet({ symbol, onClose }: { symbol: string; onClose: () =
               </section>
             )}
 
+            {!data.next && data.fiscal && (
+              <section className="next-card" data-testid="nc-fiscal">
+                <div className="nc-phase"><Phase h="" size={44} projected /></div>
+                <div>
+                  <span className="eyebrow">Next report</span>
+                  <h3>Date not announced</h3>
+                  <span className="muted nc-closed">{data.fiscal.note}</span>
+                  {data.fiscal.source && <span className="nc-confirmed small"><a href={data.fiscal.source} target="_blank" rel="noopener noreferrer">The filing</a></span>}
+                </div>
+              </section>
+            )}
+
             {!just && !due && !checking && data.next && <AiPreviewMount data={data} />}
 
             {data.read.length > 0 && (
