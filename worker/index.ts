@@ -1755,7 +1755,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     : cal.filter((e) => e.date < today && e.date > fyShift.newest).map((e) => e.date as string).sort()[0] ?? null;
   const fyChange = activeChange(FISCAL, symbol, today);
   const oldHabit = (e: any) => e.date > today && !e.source && e.epsActual == null && e.revenueActual == null
-    && ((!!fyShift && offCycle(e.date, fyShift.newest, fyLast)) || listedDrop(FISCAL, symbol, { date: e.date, session: e.hour || "", source: e.source }, today));
+    && ((!!fyShift && offCycle(e.date, fyShift.newest, fyLast, today) && isProjected({ date: e.date, session: e.hour || "", source: e.source }, today)) || listedDrop(FISCAL, symbol, { date: e.date, session: e.hour || "", source: e.source }, today));
   const fyDropped = cal.some(oldHabit);
   if (fyDropped) for (let i = cal.length - 1; i >= 0; i--) if (oldHabit(cal[i])) cal.splice(i, 1);
   const nextE = cal.filter((e) => e.date >= today && !alreadyReported(e, nqReported, today, nqNewestPe)).sort((a, b) => a.date.localeCompare(b.date))[0];

@@ -35,6 +35,8 @@ export const OFF_CYCLE_DAYS = 35;
 export const DEFAULT_LAG = 45;
 /** A lag beyond this is no quarterly report's (a pairing mistake): the default is used instead. */
 export const MAX_LAG = 100;
+/** At most this many quarter ends on the new cycle (about a year): an older change is settled. */
+export const MAX_NEW_ENDS = 4;
 /** An entry's `until` may be at most this far after its `checked`. */
 export const MAX_UNTIL_DAYS = 200;
 
@@ -60,6 +62,8 @@ export function cycleShift(ends: (string | null | undefined)[]): { newest: strin
   if (before.length < 3 || !before.every((k) => k % 3 === before[0] % 3)) return null;
   // The change must be seen up close: a gap of more than two quarters in the series is missing data, not evidence.
   if (keys[i + 1] - keys[i] > 6) return null;
+  // And recent: a change years back that the series has settled into is no reason to doubt the feed now.
+  if (keys.length - 1 - i > MAX_NEW_ENDS) return null;
   return { newest: monthEnd(keys[keys.length - 1]) };
 }
 
@@ -70,9 +74,14 @@ export function expectedReport(newest: string, lastReport?: string | null): stri
   return isoOf(dayNum(monthEnd(monthKey(newest) + 3)) + use);
 }
 
-/** True when a feed date lands well after the new cycle's next report: the old habit's projection, not that report. */
-export function offCycle(date: string, newest: string, lastReport?: string | null): boolean {
-  return dayNum(date) - dayNum(expectedReport(newest, lastReport)) > OFF_CYCLE_DAYS;
+/**
+ * True when a feed date lands well after the new cycle's next report: the old habit's projection, not that report.
+ * Never when that report's day has already passed (`today`): the series hasn't caught up with a newer quarter yet, so
+ * it can't say where the next one falls.
+ */
+export function offCycle(date: string, newest: string, lastReport: string | null | undefined, today: string): boolean {
+  const exp = expectedReport(newest, lastReport);
+  return exp > today && dayNum(date) - dayNum(exp) > OFF_CYCLE_DAYS;
 }
 
 /** The curated entry for `sym` that applies today, if any. */
@@ -87,14 +96,15 @@ export function listedDrop(all: FiscalChanges, sym: string, row: { date: string;
 }
 
 /** The calendar row form (`s`, `d`, `h`, `o`): rows the curated list drops are left out. */
-export const withoutListed = <T extends { s: string; d: string; h: string; o?: string }>(rows: T[], all: FiscalChanges, today: string): T[] =>
-  rows.filter((e) => !listedDrop(all, e.s, { date: e.d, session: e.h, source: e.o }, today));
+export const withoutListed = <T extends { s: string; d: string; h: string; o?: string; fh?: string }>(rows: T[], all: FiscalChanges, today: string): T[] =>
+  rows.filter((e) => !listedDrop(all, e.s, { date: e.d, session: e.fh || e.h, source: e.o }, today)); // `fh` (0062): the feed's contested session
 
 /** The sheet's plain-English line for a next report that a fiscal-year change leaves undated. */
 export function fiscalNote(name: string, c: FiscalChange | undefined, newest: string | undefined): string {
   if (c) return `${name} changed its fiscal year to end in ${c.yearEnd}, so its next report isn't on the old schedule, and we haven't found the company's announcement of the date yet.`;
+  // Inferred from the quarter ends in our data, never stated as the company's act.
   const mon = newest ? `${MONTHS[+newest.slice(5, 7) - 1].slice(0, 3)} ${newest.slice(0, 4)}` : "";
-  return `${name} changed its fiscal calendar${mon ? ` (its latest quarter ended in ${mon}, off its old schedule)` : ""}, so its next report isn't on the old schedule, and we haven't found the company's announcement of the date yet.`;
+  return `${name}'s quarters in our data moved off their old schedule${mon ? ` (the latest ended in ${mon})` : ""}, so we don't show our data feed's projected date, and we haven't found the company's announcement of the next one yet.`;
 }
 
 /** Problems with the curated file, for the test gate: every entry needs a filing source and a short, dated life. */

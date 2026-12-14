@@ -25,6 +25,12 @@ describe("cycleShift: quarter ends that moved onto another cycle", () => {
   it("counts a 52/53-week end in the first days of a month as the month before (no false change)", () => {
     expect(cycleShift(["2025-02-01", "2025-05-03", "2025-08-02", "2025-11-01", "2026-01-31", "2026-05-02", "2026-08-01", "2026-10-31"])).toBeNull();
   });
+  it("is null for a change more than a year back that the series has settled into", () => {
+    expect(cycleShift(["2023-02-28", "2023-05-31", "2023-08-31", "2023-09-30", "2023-12-31", "2024-03-31", "2024-06-30", "2024-09-30", "2024-12-31"])).toBeNull();
+  });
+  it("is null for a steady semiannual filer", () => {
+    expect(cycleShift(["2023-06-30", "2023-12-31", "2024-06-30", "2024-12-31", "2025-06-30", "2025-12-31", "2026-06-30"])).toBeNull();
+  });
   it("needs three steady ends before the change, and no big hole in the series", () => {
     expect(cycleShift(["2026-05-31", "2026-08-31", "2026-09-30", "2026-12-31"])).toBeNull();
     expect(cycleShift(["2024-02-29", "2024-05-31", "2024-08-31", "2026-09-30"])).toBeNull();
@@ -36,11 +42,15 @@ describe("cycleShift: quarter ends that moved onto another cycle", () => {
 describe("offCycle: the old habit's row against the new cycle's next report", () => {
   it("FedEx: the Dec 31 quarter plus its 28-day lag is about Jan 28, so Mar 17 is the old habit", () => {
     expect(expectedReport("2026-09-30", "2026-10-28")).toBe("2027-01-28");
-    expect(offCycle("2027-03-17", "2026-09-30", "2026-10-28")).toBe(true);
+    expect(offCycle("2027-03-17", "2026-09-30", "2026-10-28", "2026-12-14")).toBe(true);
   });
   it("keeps a feed that has caught up (a late-January or early-February row)", () => {
-    expect(offCycle("2027-01-28", "2026-09-30", "2026-10-28")).toBe(false);
-    expect(offCycle("2027-02-24", "2026-09-30", "2026-10-28")).toBe(false);
+    expect(offCycle("2027-01-28", "2026-09-30", "2026-10-28", "2026-12-14")).toBe(false);
+    expect(offCycle("2027-02-24", "2026-09-30", "2026-10-28", "2026-12-14")).toBe(false);
+  });
+  it("never drops when the new cycle's next report has already passed (the series lags a newer quarter)", () => {
+    // The day after the Dec 31 quarter's report, before the series lists Dec 31: the real next row is ~90 days out.
+    expect(offCycle("2027-04-28", "2026-09-30", "2026-10-28", "2027-01-29")).toBe(false);
   });
   it("uses a 45-day lag when the last report can't be paired", () => {
     expect(expectedReport("2026-09-30", null)).toBe("2027-02-14");
@@ -66,6 +76,8 @@ describe("data/fiscal-changes.json (0163)", () => {
     expect(listedDrop(FISCAL, "FDX", { date: "2027-06-17", session: "" }, "2027-04-01")).toBe(false); // past `until`
     const rows = [{ s: "FDX", d: "2027-03-17", h: "" }, { s: "UPS", d: "2027-03-17", h: "" }];
     expect(withoutListed(rows, FISCAL, t).map((r) => r.s)).toEqual(["UPS"]);
+    // A contested timed row inside 21 days (h "" but the feed's `fh`) is a date on the calendar, so it stays.
+    expect(withoutListed([{ s: "FDX", d: "2026-12-30", h: "", fh: "amc" }], FISCAL, t)).toHaveLength(1);
   });
 });
 
@@ -163,7 +175,7 @@ describe("0163 through the worker: FedEx's sheet after its fiscal-year change", 
     delete (FISCAL as any).FDX;
     const r = await json("/api/ticker/FDX");
     expect(r.next).toBeNull();
-    expect(r.fiscal.note).toMatch(/^FedEx Corp changed its fiscal calendar \(its latest quarter ended in Sep 2026, off its old schedule\)/);
+    expect(r.fiscal.note).toMatch(/^FedEx Corp's quarters in our data moved off their old schedule \(the latest ended in Sep 2026\), so we don't show our data feed's projected date/);
     expect(r.fiscal.source).toBeUndefined();
     noOldHabit(JSON.stringify(r));
   });

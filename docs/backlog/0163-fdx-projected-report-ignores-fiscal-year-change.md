@@ -39,3 +39,9 @@ Guessing Feb 2 as a date. Only a company-published date may appear (AGENTS.md in
 - `data/fiscal-changes.json`: FDX, from its Sep 30 10-Q ("On June 1, 2026, FedEx changed its fiscal year end from May 31 to December 31"), until 2027-03-31. Its projected feed rows are left off the calendar (range, pad and day share), the watchlist next dates and the ICS feed, which can't see quarter ends. A company date in date-overrides.json still shows: when FedEx dates the Dec 31 quarter, add it there.
 - The sheet: `next: null`, `fiscal: { note, source }`, a "Date not announced" card with the note and the filing link, and the Read line in place of 0141's "isn't known yet".
 - Sweep: not run. The feed's quarterly series needs a Finnhub key the sandbox lacks, and 633 production sheet reads would spend the live key's budget. The generic rule covers any such company on its sheet. The calendar needs an entry per company.
+- Self-review fixes:
+  - A detected change must be recent (at most 4 new-cycle ends).
+  - Nothing is dropped once the new cycle's expected report has passed (the series lags).
+  - The generic drop needs a projected row, and the calendar honours `fh`.
+  - The generic note is worded as evidence ("quarters in our data moved off their old schedule"), never as the company's act.
+- Known limit: with Nasdaq down, the generic rule falls back to a 45-day lag and would keep FDX's Mar 17. The curated entry covers FDX.
