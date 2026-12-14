@@ -15,7 +15,7 @@ describe("data/settled-figures.json: FCEL (0175)", () => {
   it("settles Sep 2 at the 8-K's -$0.64 with the release's revenue and no bar", () => {
     // 0176 added Jun 8 beside it; Sep 2 is still exactly one entry.
     expect(FIGS.FCEL.filter((f) => f.date === "2026-09-02")).toEqual([expect.objectContaining({ date: "2026-09-02", quarter: 3, year: 2026, eps: -0.64, est: null, rev: 33001000, filing: "0001104659-26-104498", currency: "USD" })]);
-    expect(FIGS.FCEL[0].source).toMatch(/fcel-20260902xex99d1\.htm$/);
+    expect(FIGS.FCEL.find((f) => f.date === "2026-09-02").source).toMatch(/fcel-20260902xex99d1\.htm$/);
     expect(validateFigures({ FCEL: FIGS.FCEL.filter((f) => f.date === "2026-09-02") }, "2026-12-13")).toEqual([]);
   });
 

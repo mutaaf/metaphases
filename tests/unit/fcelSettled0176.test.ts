@@ -89,7 +89,8 @@ describe("0176 through the worker: FuelCell's Jun 8 row quotes the -$0.53 its re
   it("without the Jun 8 entry, Nasdaq's unprinted -$0.66 is graded a ~25% miss (the bug)", async () => {
     FIGS.FCEL = saved!.filter((f) => f.date !== "2026-06-08");
     const r = await json("/api/ticker/FCEL");
-    // Production paired it with the feed's -0.5253 (-25.6%); this fixture's feed agrees with Nasdaq, so Nasdaq's -0.53 bar.
+    // Production paired -0.66 with the feed's -0.5253 (-25.6%). In this fixture the worker grades it against Nasdaq's own
+    // -0.53 consensus (-24.5%), the same unprinted figure as a quarter-sized miss.
     expect(row(r, "2026-06-08")).toMatchObject({ epsA: -0.66 });
     expect(row(r, "2026-06-08").surprisePct).toBeLessThan(-20);
   });
@@ -109,6 +110,7 @@ describe("0176 through the worker: FuelCell's Jun 8 row quotes the -$0.53 its re
     const read = (r.read as string[]).join(" ");
     expect(read).not.toMatch(/0\.66/);
     expect(read).not.toMatch(/two sources report different figures/);
+    expect(read).toMatch(/beaten the estimate in 2 of its last 3 reports, and come in line with it in 1/);
     const desc = tickerShareDesc(r.profile?.name ?? "Fuelcell Energy Inc", r);
     expect(desc).not.toMatch(/0\.66/);
     const svg = await (await get("/og/t/FCEL.svg")).text();
