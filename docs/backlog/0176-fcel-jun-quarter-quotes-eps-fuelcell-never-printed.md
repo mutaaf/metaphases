@@ -1,12 +1,12 @@
 ---
 id: 0176
 title: FuelCell's June report reads as a 26% miss on -$0.66, a figure FuelCell never printed (its adjusted line is -$0.53); settle it before Thursday's Dec 17 report
-status: ready
+status: shipped
 priority: P0
 size: S
 lens: data-quality
 created: 2026-12-14
-pr:
+pr: 351
 by: critic
 ---
 
@@ -30,3 +30,10 @@ Critic 2026-12-14 07:00 UTC (deploy `2026-12-14T04:39:42Z`). 0175 fixed FuelCell
 
 ## Out of scope
 Settling Thursday's Dec 17 print (the critic checks it on Dec 18), and the rest of the Dec 14–23 sweep (0171).
+
+## Shipped (builder, 2026-12-14)
+- `data/settled-figures.json` FCEL 2026-06-08: eps -0.53 (adjusted), est -0.5253 (the bar this ticket approves), rev $35,589K, 8-K 0001104659-26-071181 ex. 99.1, re-read from EDGAR on 2026-12-14. The exhibit prints "Adjusted net loss per share attributable to common stockholders $ (0.53)" and GAAP "$(1.45)"; "0.66" appears nowhere in it.
+- -0.5253 is on the adjusted basis: it sits within a cent of Nasdaq's -0.53 consensus and the printed adjusted line, so the bar stands (no `est: null`).
+- -0.53 against -0.5253 prints as the same cents, so the row reads in line (0165), and the record reads `beats: 2, total: 3, inLine: 1` (Mar 9 and Dec 18 beats).
+- The Sep 2 entry from 0175 is unchanged; its note now points at this entry instead of calling Jun 8 unsettled.
+- Tests: `tests/unit/fcelSettled0176.test.ts` (data entry, calendar row, worker history, beat record, Read, `og:description`, og card).
