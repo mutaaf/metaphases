@@ -9,6 +9,7 @@ import { mcap } from "../lib/format";
 import { prefetchTicker } from "../lib/api";
 import { setParam } from "../lib/router";
 import { actions, useStore } from "../lib/store";
+import { MACRO_UNPUBLISHED } from "../../shared/macroGap";
 import { Icon, Phase, Skeleton, Term, Tile } from "./bits";
 
 const FULL_DAY = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
@@ -119,10 +120,10 @@ export function WeekBrief({ week, current, cal, calLoading, calError, macro, mac
                 </li>
               ))}
               {macro && !b.macro.length && (
-                <li><span className="eyebrow">—</span><span className="muted">{b.macroComplete ? "No major economic releases." : "Our economic calendar doesn't fully cover this week."}</span></li>
+                <li><span className="eyebrow">—</span><span className="muted" data-testid={b.macroUnpublished ? "brief-macro-unpub" : undefined}>{b.macroUnpublished ? MACRO_UNPUBLISHED : b.macroComplete ? "No major economic releases." : "Our economic calendar doesn't fully cover this week."}</span></li>
               )}
               {macro && b.macro.length > 0 && !b.macroComplete && (
-                <li><span className="eyebrow">—</span><span className="muted">Some releases may be missing.</span></li>
+                <li><span className="eyebrow">—</span><span className="muted" data-testid={b.macroUnpublished ? "brief-macro-unpub" : undefined}>{b.macroUnpublished ? MACRO_UNPUBLISHED : "Some releases may be missing."}</span></li>
               )}
               {!macro && <li><span className="eyebrow">—</span><span className="muted">{macroLoading ? "Loading the economic calendar…" : "The economic calendar is offline right now."}</span></li>}
             </ul>

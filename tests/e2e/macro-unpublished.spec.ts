@@ -36,6 +36,22 @@ for (const size of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) 
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     });
 
+    test("the Jan 4 week's brief says the dates aren't published, never 'No major economic releases'", async ({ page }) => {
+      await view(page, "2027-01-04", "week");
+      const brief = page.locator(".brief");
+      if ((await brief.locator(".brief-head").getAttribute("aria-expanded")) !== "true") await brief.locator(".brief-head").click();
+      await expect(brief.getByTestId("brief-macro-unpub")).toHaveText("Jobs, inflation and retail-sales dates for this stretch aren't published yet.");
+      await expect(brief).not.toContainText("No major economic releases");
+    });
+
+    test("on Dec 14, with jobs and CPI past, the strip says the next ones aren't published yet, before the FOMC", async ({ page }) => {
+      await page.clock.setFixedTime(new Date("2026-12-14T15:00:00-05:00"));
+      await page.goto("./");
+      await expect(page.locator(".macro-events .macro-ev .ev-name")).toHaveText(["PCE inflation", "GDP growth", "Next jobs & CPI", "FOMC decision"]);
+      await expect(page.locator(".macro-ev-unpub")).toContainText("not published yet");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    });
+
     test("a January day view says it once; Dec 23 (PCE and GDP) and the Dec 14 week don't", async ({ page }) => {
       await view(page, "2027-01-05", "day");
       await expect(page.locator(".dayview").getByTestId("macro-unpub")).toHaveText("Jobs, inflation and retail-sales dates for this stretch aren't published yet.");

@@ -15,7 +15,23 @@ describe("knownThrough", () => {
     expect(macroKnownThrough(DEC)).toBe("2026-12-23");
   });
   it("reaches into January when FRED has published January", () => {
-    expect(macroKnownThrough([...DEC, ev("jobs", "2027-01-08")])).toBe("2027-01-08");
+    expect(macroKnownThrough([...DEC, ev("jobs", "2027-01-08"), ev("cpi", "2027-01-13"), ev("retail", "2027-01-15")])).toBe("2027-01-15");
+  });
+  it("one agency's early schedule can't hide another's gap: GDP into late January, jobs not", () => {
+    const evs = [...DEC, ev("gdp", "2027-01-28")];
+    const kt = macroKnownThrough(evs);
+    expect(kt).toBe("2026-12-25"); // Dec 4 jobs + 21 days
+    expect(macroUnpublishedOn("2027-01-05", kt, evs)).toBe(true);
+    expect(macroUnpublishedOn("2027-01-28", kt, evs)).toBe(false); // GDP is real
+  });
+  it("is null when jobs, CPI or retail came back empty", () => {
+    expect(macroKnownThrough(DEC.filter((e) => e.key !== "jobs"))).toBeNull();
+    expect(macroKnownThrough(DEC.filter((e) => e.key !== "retail"))).toBeNull();
+  });
+  it("is null when FRED reaches the edge of the window we asked for (our limit, not FRED's)", () => {
+    const evs = [ev("jobs", "2027-06-04"), ev("cpi", "2027-06-10"), ev("retail", "2027-06-16"), ev("gdp", "2027-06-25")];
+    expect(macroKnownThrough(evs, "2027-07-01")).toBeNull();
+    expect(macroKnownThrough(evs, "2027-09-01")).toBe("2027-06-25");
   });
   it("is null with no FRED dates at all (FOMC alone doesn't count)", () => {
     expect(macroKnownThrough([ev("fomc", "2027-01-27")])).toBeNull();
@@ -36,6 +52,18 @@ describe("the unpublished stretch", () => {
     expect(macroUnpublishedOn("2026-12-14", kt, DEC)).toBe(false);
     expect(macroUnpublishedOn("2026-12-18", kt, DEC)).toBe(false); // FRED covers through Dec 23
   });
+  it("starts on the next trading day and skips weekends and holidays", () => {
+    expect(macroUnpublishedRange("2027-01-08", DEC)).toEqual({ from: "2027-01-11", until: "2027-01-27" }); // Fri → Mon
+    expect(macroUnpublishedOn("2026-12-25", kt, DEC)).toBe(false); // Christmas
+    expect(macroUnpublishedOn("2027-01-01", kt, DEC)).toBe(false); // New Year's Day
+    expect(macroUnpublishedOn("2027-01-09", kt, DEC)).toBe(false); // Saturday
+  });
+  it("is open-ended when no FOMC follows, and empty when the FOMC comes first", () => {
+    const fomcLess = DEC.filter((e) => e.key !== "fomc");
+    expect(macroUnpublishedRange(kt, fomcLess)).toEqual({ from: "2026-12-24", until: null });
+    expect(macroUnpublishedOn("2027-04-06", kt, fomcLess)).toBe(true);
+    expect(macroUnpublishedRange("2027-01-26", DEC)).toBeNull();
+  });
   it("never shows when FRED failed (knownThrough null)", () => {
     expect(macroUnpublishedOn("2027-01-05", null, DEC)).toBe(false);
     expect(macroUnpublishedRange(undefined, DEC)).toBeNull();
@@ -52,16 +80,17 @@ const env = { FINNHUB_API_KEY: "k", FRED_API_KEY: "k", ASSETS: { fetch: async ()
 const ctx = { waitUntil() {}, passThroughOnException() {} } as any;
 const FRED: Record<string, string[]> = { "50": ["2026-12-04"], "10": ["2026-12-10"], "46": ["2026-12-15"], "54": ["2026-12-23"], "9": ["2026-12-16"], "53": ["2026-12-23"], "192": ["2026-12-01"] };
 let fredDown = false;
+let fredFails = new Set<string>();
 
 beforeEach(() => {
-  fredDown = false;
+  fredDown = false; fredFails = new Set();
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-14T15:00:00Z"));
   (globalThis as any).caches = { default: new MemCache() };
   vi.stubGlobal("fetch", vi.fn(async (u: string) => {
     const url = new URL(u);
     if (url.hostname === "api.stlouisfed.org") {
-      if (fredDown) return new Response("Internal Server Error", { status: 500 });
+      if (fredDown || fredFails.has(url.searchParams.get("release_id") ?? "")) return new Response("Internal Server Error", { status: 500 });
       const dates = FRED[url.searchParams.get("release_id") ?? ""] ?? [];
       return new Response(JSON.stringify({ release_dates: dates.map((date) => ({ date })) }));
     }
@@ -78,6 +107,12 @@ describe("/api/macro knownThrough", () => {
     expect(m.knownThrough).toBe("2026-12-23");
     expect(m.events.some((e) => e.key === "fomc" && e.date === "2027-01-27")).toBe(true);
     expect(macroUnpublishedOn("2027-01-05", m.knownThrough, m.events)).toBe(true);
+  });
+  it("is null when even one FRED release fails (JOLTS)", async () => {
+    fredFails = new Set(["192"]);
+    const m = await get();
+    expect(m.knownThrough).toBeNull();
+    expect(m.warnings).toContain("Some economic release dates couldn't be loaded.");
   });
   it("is null when FRED fails, and the existing warning stands alone", async () => {
     fredDown = true;

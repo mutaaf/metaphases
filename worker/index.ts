@@ -2729,7 +2729,7 @@ async function macro(env: Env, ctx: ExecutionContext): Promise<Response> {
     warnings.push("Market Mood is resting — price data didn't load.");
   }
   // 0166: how far FRED's schedule reaches. Unknown when a read failed, so the warning above speaks alone.
-  const knownThrough = rel.some((x) => x.status === "rejected") ? null : macroKnownThrough(events);
+  const knownThrough = rel.some((x) => x.status === "rejected") ? null : macroKnownThrough(events, horizon);
   const body: MacroResponse = { events, mood, holidays: HOLIDAYS, knownThrough, asOf: new Date().toISOString(), warnings };
   return json(body, 900);
 }

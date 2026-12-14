@@ -525,7 +525,7 @@ export function CalendarPage({ onSearch }: { onSearch: () => void }) {
     return m;
   }, [macro.data]);
   // 0166: past the last date FRED's schedule reaches, the economic tags stop because the dates aren't out yet.
-  const unpublishedOn = (d: string) => !isWeekend(d) && macroUnpublishedOn(d, macro.data?.knownThrough, macro.data?.events ?? []);
+  const unpublishedOn = (d: string) => macroUnpublishedOn(d, macro.data?.knownThrough, macro.data?.events ?? []);
   const gridUnpublished = view !== "day" && weeks.flat().some((d) => (view === "week" || inMonth(d)) && unpublishedOn(d));
   const unpubFrom = macroUnpublishedRange(macro.data?.knownThrough, macro.data?.events ?? [])?.from;
 
