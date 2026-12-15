@@ -55,6 +55,37 @@ export function passedQuarter(row: { d: string; q: number; y: number; o?: string
   return { quarter: row.q, year: row.y };
 }
 
+/** 0182: for this many days from a skipped quarter's usual report day, a report just out with the feeds behind looks the same
+ *  as one still to come, so nothing is said about it (the feed's row stands, as 0086's "no inference from nothing"). After
+ *  that window it's `late`: date not confirmed, no results in our data (0038's overdue wording, with no date). */
+export const UNDATED_LAG_DAYS = 3;
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+/** 0182: "early January" / "mid-January" / "late January" for a day of the month. */
+export const partOfMonth = (day: string) => {
+  const d = +day.slice(8, 10), m = MONTHS[+day.slice(5, 7) - 1];
+  return d <= 10 ? `early ${m}` : d <= 20 ? `mid-${m}` : `late ${m}`;
+};
+/**
+ * 0182: the skipped quarter (`skippedQuarter`) when the feed has no row for it at all and its usual report day is still
+ * ahead (GS on Dec 15: last report Oct 13, the feed's next is Q1 2027 on Apr 12, and no December-quarter row exists). It is
+ * the next report, with no date: never the following quarter's projection. `lastYear` is the company's own report for the
+ * same quarter a year earlier (Nasdaq's 4th newest date, GS Jan 15, 2026), and `around` the part of the month it fell in
+ * ("mid-January"); with fewer than 4 dated reports the habit is unknown and the cadence alone dates the expectation.
+ * Null from the usual day until `UNDATED_LAG_DAYS` after it (it may have just reported, with the feeds behind); `late`
+ * after that, so the bug never comes back in the report week (review: GS on Jan 12 read April's Q1 again).
+ * `reported`: Nasdaq report dates, newest first.
+ */
+export function undatedQuarter(skip: { quarter: number; year: number } | null | undefined, reported: string[], today: string): { quarter: number; year: number; expected: string; lastYear?: string; around?: string; late?: true } | null {
+  if (!skip || reported.length < 2) return null;
+  const lastYear = reported.length >= 4 && daysApart(reported[3], reported[0]) >= 250 && daysApart(reported[3], reported[0]) <= 300 ? reported[3] : undefined;
+  const shift = (d: string, n: number) => { const t = new Date(d + "T12:00:00Z"); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
+  // 52 weeks on keeps the weekday (banks report on the same weekday of the same week each year).
+  const expected = lastYear ? shift(lastYear, 364) : shift(reported[0], daysApart(reported[1], reported[0]));
+  const since = daysApart(expected, today);
+  if (since >= 0 && since <= UNDATED_LAG_DAYS) return null;
+  return { ...skip, expected, ...(lastYear ? { lastYear, around: partOfMonth(lastYear) } : {}), ...(since > UNDATED_LAG_DAYS ? { late: true as const } : {}) };
+}
+
 /** 0123: a projected row this close after the newest report (and past the ±3-day off-by-one match) is that report. */
 export const SAME_REPORT_AFTER = { min: 4, max: 30 };
 /**
@@ -139,7 +170,7 @@ export const figuresPending = (e: { d: string; h: string; eA: number | null; rA:
 const SESSION_WORDS: Record<string, string> = { bmo: "before the open", amc: "after the close", dmh: "during market hours", "": "" };
 
 /** The `/t/:sym` share title: never a date beyond an unreported quarter (0038) or on a closed day (0045). */
-export function tickerShareTitle(sym: string, name: string, next: { date: string; session: string; quarter: number; hs?: "n" | "h"; closed?: string; overdue?: true; status?: string; nasdaq?: { date: string; session: string }; feedDay?: string; projected?: true; unchecked?: true; usual?: "bmo" | "amc" } | null | undefined, just?: { quarter: number; epsE: number | null; epsA: number | null; currency?: string; ac?: string; nE?: number; nA?: number | null; reit?: true; same?: "nasdaq"; ob?: 1; estBasis?: { est: "gaap" | "adjusted" }; printed?: number } | null): string {
+export function tickerShareTitle(sym: string, name: string, next: { date: string; session: string; quarter: number; hs?: "n" | "h"; closed?: string; overdue?: true; status?: string; nasdaq?: { date: string; session: string }; feedDay?: string; projected?: true; unchecked?: true; usual?: "bmo" | "amc"; undated?: true; around?: string } | null | undefined, just?: { quarter: number; epsE: number | null; epsA: number | null; currency?: string; ac?: string; nE?: number; nA?: number | null; reit?: true; same?: "nasdaq"; ob?: 1; estBasis?: { est: "gaap" | "adjusted" }; printed?: number } | null): string {
   // 0039: a report that's out leads the title, whatever comes next.
   if (just) return just.epsA == null ? `${sym} reported Q${just.quarter} · Metaphases`
     // 0087: a pair whose same-source actual isn't posted yet is said to be ungraded, with no estimate quoted beside it.
@@ -169,6 +200,8 @@ export function tickerShareTitle(sym: string, name: string, next: { date: string
     return `${sym} reports ${when} ${SESSION_WORDS[s] ?? ""}${s && (next as { hs?: "n" }).hs === "n" ? " (expected)" : ""} · Metaphases`.replace("  ", " ");
   }
   if (next?.overdue) return `${sym}'s Q${next.quarter} report: date not confirmed yet · Metaphases`;
+  // 0182: the skipped quarter's date isn't known, so no date at all (never the following quarter's projection).
+  if (next?.undated) return `${sym}'s Q${next.quarter} report: date not found yet${next.around ? ` (usually ${next.around})` : ""} · Metaphases`;
   if (next?.closed) return `${sym} earnings: date not confirmed yet · Metaphases`;
   return `${name} (${sym}) earnings · Metaphases`;
 }

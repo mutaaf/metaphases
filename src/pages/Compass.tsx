@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { EarningsEvent } from "../../shared/types";
-import { useCalendar } from "../lib/api";
-import { ETFS, ETF_ASOF, heldVia, nameOf } from "../lib/data";
+import { useCalendar, useTicker } from "../lib/api";
+import { ETFS, ETF_ASOF, UNIVERSE, heldVia, nameOf } from "../lib/data";
 import { dateMark, disagreeWhy } from "../lib/dateMark";
 import { addDays, fmtShort, todayISO, weekOf } from "../lib/dates";
 import { money } from "../lib/format";
@@ -10,6 +10,36 @@ import { actions, useStore, type Holding } from "../lib/store";
 import { Notice, Phase, Skeleton, Term, Tile } from "../components/bits";
 import { PageHero } from "../components/Hero";
 import { ScreenshotImport } from "../components/ScreenshotImport";
+
+/** 0182: at most this many direct holdings with no calendar row are checked against their sheet for an undated next report. */
+const UNDATED_CHECKS = 6;
+
+/**
+ * 0182: a stock you hold directly whose next report has no date at all (Goldman: the feed skips its December quarter and
+ * projects April's). The calendar has no row for it, so without this it vanished from Compass. Rendered only when its
+ * sheet says the quarter's date isn't found; its money isn't placed in a week, since the week isn't known.
+ */
+function UndatedRow({ s, dollars }: { s: string; dollars: number }) {
+  const { data } = useTicker(s);
+  const n = data?.next;
+  // Review: past the usual day with still no feed row, the worker says "not confirmed" (overdue, no date): listed too.
+  const late = !!n?.overdue && !n.date;
+  if (!n?.undated && !late) return null;
+  const name = data?.profile?.name ?? nameOf(s);
+  return (
+    <button className="ex-row" data-testid="ex-undated" onClick={() => setParam("t", s)}>
+      <span className="ex-date ex-unconfirmed">{late ? "Date not confirmed" : "Date not found yet"} <Phase h="" size={11} projected /></span>
+      <Tile s={s} size={30} />
+      <span className="erow-id">
+        <b>{s}</b>
+        {name !== s && <span className="muted ex-name">{name}</span>}
+        <span className="erow-proj" title="The data feed has no date for this quarter yet; it skips ahead to the following quarter, so we don't show that date.">{late ? "No results in yet" : n.around ? `Usually ${n.around}` : "Next quarter's date not found"}</span>
+      </span>
+      <span className="ex-via muted small">direct</span>
+      <b className="ex-amt">{money(dollars)}</b>
+    </button>
+  );
+}
 
 const SAMPLE = "VOO 25000\nQQQ 12000\nSCHD 8000\nAAPL 4000\nNVDA 3000";
 
@@ -51,6 +81,8 @@ export default function CompassPage() {
     for (const r of exposure) { if (r.e.c) continue; const k = weekOf(r.e.d)[0]; (w[k] ??= { dollars: 0, names: [] }); w[k].dollars += r.dollars; w[k].names.push(r.e.s); }
     return Object.entries(w).sort();
   }, [exposure]);
+  // 0182: direct stock holdings the calendar has no row for in these nine weeks: checked for a next report with no date.
+  const unplaced = useMemo(() => loading || !data ? [] : holdings.filter((h) => !ETFS[h.s] && UNIVERSE[h.s] && !exposure.some((r) => r.e.s === h.s)).slice(0, UNDATED_CHECKS), [loading, data, holdings, exposure]);
   const maxW = Math.max(1, ...weeks.map(([, v]) => v.dollars));
   const reporting = exposure.reduce((a, r) => a + r.dollars, 0);
   const trySample = () => { setText(SAMPLE); actions.setHoldings(parseHoldings(SAMPLE)); };
@@ -148,7 +180,8 @@ export default function CompassPage() {
                   </button>
                 );
               })}
-              {!loading && !exposure.length && <p className="muted">None of your holdings report in the next two months.</p>}
+              {unplaced.map((h) => <UndatedRow key={h.s} s={h.s} dollars={h.v} />)}
+              {!loading && !exposure.length && <p className="muted">None of your holdings has a dated report in the next two months.</p>}
             </section>
           </>
         )}

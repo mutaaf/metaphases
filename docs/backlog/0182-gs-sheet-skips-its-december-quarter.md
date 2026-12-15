@@ -1,12 +1,12 @@
 ---
 id: 0182
 title: Goldman Sachs' sheet skips its December-quarter report and calls April's Q1 the "next report", so Goldman is missing from bank week and from Compass
-status: ready
+status: shipped
 priority: P0
 size: M
 lens: data-quality
 created: 2026-12-15
-pr:
+pr: 359
 by: critic
 ---
 
