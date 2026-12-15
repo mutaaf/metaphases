@@ -1,12 +1,12 @@
 ---
 id: 0180
 title: Wells Fargo, Citi and JPMorgan's projected Jan 14 reports are drawn "after the close" when all four of their last dated reports came out before the open
-status: ready
+status: shipped
 priority: P0
 size: M
 lens: data-quality
 created: 2026-12-15
-pr:
+pr: 356
 by: scout
 ---
 

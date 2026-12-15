@@ -913,7 +913,7 @@ async function readLeads(env: Env): Promise<SessionLeads | null> {
     return m;
   } catch { return null; }
 }
-function rememberLead(env: Env, ctx: ExecutionContext, memos: SessionLeads | null, s: string, d: string, lead: { h: "bmo" | "amc"; f: "bmo" | "amc" } | null, today: string): void {
+function rememberLead(env: Env, ctx: ExecutionContext, memos: SessionLeads | null, s: string, d: string, lead: { h: "bmo" | "amc"; f: "bmo" | "amc"; u?: 1 } | null, today: string): void {
   const kv = env.SUPPORT;
   if (!kv || !noteLead(memos, s, d, lead, today)) return;
   ctx.waitUntil((async () => {
@@ -2353,6 +2353,24 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     // Nasdaq's day couldn't be read, or the price history is down mid-contest: the shared verdict stands, as on the calendar.
     if (!leadNow && known && (!nqLoaded || (liveContest && !chart && nqOnNext === known.h))) sessionLead = { h: known.h, f: known.f };
   }
+  // 0180: a projected report (no company date) whose timed feed session Nasdaq's listing for that same day contradicts
+  // (WFC, C, JPM "after the close" on Jan 14, Nasdaq and every bank-season report before the open). The feed's
+  // placeholder is never the headline: Nasdaq's session leads under 0104's rule (every measured report moved on it),
+  // else the time reads as contested (0062: unknown, both named). Only on current evidence (Nasdaq's day read now).
+  // The calendar can't read Nasdaq that far ahead, so the verdict is shared through the same memo (`u` = unsettled).
+  const projTimed = !!upNext && upNext === nextE && projected && !upNext.source && !pending && !duePending && !checking && !closed && !leadNq && !fhDown
+    && upNext.date > today && (upNext.hour === "bmo" || upNext.hour === "amc") && nqLoaded;
+  if (projTimed && isContested(upNext!.hour, nqOnNext) && (!nqNext || nqNext.date === upNext!.date)) {
+    const f = upNext!.hour as "bmo" | "amc", n = nqOnNext as "bmo" | "amc";
+    const leads = !!chart && nasdaqSessionLeads(f, n, pastDates, closeOn);
+    if (leads) { sessionLead = { h: n, f }; nqNext = undefined; } else nqNext = { date: upNext!.date, session: n };
+    // A price-history outage proves nothing either way: the shared verdict is left as it was.
+    if (chart) rememberLead(env, ctx, await readLeads(env), symbol, upNext!.date, leads ? { h: n, f } : { h: n, f, u: 1 }, today);
+  } else if (projTimed && !nqNext) {
+    // Nasdaq agrees on that day (or doesn't list it): current evidence against a remembered verdict for that day.
+    const leads = await readLeads(env);
+    if (leads?.[symbol]?.d === upNext!.date) rememberLead(env, ctx, leads, symbol, upNext!.date, null, today);
+  }
   // Only when there's something a memo could change: a contest, or current evidence against one.
   if (seen.some((x) => x.clear || x.c?.x === "differs" || x.c?.x === "agree")) rememberContests(env, ctx, await memosOf(), seen, today);
   // 0091: an upcoming report with no session (DELL's date-only notice, a blank feed time) says when the company has
@@ -2387,9 +2405,12 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     read.push(`${name}'s Q${pending.quarter} report date is not confirmed yet: the data feed expected it on ${longDay(pending.passed)} and has no results yet.`);
   } else if (upNext && closed) {
     read.push(`${name}'s Q${upNext.quarter} report date is not confirmed yet: the data feed projects ${longDay(upNext.date)}, when the market is closed (${closed}).`);
-  } else if (upNext && projected && !nqNext) {
+  } else if (upNext && projected && (!nqNext || nqNext.date === upNext.date)) {
     // 0007: the feed's projection, not the company's date: "expected around", and no session stated as fact.
-    read.push(`${name}${reported || latest ? "'s next report" : `'s Q${upNext.quarter} report`} is expected around ${longDay(upNext.date)}, but we haven't found the company's announcement of the date yet.`);
+    // 0180: a same-day time contest on a projected date is named here, and the date still reads as a projection.
+    const time = sessionLead ? ` Nasdaq's calendar lists it ${WHEN_LONG[sessionLead.h]}, and the stock's moves after its recent reports all fit that time; our data feed says ${WHEN_LONG[sessionLead.f]}.`
+      : nqNext?.session && upNext.hour && nqNext.session !== upNext.hour ? ` The time isn't confirmed either: our data feed says ${WHEN_LONG[upNext.hour as Session]}, Nasdaq's calendar ${WHEN_LONG[nqNext.session]}.` : "";
+    read.push(`${name}${reported || latest ? "'s next report" : `'s Q${upNext.quarter} report`} is expected around ${longDay(upNext.date)}, but we haven't found the company's announcement of the date yet.${time}`);
   } else if (upNext && leadNq) {
     read.push(`Nasdaq's calendar lists ${name}${reported || latest ? "'s next report" : `'s Q${upNext.quarter} report`} on ${longDay(leadNq.date)} ${WHEN_LONG[leadNq.session]}, but that's unconfirmed: our data feed projects ${longDay(upNext.date)}, and we haven't found a company announcement of the date.`);
   } else if (upNext && nqNext && nqNext.date !== upNext.date && upNext.date <= today) {
@@ -2447,7 +2468,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
       : duePending ? { date: duePending.date, session: duePending.hour as Session, quarter: duePending.quarter, year: duePending.year, epsE: duePending.eE, revE: duePending.rE, currency, status: "results-pending" }
       : pending ? { date: pending.passed, session: pending.hour, quarter: pending.quarter, year: pending.year, epsE: pending.eE, revE: pending.rE, currency, overdue: true }
       : upNext && leadNq ? { date: leadNq.date, session: leadNq.session, quarter: upNext.quarter, year: upNext.year, epsE: upNext.epsEstimate, revE: upNext.revenueEstimate, currency, hs: "n", feedDay: upNext.date }
-      : upNext && sessionLead ? { date: upNext.date, session: sessionLead.h, quarter: upNext.quarter, year: upNext.year, epsE: upNext.epsEstimate, revE: upNext.revenueEstimate, currency, hs: "n", feedSession: sessionLead.f }
+      : upNext && sessionLead ? { date: upNext.date, session: sessionLead.h, quarter: upNext.quarter, year: upNext.year, epsE: upNext.epsEstimate, revE: upNext.revenueEstimate, currency, hs: "n", feedSession: sessionLead.f, ...(projected ? { projected: true as const } : {}) }
       : upNext ? { date: upNext.date, session: (upNext.hour || "") as Session, quarter: upNext.quarter, year: upNext.year, epsE: upNext.epsEstimate, revE: upNext.revenueEstimate, currency, ...(upNext.source ? { confirmed: upNext.source } : {}), ...((upNext.hs === "n" || (upNext.hs === "h" && !upNext.source)) && upNext.hour ? { hs: upNext.hs as "n" | "h" } : {}), ...(closed ? { closed } : {}), ...(nqNext ? { nasdaq: nqNext } : {}), ...(projected ? { projected: true as const } : {}), ...(timeUnchecked ? { unchecked: true as const } : {}), ...(usual ? { usual } : {}), ...(call ? { call } : {}) } : null,
     ...(latest ? { justReported: { date: latest.date, session: latest.session, quarter: latest.quarter, year: latest.year, epsE: latest.eE, epsA: latest.eA, currency, ...(reit ? { reit: true as const } : {}), ...(latest.same ? { same: latest.same } : {}), ...(latest.ob ? { ob: latest.ob } : {}), ...(printedNow ? { printed: printedNow.printed, excludes: printedNow.excludes } : {}) } } : {}),
     ...(reported && tradingDaysSince(reported.date, today) <= JUST_DAYS ? { justReported: { date: reported.date, session: (settledOn(reported.date) ?? reported.hour) as Session, quarter: reported.quarter, year: reported.year, epsE: reported.eE, epsA: reported.eA, currency, ...(outAc !== undefined ? { ac: outAc } : {}), ...(reportedUsd && reported.nE != null ? { nE: reported.nE } : {}), ...(reportedUsd && reported.nA !== undefined ? { nA: reported.nA } : {}), ...(reportedUsd && reported.ob ? { ob: 1 as const } : {}), ...(reportedSame ? { same: "nasdaq" as const } : {}), ...(reit ? { reit: true as const } : {}), ...(printedNow && reported.eA != null ? { printed: printedNow.printed, excludes: printedNow.excludes } : {}) } } : {}),
@@ -3114,7 +3135,8 @@ function cardFromSheet(sym: string, d: TickerResponse): string {
   // 0039: once it's out (or due), the card says so instead of "Reports …" with the estimate.
   const rc = reportedCard(d, iso(todayNY()));
   // 0059: a date (or time) Nasdaq lists differently is never drawn as fact: no session glyph, and the headline says so.
-  const nq = !rc && when ? d.next?.nasdaq : undefined;
+  // 0180: a projected date whose time is contested the same day is still "Around …" (the date is a projection too).
+  const nq = !rc && when && !(d.next?.projected && d.next.nasdaq?.date === d.next.date) ? d.next?.nasdaq : undefined;
   // 0099: Nasdaq's day leads over the feed's timeless projection: drawn as unconfirmed, no session glyph.
   const contested = !rc && when && d.next?.feedDay ? { headline: `Reports ${when}, date unconfirmed`, session: "" as Session }
     : nq ? { headline: `Reports ${when}, ${nq.date === d.next!.date ? "time" : "date"} unconfirmed`, session: "" as Session }
