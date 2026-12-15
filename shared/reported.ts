@@ -234,6 +234,8 @@ export function tickerShareDesc(name: string, d: Pick<TickerResponse, "next" | "
     ? ` — Reported Q${j.quarter} on ${shortDay(j.date)}${j.epsA != null ? `: ${epsIn(j.epsA, j.ac ?? j.currency)} EPS${(() => { const v = epsVerdict({ eA: j.epsA, eE: j.epsE, nE: j.nE, nA: j.nA, reit: j.reit, ac: j.ac, same: j.same, ob: j.ob }); return v.v === "not-comparable" ? "" : v.pending ? ", not graded yet" : vsExpected(j, (x) => epsIn(x, j.currency), (x) => `${epsIn(x, j.currency)}${j.estBasis ? ` ${estWord(j).trim()}` : ""}`); })()}${printedNote(j)}` : ""}`
     : d.next?.status === "results-pending" ? ` — Q${d.next.quarter} results expected, none in our data yet${d.next.epsE != null && !d.next.epsBasis ? ` (estimate going in ${epsIn(d.next.epsE, d.next.currency)} ${estWord(d.next)}EPS${otherHeadline(d.next)})` : ""}`
     : d.next?.status === "checking" ? ` — no Q${d.next.quarter} figures in our data yet; the report date is still being compared with Nasdaq's calendar`
+    // 0182: the skipped quarter's date isn't known: said so, never the following quarter's projection.
+    : d.next?.undated ? ` — Q${d.next.quarter} report date not found yet${d.next.around ? ` (usually ${d.next.around})` : ""}`
     : d.next?.epsE != null && !d.next.epsBasis ? ` — Street expects ${epsIn(d.next.epsE, d.next.currency)} ${estWord(d.next)}EPS${otherHeadline(d.next)}` : "";
   // 0059: a date the two calendars disagree on is said to be unconfirmed (overdue / closed rows never carry one).
   const nq = !j && d.next?.nasdaq && !d.next.status && !d.next.overdue && !d.next.closed ? d.next.nasdaq : null;

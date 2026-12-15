@@ -181,6 +181,7 @@ export function TickerSheet({ symbol, onClose }: { symbol: string; onClose: () =
     ? `${name} reported Q${just.quarter}${just.epsA != null ? `: ${epsIn(just.epsA, just.ac ?? just.currency)} a share${just.epsE != null ? vsExpected(just, (v) => epsIn(v, just.currency), (v) => `${epsIn(v, just.currency)}${just.estBasis ? (just.estBasis.est === "gaap" ? " GAAP" : " adjusted") : ""}`) : ""}` : ""}.`
     : due ? `${name}'s Q${data!.next!.quarter} results were expected; none are in yet.`
     : checking ? `${name}: no Q${data!.next!.quarter} figures yet, and the report date is still being checked.`
+    : data?.next?.undated ? `${name}: Q${data.next.quarter} report date not found yet${data.next.around ? ` (usually ${data.next.around})` : ""} — earnings track record, quality grade and setup.`
     : data?.next?.closed || data?.next?.overdue
     ? `${name}: report date not confirmed yet — earnings track record, quality grade and setup.`
     : dayContested
@@ -210,7 +211,7 @@ export function TickerSheet({ symbol, onClose }: { symbol: string; onClose: () =
           </div>
           <div className="sheet-actions">
             <button className={`btn btn-box ${w ? "on" : ""}`} onClick={() => actions.toggleWatch(symbol)} aria-pressed={!!w}><Icon name="star" size={14} /> {w ? "Watching" : "Watch"}</button>
-            {data?.next && !data.next.overdue && !due && !checking && <IcsButtons symbols={[symbol]} compact />}
+            {data?.next && !data.next.overdue && !data.next.undated && !due && !checking && <IcsButtons symbols={[symbol]} compact />}
             <button className="btn btn-box sq" onClick={doShare} aria-label={`Share ${symbol}'s read`}><Icon name="share" size={14} /></button>
             <button className="icon-btn sheet-close" onClick={onClose} aria-label="Close"><Icon name="close" /></button>
           </div>
@@ -232,13 +233,14 @@ export function TickerSheet({ symbol, onClose }: { symbol: string; onClose: () =
                 <div className="nc-phase"><Phase h={shownSession(data.next)} size={44} projected={proj || !!data.next.feedDay} /></div>
                 <div>
                   <span className="eyebrow">{due || checking ? "This report" : "Next report"} · {quarterLabel(data.next.quarter, data.next.periodEnd)}</span>
-                  <h3>{checking ? "Date being checked" : data.next.closed || data.next.overdue || dayContested ? "Date not confirmed" : proj ? `Around ${dayTogether(fmtLong(data.next.date))}` : dayTogether(fmtLong(data.next.date))}</h3>
+                  <h3>{checking ? "Date being checked" : data.next.undated ? "Date not found yet" : data.next.closed || data.next.overdue || dayContested ? "Date not confirmed" : proj ? `Around ${dayTogether(fmtLong(data.next.date))}` : dayTogether(fmtLong(data.next.date))}</h3>
                   {data.next.closed && <span className="muted nc-closed">The data feed projects {fmtLong(data.next.date)}, but markets are closed that day ({data.next.closed}).</span>}
                   {data.next.overdue && <span className="muted nc-closed">{data.next.date ? `The data feed expected it on ${fmtLong(data.next.date)}, and there are no results yet.` : "The data feed has no date for this quarter yet, and there are no results yet."} The new date isn't confirmed.</span>}
+                  {data.next.undated && <span className="muted nc-closed" data-testid="nc-undated">{data.next.lastYear ? `${name} reported this quarter last year on ${fmtLong(data.next.lastYear)}, so it's usually out ${data.next.around}. ` : ""}We haven't found this year's date yet. Our data feed skips ahead to the quarter after it, so we don't show that date.</span>}
                   {due && <span className="muted nc-closed">Results were expected {shownSession(data.next) ? `${PHASE_LABEL[shownSession(data.next)].toLowerCase()} ` : ""}{data.next.date === today ? "today" : `on ${fmtLong(data.next.date)}`}. None are in our data yet.</span>}
                   {checking && <span className="muted nc-closed" data-testid="nc-checking">Our data feed put it on {fmtLong(data.next.date)}{data.next.session ? `, ${PHASE_LABEL[data.next.session].toLowerCase()}` : ""}, and no results are in our data yet. We're still comparing that date with <Term k="xcheck">Nasdaq's calendar</Term>, so it may not have been the report day.</span>}
                   {dayContested && <span className="muted nc-closed" data-testid="nc-contested">Our data feed put it on {fmtLong(data.next.date)}{data.next.session ? `, ${PHASE_LABEL[data.next.session].toLowerCase()}` : ""}, and no results are in our data yet.</span>}
-                  {!data.next.overdue && !due && !checking && !dayContested && <span className="muted" data-testid="nc-session">{contested ? <Term k="xcheck">Time unconfirmed</Term> : !data.next.session && data.next.usual ? <Term k="usualtime">Time not announced · usually {SESSION_WORDS[data.next.usual]}</Term> : <Term k={data.next.session || "bmo"}>{sessionText(data.next.session, data.next.feedDay ? undefined : data.next.hs)}</Term>}{proj && data.next.session && !contested && data.next.hs !== "h" ? " (projected)" : ""}{data.next.feedDay && data.next.session ? " (unconfirmed)" : ""}{nextIn != null && nextIn >= 0 && !dayContested && <span className="nc-in"><span className="nc-sep"> · </span>{nextIn === 0 ? "today" : nextIn === 1 ? "tomorrow" : `in ${nextIn} days`}</span>}</span>}
+                  {!data.next.overdue && !data.next.undated && !due && !checking && !dayContested && <span className="muted" data-testid="nc-session">{contested ? <Term k="xcheck">Time unconfirmed</Term> : !data.next.session && data.next.usual ? <Term k="usualtime">Time not announced · usually {SESSION_WORDS[data.next.usual]}</Term> : <Term k={data.next.session || "bmo"}>{sessionText(data.next.session, data.next.feedDay ? undefined : data.next.hs)}</Term>}{proj && data.next.session && !contested && data.next.hs !== "h" ? " (projected)" : ""}{data.next.feedDay && data.next.session ? " (unconfirmed)" : ""}{nextIn != null && nextIn >= 0 && !dayContested && <span className="nc-in"><span className="nc-sep"> · </span>{nextIn === 0 ? "today" : nextIn === 1 ? "tomorrow" : `in ${nextIn} days`}</span>}</span>}
                   {data.next.nasdaq && !data.next.overdue && !due && <span className="muted nc-xcheck small" data-testid="nc-xcheck"><Term k="xcheck">Two calendars disagree.</Term> {contested
                     ? `Our data feed lists it ${SESSION_WORDS[data.next.session]}; Nasdaq's calendar, ${SESSION_WORDS[data.next.nasdaq.session]}.${data.moveSession?.session === "bmo" || data.moveSession?.session === "amc" ? ` Past moves point to ${SESSION_WORDS[data.moveSession.session]}.` : ""}`
                     : data.next.nasdaq.date === data.next.date

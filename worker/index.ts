@@ -46,7 +46,7 @@ import { parseWatchShare, WATCH_SHARE_LOOKUP, watchShareText, type ShareNext } f
 import { dayCardData, dayCardInRange, dayCardSvg, dayLabel, isRealDay, SHARE_DAY } from "../shared/dayCard";
 import { unconfirmedRow } from "../shared/closedRows";
 import { periodEndOf, periodWords } from "../shared/quarterLabel";
-import { alreadyReported, daysApart, isDated, lookbackDays, LOOKBACK_DAYS, tickerShareTitle, tradingDaysSince, nqDate, passedQuarter, SAME_REPORT_AFTER, skippedQuarter } from "../shared/pending";
+import { alreadyReported, daysApart, isDated, lookbackDays, LOOKBACK_DAYS, tickerShareTitle, tradingDaysSince, nqDate, passedQuarter, SAME_REPORT_AFTER, skippedQuarter, undatedQuarter } from "../shared/pending";
 import { beatRecord, estWord, JUST_DAYS, pendingLine, reportedCard, reportedLine, recordLine, reportOutcome, surprisePct, tickerShareDesc, type DayRow, type Outcome } from "../shared/reported";
 import { holdUnchecked, shownSession } from "../shared/contestedTime";
 import { applyLeads, leadFor, LEAD_MEMO_DAYS, nasdaqSessionLeads, noteLead, type SessionLeads } from "../shared/sessionLead";
@@ -2025,12 +2025,17 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   // card, the Read and the history row grade it as the calendar does (THO $0.17 → $0.03), never as a mix of feeds.
   const reportedSame = !!reported && reportedUsd && reported.pr === "n" && reported.nA === undefined;
   const duePending = outcome?.kind === "results-pending" ? outcome.row : null;
+  // 0182: the skipped quarter has no feed row anywhere (no passed day, so not 0038's overdue) and its usual day is still
+  // ahead (GS: December quarter, feed's next is April's Q1): it's the next report, date not found yet. Never the projection.
+  const undated = skip && !nextE?.source && !skipRow && !pending && !companyDated && !skipContested && !reported && !duePending && !checking
+    ? undatedQuarter(skip, reportedDates, today) : null;
   // What the sheet calls "next": after a same-day report, the following quarter (if the feed lists one).
   const upNext = reported && nextE && reported.date === nextE.date
     ? cal.filter((e) => e.date > today && !(e.quarter === nextE.quarter && e.year === nextE.year)).sort((a, b) => a.date.localeCompare(b.date))[0]
     : duePending || checking ? undefined
     // 0078: the skipped quarter's contested feed day stays the "next" report, with Nasdaq's day named.
     : skipContested && skipRow ? { date: skipRow.d, hour: skipRow.h ?? "", quarter: skip!.quarter, year: skip!.year, epsEstimate: skipRow.eE ?? null, revenueEstimate: skipRow.rE ?? null }
+    : undated ? undefined
     : nextE;
   // 0086: after a same-day report, the following quarter's projection is checked against the report just out.
   if (reported && upNext && upNext !== nextE) settleProjected(upNext, settledOn(reported.date) ?? reported.hour);
@@ -2442,9 +2447,10 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   // 0141: no next report anywhere (no feed row, no company date): said plainly, never left for the reader to infer.
   // Review: not when the feed never answered (`fhDown`: it may list one), nor beside a company date we hold for a report
   // whose figures aren't in yet (that notice *is* the company's announcement; the sheet says nothing new about it).
-  const fiscal = fyDropped && !upNext && !pending && !duePending && !checking ? { note: fiscalNote(name, fyChange, fyShift?.newest), ...(fyChange ? { source: fyChange.source } : {}) } : null;
+  if (undated) read.push(`${name}'s Q${undated.quarter} report date hasn't been found yet${undated.lastYear ? `: it reported the same quarter last year on ${longDay(undated.lastYear)}, so it's usually out ${undated.around}` : ""}. Our data feed skips to the quarter after it, so we don't show that date as the next report.`);
+  const fiscal = fyDropped && !upNext && !undated && !pending && !duePending && !checking ? { note: fiscalNote(name, fyChange, fyShift?.newest), ...(fyChange ? { source: fyChange.source } : {}) } : null;
   if (fiscal) read.push(fiscal.note);
-  else if (!upNext && !pending && !duePending && !checking && !fhDown && (latest || !(activeOverrides(OVERRIDES, today)[symbol]?.date > (history.find((h) => h.date.length === 10)?.date ?? ""))) && history.some((h) => h.date.length === 10))
+  else if (!upNext && !undated && !pending && !duePending && !checking && !fhDown && (latest || !(activeOverrides(OVERRIDES, today)[symbol]?.date > (history.find((h) => h.date.length === 10)?.date ?? ""))) && history.some((h) => h.date.length === 10))
     read.push(`${name}'s next report date isn't known yet: our data feed doesn't list one, and we haven't found the company's announcement.`);
   const estLine = duePending || checking ? null
     : ffo ? ((pending ? pending.eE : upNext?.epsEstimate) != null ? `${name} is a REIT whose recent results came in on a different measure from the feed's estimate (usually funds from operations against net income a share), so we don't quote the estimate as the bar.` : null)
@@ -2478,6 +2484,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     next: checking ? { date: checking.date, session: checking.hour as Session, quarter: checking.quarter, year: checking.year, epsE: checking.eE, revE: checking.rE, currency, status: "checking" }
       : duePending ? { date: duePending.date, session: duePending.hour as Session, quarter: duePending.quarter, year: duePending.year, epsE: duePending.eE, revE: duePending.rE, currency, status: "results-pending" }
       : pending ? { date: pending.passed, session: pending.hour, quarter: pending.quarter, year: pending.year, epsE: pending.eE, revE: pending.rE, currency, overdue: true }
+      : undated ? { date: "", session: "", quarter: undated.quarter, year: undated.year, epsE: null, revE: null, currency, undated: true, ...(undated.lastYear ? { lastYear: undated.lastYear, around: undated.around } : {}) }
       : upNext && leadNq ? { date: leadNq.date, session: leadNq.session, quarter: upNext.quarter, year: upNext.year, epsE: upNext.epsEstimate, revE: upNext.revenueEstimate, currency, hs: "n", feedDay: upNext.date }
       : upNext && sessionLead ? { date: upNext.date, session: sessionLead.h, quarter: upNext.quarter, year: upNext.year, epsE: upNext.epsEstimate, revE: upNext.revenueEstimate, currency, hs: "n", feedSession: sessionLead.f, ...(projected ? { projected: true as const } : {}) }
       : upNext ? { date: upNext.date, session: (upNext.hour || "") as Session, quarter: upNext.quarter, year: upNext.year, epsE: upNext.epsEstimate, revE: upNext.revenueEstimate, currency, ...(upNext.source ? { confirmed: upNext.source } : {}), ...((upNext.hs === "n" || (upNext.hs === "h" && !upNext.source)) && upNext.hour ? { hs: upNext.hs as "n" | "h" } : {}), ...(closed ? { closed } : {}), ...(nqNext ? { nasdaq: nqNext } : {}), ...(projected ? { projected: true as const } : {}), ...(timeUnchecked ? { unchecked: true as const } : {}), ...(usual ? { usual } : {}), ...(call ? { call } : {}) } : null,
@@ -2497,7 +2504,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   // 0136: last quarter's actual on the estimate's basis, when the history row names another, so the AI preview sees both.
   if (body.next && !ffo && isUsd(currency) && history[0] && !history[0].cur) { const fa = fhActual.get(history[0]) ?? null; if (actualsSplit(fa, history[0].epsA)) body.next.lastA = fa!; }
   // 0053: the months each quarter covers, so the sheet never names it by the feed's fiscal year.
-  if (body.next) { const pe = endOf(body.next.feedDay ?? body.next.date, body.next); if (pe) body.next.periodEnd = pe; }
+  if (body.next) { const pe = endOf(body.next.feedDay ?? (body.next.date || (undated?.expected ?? "")), body.next); if (pe) body.next.periodEnd = pe; }
   if (body.justReported) { const pe = endOf(body.justReported.date, body.justReported); if (pe) body.justReported.periodEnd = pe; }
   if (calReadAt != null) READ_AT.set(body, calReadAt);
   return body;
