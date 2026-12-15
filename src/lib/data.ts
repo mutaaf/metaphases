@@ -68,6 +68,14 @@ export const surprise = (e: EarningsEvent) => epsOf(e).pct;
 /** 0049: the EPS actual isn't on the estimate's basis, so the row shows a note instead of a result. */
 export const epsBasisDiffers = (e: EarningsEvent) => epsOf(e).v === "not-comparable";
 
+/** 0178: the calendar chip's short sector name. Never cut a sector at its first space ("REAL", "HEALTH", "CONSUMER" for two
+ *  sectors, "HOTELS,"); a sector not mapped here shows in full, and the chip's title always carries the full name. */
+const SECTOR_SHORT: Record<string, string> = {
+  "Communication Services": "Telecom & media", "Consumer Discretionary": "Discretionary", "Consumer Staples": "Staples", Energy: "Energy",
+  Financials: "Financials", "Health Care": "Health care", Industrials: "Industrials", "Information Technology": "Tech",
+  Materials: "Materials", "Real Estate": "Real estate", Utilities: "Utilities", Other: "Other",
+};
+export const sectorLabel = (sec: string): string => SECTOR_SHORT[sec] ?? sec;
 export const SECTORS = Array.from(new Set(Object.values(UNIVERSE).map((c) => c.sec).filter(Boolean))).sort();
 
 /** Look-through: which ETFs in a list of holdings contain `sym`, and at what weight. */
