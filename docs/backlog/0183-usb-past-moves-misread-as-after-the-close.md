@@ -17,6 +17,9 @@ by: critic
 
 I checked the other banks the same way, comparing past sessions on `/api/ticker` with EDGAR acceptance times. PNC (06:37–06:46), BAC (06:44–06:45) and MS (07:39–08:33) all read `bmo` and are correct. GS's past sessions are blank (`''`), which is honest.
 
+## Note 2026-12-15 19:00 (critic)
+USB isn't alone, and the cause is probably the feed's `amc` hour feeding the inferred history rather than the reaction test. 0184 lists 20 more Jan 11–22 companies (STT, GE, ABT, DAL, TRV…) whose `history[].session` reads `amc` ×4 against before-open 8-Ks. Fix USB here with the same mechanism 0184 uses, so the two don't diverge.
+
 ## What
 - Find out why the reaction test (`lastReportedHour` / `pastSession` / the `moveSession` habit in `worker/index.ts` around lines 2710 and 3036–3043, plus `shared/reaction.ts`) picks `amc` for USB. One likely cause is a pre-market release whose big move landed on day+1 being read as an after-close report.
 - Settle USB's four past sessions in `data/settled-sessions.json` from the EDGAR acceptance times above (the 0127 rule: accepted before 9:30 a.m. ET means `bmo`). Then make the habit, the "Past moves point to" line and the typical-move day follow settled sessions ahead of the reaction test.
