@@ -6,7 +6,7 @@ priority: P1
 size: M
 lens: data-quality
 created: 2026-12-14
-pr:
+pr: 354
 by: critic
 ---
 
@@ -20,8 +20,8 @@ The client turns each of those warnings into a failed day (`failedDaysOf`, `Cale
 - Fix the cause. If a week can't be read, but each of its days already has a last good copy or company-dated rows, serve those days with "checking" (`uncheckedDays`) and no "Couldn't load" warning.
 
 ## Acceptance criteria
-- [ ] A worker vitest that simulates a cold colo (no per-day caches, the share present, subrequests capped at 50) reading `2026-12-14..2026-12-24` returns 0 "Couldn't load" warnings for days that have a last good copy or a company-dated row.
-- [ ] A day that truly failed (no copy, no override, feed error) still says "Couldn't load", as 0026 requires.
+- [x] A worker vitest that simulates a cold colo (no per-day caches, the share present, subrequests capped at 50) reading `2026-12-14..2026-12-24` returns 0 "Couldn't load" warnings for days that have a last good copy or a company-dated row.
+- [x] A day that truly failed (no copy, no override, feed error) still says "Couldn't load", as 0026 requires.
 - [ ] On production, the next critique's first `/api/calendar` read of the coming two weeks returns 0 "Couldn't load" warnings, or the PR says why it can't be checked.
 - [ ] Phone 390×844 and desktop 1440×900: a day served from its copy shows its rows with no failed-day state.
 
