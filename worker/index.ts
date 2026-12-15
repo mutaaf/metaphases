@@ -33,7 +33,7 @@ import overridesFile from "../data/date-overrides.json" with { type: "json" };
 import fiscalFile from "../data/fiscal-changes.json" with { type: "json" };
 import { activeChange, cycleShift, fiscalNote, listedDrop, offCycle, withoutListed, type FiscalChanges } from "../shared/fiscalChange";
 import settledFile from "../data/settled-sessions.json" with { type: "json" };
-import { applySettledEvents, applySettledRows, settledHabit, settledHour, type SettledSessions } from "../shared/settledSessions";
+import { applyFiledHabit, applySettledEvents, applySettledRows, filedHabitBefore, settledHabit, settledHour, type SettledSessions } from "../shared/settledSessions";
 import figuresFile from "../data/settled-figures.json" with { type: "json" };
 import basisFile from "../data/eps-basis.json" with { type: "json" };
 import { BASIS_LABEL, estimateBasis, readBasis, type EpsBasisList } from "../shared/epsBasis";
@@ -1602,6 +1602,8 @@ async function calendar(url: URL, env: Env, ctx: ExecutionContext): Promise<Resp
   }
   // 0127: last, so no later step (a past-row move, a hold) can blank it: a report day the company's 8-K settled.
   fixed = applySettledEvents(fixed, SETTLED, today);
+  // 0184: and a row ahead the company hasn't dated takes the session its recent 8-Ks settled over the feed's placeholder.
+  fixed = applyFiledHabit(fixed, SETTLED, today);
   // 0139: and a report day whose EPS the company's release settled carries that figure, whatever this colo's feed said.
   fixed = applySettledFigures(fixed, FIGURES, today, estCur);
   // 0140: a dollar row whose actuals came in another currency (VinFast's dong) says so (`ac`): never "$", never graded.
@@ -1854,8 +1856,12 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   // 0183: the session the company's own 8-Ks settled for its recent reports. It outranks every reaction test below (USB:
   // four before-the-open filings, yet the biggest moves came the day after, which read as "after the close").
   const filedHabit = settledHabit(SETTLED, symbol, pastDates, today);
+  // 0184: a dated-looking feed time inside the confirm horizon (DAL's Jan 11 "after close" from Dec 21 on) is still the
+  // feed's when the company never said it: its filings outrank it unless Nasdaq lists the same time that day.
+  const filedTimed = (row: any): boolean =>
+    !!filedHabit && !!row && !row.source && (row.hour === "bmo" || row.hour === "amc") && row.hour !== filedHabit && row.date >= today && !closedDay(row.date) && (row !== nextE || nqOnNext !== row.hour);
   const settleProjected = (row: any, lastHour: string | undefined): Session | null => {
-    if (!projectedTimed(row, today)) return null;
+    if (!projectedTimed(row, today) && !filedTimed(row)) return null;
     const fix = projectedSession(row.hour, lastHour, pastDates, closeOn, filedHabit);
     if (fix == null) return null;
     // In place, like 0050's fill: from here on the row's session is the one shown (the feed's is in `fhNextHour`).
@@ -1864,7 +1870,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     return fix;
   };
   // 0121 review: a degraded build never settles a projection from price moves either (the row keeps the calendar's word).
-  const projectedNext = !contest && !fhDown && projectedTimed(nextE, today);
+  const projectedNext = !contest && !fhDown && (projectedTimed(nextE, today) || filedTimed(nextE));
   const lastHour = projectedNext ? await lastReportedHour(symbol, lastE, today, pastDates) : undefined;
   const nextFix = projectedNext ? settleProjected(nextE, lastHour) : null;
   // 0088: an unsettled projection ("") shows no session, but it is no evidence against the reports the company dated
@@ -2880,7 +2886,8 @@ async function dayShareRows(day: string, env: Env, ctx: ExecutionContext): Promi
   const moved = flagClosed(withoutListed(applyToEvents(withSupp, OVERRIDES, day, day, today, (s) => s in U), FISCAL, today));
   const base = await preReportMoved(moved, today, ctx, false).catch(() => moved);
   const past = await settlePast(base, today, ctx, false).catch(() => base);
-  const settled = applySettledFigures(await oneRowInRange(past, day, day, today, ctx).catch(() => oneReportOneRow(past.filter((e) => e.d === day))), FIGURES, today, estCur);
+  // 0184: the sessions the company's filings settled, as on the calendar (its 8-K for a report day, its habit for one ahead).
+  const settled = applySettledFigures(applyFiledHabit(applySettledEvents(await oneRowInRange(past, day, day, today, ctx).catch(() => oneReportOneRow(past.filter((e) => e.d === day))), SETTLED, today), SETTLED, today), FIGURES, today, estCur);
   const byCap = (a: EarningsEvent, b: EarningsEvent) => (U[b.s]?.mc ?? 0) - (U[a.s]?.mc ?? 0);
   // 0109: every dated row counts, popular ones named first, so the unfurl's total is the drawer's "in all".
   const evs = settled.filter((e) => !unconfirmedRow(e, today)).sort((a, b) => (b.t ? 1 : 0) - (a.t ? 1 : 0) || byCap(a, b));
@@ -3139,10 +3146,20 @@ async function ics(url: URL, env: Env, ctx: ExecutionContext): Promise<Response>
       if (nqFill) feedH = nqFill;
       const c = nqWin && !e.source ? crossOne(sym, e.date, feedH, nqWin) : null;
       const sl = !e.source && !closedDay(e.date) ? leadFor(leads, sym, e.date, feedH, today, c) : null;
-      const contestedH = c?.x === "differs" && c.xd === e.date && !!c.xh;
+      let contestedH = c?.x === "differs" && c.xd === e.date && !!c.xh;
+      // 0184: the session the company's recent 8-Ks settled beats the feed's (a projection always; inside the confirm
+      // horizon only when Nasdaq doesn't back the feed), as on the calendar: the usual time, so `expected`.
+      let filedH = false;
+      if (!e.source && !sl && !closedDay(e.date) && e.epsActual == null && (feedH === "bmo" || feedH === "amc")) {
+        const filed = filedHabitBefore(SETTLED, sym, e.date, today);
+        if (filed && filed !== feedH && (isProjected({ date: e.date, session: feedH, source: e.source }, today) || c?.x !== "agree")) {
+          feedH = filed; filedH = true;
+          if (contestedH && c?.xh === filed) contestedH = false; // Nasdaq's side of the contest is the filings'
+        }
+      }
       // 0099: the feed's timeless projection against Nasdaq's timed listing elsewhere: Nasdaq's day, still tentative.
       const lead = c?.x === "differs" && c.xd && !closedDay(e.date) && leadsNasdaq({ date: e.date, session: feedH, source: e.source }, { date: c.xd, session: c.xh ?? "" }, today) ? { date: c.xd, session: c.xh! } : null;
-      items.push({ symbol: sym, name: U[sym]?.n ?? sym, date: lead?.date ?? e.date, session: lead ? "" : sl ? sl.h : contestedH ? "" : feedH, ...((sl || nqFill) && !lead ? { expected: true } : {}), quarter: e.quarter, year: e.year, epsE: shareEps(sym, e.epsEstimate ?? null), cur: U[sym]?.ec, ...(estimateBasis(EPS_BASIS, sym) ? { estTag: BASIS_LABEL[estimateBasis(EPS_BASIS, sym)!.estimate] } : {}), url: `${SITE}${BASE}/t/${sym}`, ...(!e.source && closedDay(e.date) ? { closed: closedDay(e.date)! } : {}), ...(lead || isProjected({ date: e.date, session: e.hour || "", source: e.source }, today) ? { projected: true } : {}) });
+      items.push({ symbol: sym, name: U[sym]?.n ?? sym, date: lead?.date ?? e.date, session: lead ? "" : sl ? sl.h : contestedH ? "" : feedH, ...((sl || nqFill || filedH) && !lead ? { expected: true } : {}), quarter: e.quarter, year: e.year, epsE: shareEps(sym, e.epsEstimate ?? null), cur: U[sym]?.ec, ...(estimateBasis(EPS_BASIS, sym) ? { estTag: BASIS_LABEL[estimateBasis(EPS_BASIS, sym)!.estimate] } : {}), url: `${SITE}${BASE}/t/${sym}`, ...(!e.source && closedDay(e.date) ? { closed: closedDay(e.date)! } : {}), ...(lead || isProjected({ date: e.date, session: e.hour || "", source: e.source }, today) ? { projected: true } : {}) });
     }
   });
   items.sort((a, b) => a.date.localeCompare(b.date));
