@@ -55,6 +55,19 @@ export function settledHour(all: SettledSessions, sym: string, date: string | un
   return all[sym]?.find((e) => e.date === date)?.hour;
 }
 
+/**
+ * 0183: the session the company's own 8-Ks settle for its recent reports (`dates`: Nasdaq's report days, newest first;
+ * the last four are read). The filing is the company's word on when results came out, so it outranks the stock's moves
+ * (U.S. Bancorp: every results 8-K accepted before 7 a.m. ET, yet its biggest moves came the day after, which read as
+ * "after the close"). Only when the newest report is settled and every settled one of the four agrees; otherwise
+ * undefined (Concentrix: its two older 8-Ks came before the open, its two newest after 4 p.m., so the habit moved).
+ */
+export function settledHabit(all: SettledSessions, sym: string, dates: string[], today: string): "bmo" | "amc" | undefined {
+  if (!dates[0] || !settledHour(all, sym, dates[0], today)) return undefined;
+  const hours = new Set(dates.slice(0, 4).map((d) => settledHour(all, sym, d, today)).filter((h): h is "bmo" | "amc" => !!h));
+  return hours.size === 1 ? [...hours][0] : undefined;
+}
+
 /** Calendar rows: a row on a settled report day takes the filing's session, whatever the feed or an override said. */
 export function applySettledEvents(events: EarningsEvent[], all: SettledSessions, today: string): EarningsEvent[] {
   return events.map((e) => {

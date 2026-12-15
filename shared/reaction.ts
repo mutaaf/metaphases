@@ -1,6 +1,12 @@
 import type { Session } from "./types";
 
 /**
+ * 0183: the session the company's own results 8-Ks settled for its recent reports (`settledHabit`), when there is one.
+ * Every reaction-test helper below takes it last: it is the company's word, so the stock's moves never override it.
+ */
+export type Filed = "bmo" | "amc" | undefined;
+
+/**
  * 0057: a report's price reaction, close to close. Before the open (or during hours) the market reacts on the
  * report day itself: close the day before → close on the day. After the close it reacts the next day: close
  * on the day → close the next day. An unknown session is never guessed (a before-open report read as
@@ -35,7 +41,9 @@ export function isContested(feed: string | undefined, nasdaq: string | undefined
  * day carries the larger close-to-close move in at least 3 of the last 4 reports. Fewer than 3 measurable
  * reports, or no clear winner, gives "" (unknown: every move reads "—", never one feed's guess).
  */
-export function contestedSession(a: Session, b: Session, dates: string[], closeOn: (day: string, offset: number) => number | null): Session {
+export function contestedSession(a: Session, b: Session, dates: string[], closeOn: (day: string, offset: number) => number | null, filed?: Filed): Session {
+  // 0183: the company's own 8-Ks settled the recent reports' session: that is the answer, whatever the moves say.
+  if (filed && (filed === a || filed === b)) return filed;
   let winsA = 0, winsB = 0, measured = 0;
   for (const d of dates.slice(0, 4)) {
     const ma = reactionMove(a, d, closeOn), mb = reactionMove(b, d, closeOn);
@@ -56,9 +64,10 @@ export function contestedSession(a: Session, b: Session, dates: string[], closeO
  * (shown as the company's usual time), the feed's when they back that, else "" (unknown, never the feed's guess).
  * null = no contradiction, keep the feed's session.
  */
-export function projectedSession(feed: string | undefined, last: string | undefined, dates: string[], closeOn: (day: string, offset: number) => number | null): Session | null {
-  if (!isContested(feed, last)) return null;
-  const v = contestedSession(feed, last as Session, dates, closeOn);
+export function projectedSession(feed: string | undefined, last: string | undefined, dates: string[], closeOn: (day: string, offset: number) => number | null, filed?: Filed): Session | null {
+  const known = filed ?? last; // 0183: the filings first (a cached day row is the raw feed's)
+  if (!isContested(feed, known)) return null;
+  const v = contestedSession(feed, known as Session, dates, closeOn, filed);
   return v === feed ? null : v;
 }
 
@@ -76,8 +85,8 @@ export function typicalMove(moves: number[]): number | null {
  * last four reports came out: the last dated report's session first, then Nasdaq's listing, then the stock's own
  * reaction test (the before-open vs after-close day wins in at least 3 of the last 4 reports), else "" (no guess).
  */
-export function pastSession(lastHour: string | undefined, nasdaq: string | undefined, dates: string[], closeOn: (day: string, offset: number) => number | null): Session {
-  return sessionHabit(lastHour, nasdaq, undefined) || contestedSession("bmo", "amc", dates, closeOn);
+export function pastSession(lastHour: string | undefined, nasdaq: string | undefined, dates: string[], closeOn: (day: string, offset: number) => number | null, filed?: Filed): Session {
+  return sessionHabit(filed ?? lastHour, nasdaq, undefined) || contestedSession("bmo", "amc", dates, closeOn);
 }
 
 /**
@@ -86,8 +95,8 @@ export function pastSession(lastHour: string | undefined, nasdaq: string | undef
  * reports, and it must agree with `habit` (the session past moves are measured on) when that's known. A split (2–2),
  * fewer than 3 measured reports, or a disagreement gives null ("Time TBD", as before). Never a session: a habit only.
  */
-export function usualSession(habit: Session, dates: string[], closeOn: (day: string, offset: number) => number | null): "bmo" | "amc" | null {
-  const moves = contestedSession("bmo", "amc", dates, closeOn);
+export function usualSession(habit: Session, dates: string[], closeOn: (day: string, offset: number) => number | null, filed?: Filed): "bmo" | "amc" | null {
+  const moves = contestedSession("bmo", "amc", dates, closeOn, filed);
   if (moves !== "bmo" && moves !== "amc") return null;
   return !habit || habit === moves ? moves : null;
 }

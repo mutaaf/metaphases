@@ -33,7 +33,7 @@ import overridesFile from "../data/date-overrides.json" with { type: "json" };
 import fiscalFile from "../data/fiscal-changes.json" with { type: "json" };
 import { activeChange, cycleShift, fiscalNote, listedDrop, offCycle, withoutListed, type FiscalChanges } from "../shared/fiscalChange";
 import settledFile from "../data/settled-sessions.json" with { type: "json" };
-import { applySettledEvents, applySettledRows, settledHour, type SettledSessions } from "../shared/settledSessions";
+import { applySettledEvents, applySettledRows, settledHabit, settledHour, type SettledSessions } from "../shared/settledSessions";
 import figuresFile from "../data/settled-figures.json" with { type: "json" };
 import basisFile from "../data/eps-basis.json" with { type: "json" };
 import { BASIS_LABEL, estimateBasis, readBasis, type EpsBasisList } from "../shared/epsBasis";
@@ -1851,9 +1851,12 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   // close" in March, every report before the open) shows the session the stock's own past moves back, marked as the
   // usual time, or none. Never the feed's guess, and that guess never decides the day past moves are measured on.
   const pastDates = rows.map((r) => nqDate(r.dateReported)).filter((d): d is string => d != null);
+  // 0183: the session the company's own 8-Ks settled for its recent reports. It outranks every reaction test below (USB:
+  // four before-the-open filings, yet the biggest moves came the day after, which read as "after the close").
+  const filedHabit = settledHabit(SETTLED, symbol, pastDates, today);
   const settleProjected = (row: any, lastHour: string | undefined): Session | null => {
     if (!projectedTimed(row, today)) return null;
-    const fix = projectedSession(row.hour, lastHour, pastDates, closeOn);
+    const fix = projectedSession(row.hour, lastHour, pastDates, closeOn, filedHabit);
     if (fix == null) return null;
     // In place, like 0050's fill: from here on the row's session is the one shown (the feed's is in `fhNextHour`).
     row.hour = fix;
@@ -1868,8 +1871,8 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   // (TJX, JD, XPEV): past moves keep the last dated report's session first (Nasdaq's listing for a far-out projected
   // day is a projection too, so it never outranks a dated report), then Nasdaq's, else unknown.
   let habit: Session = contest
-    ? contestedSession(contest.feed, contest.nasdaq, rows.map((r) => nqDate(r.dateReported)).filter((d): d is string => d != null), closeOn)
-    : nextFix === "" ? sessionHabit(lastHour ?? lastE?.hour, nqNextHour, undefined) : sessionHabit(nextE?.hour, nqNextHour, lastE?.hour);
+    ? contestedSession(contest.feed, contest.nasdaq, pastDates, closeOn, filedHabit)
+    : nextFix === "" ? sessionHabit(filedHabit ?? lastHour ?? lastE?.hour, nqNextHour, undefined) : sessionHabit(nextE?.hour, nqNextHour, lastE?.hour);
   // 0090: any other unknown next session (DELL's date-only notice, a blank feed time) once `symbol=` has dropped the
   // last print: the cached last report (cache only), Nasdaq's, then the stock's own moves (3 of 4), else unknown. A
   // contested session stays as 0060 settled it.
@@ -1879,7 +1882,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   else if (fhDown && projectedTimed(nextE, today)) habit = "";
   if (!habit && !contest) {
     const known = sessionlessDated(symbol, today) ? undefined : lastHour ?? (await lastReportedHour(symbol, lastE, today, pastDates));
-    habit = fhDown ? sessionHabit(known, nqNextHour, undefined) : pastSession(known, nqNextHour, pastDates, closeOn);
+    habit = fhDown ? sessionHabit(filedHabit ?? known, nqNextHour, undefined) : pastSession(known, nqNextHour, pastDates, closeOn, filedHabit);
   }
   // The last print's estimate as it stood before the report (0035), when the calendar recorded it.
   // 0120 bounce 1: by the calendar's own rule (`snapIsBar`): a snapshot missing a figure the row has isn't the bar. URBN's
@@ -2348,13 +2351,13 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   // want of a check, so it's said to be "being checked" (and re-read in 30 s), never "not yet confirmed" on an unfurl.
   const timeUnchecked = projected && upNext === nextE && !upNext.source && !upNext.hour && upNext.date > today && upNext.date <= windowEnd(today) && !nqLoaded && !nqNext;
   const liveContest = leadable && nqLoaded && isContested(upNext!.hour, nqOnNext);
-  const leadNow = liveContest && nasdaqSessionLeads(upNext!.hour, nqOnNext, pastDates, closeOn) ? { h: nqOnNext as "bmo" | "amc", f: upNext!.hour as "bmo" | "amc" } : null;
+  const leadNow = liveContest && nasdaqSessionLeads(upNext!.hour, nqOnNext, pastDates, closeOn, filedHabit) ? { h: nqOnNext as "bmo" | "amc", f: upNext!.hour as "bmo" | "amc" } : null;
   let sessionLead: { h: "bmo" | "amc"; f: "bmo" | "amc" } | null = leadNow;
   if (leadable) {
     const leads = await readLeads(env);
     const known = leadFor(leads, symbol, upNext!.date, upNext!.hour as string, today);
     // Recorded (or dropped) only on current evidence: Nasdaq's day loaded and, for a live contest, the price history.
-    if (nqLoaded && (!liveContest || chart) && (leadNow || known)) rememberLead(env, ctx, leads, symbol, upNext!.date, leadNow, today);
+    if (nqLoaded && (!liveContest || chart || filedHabit) && (leadNow || known)) rememberLead(env, ctx, leads, symbol, upNext!.date, leadNow, today);
     // Nasdaq's day couldn't be read, or the price history is down mid-contest: the shared verdict stands, as on the calendar.
     if (!leadNow && known && (!nqLoaded || (liveContest && !chart && nqOnNext === known.h))) sessionLead = { h: known.h, f: known.f };
     // 0180 review: an unsettled verdict recorded while the day was projected is dropped once Nasdaq's live listing no
@@ -2371,12 +2374,12 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     && upNext.date > today && (upNext.hour === "bmo" || upNext.hour === "amc") && nqLoaded;
   if (projTimed && isContested(upNext!.hour, nqOnNext) && (!nqNext || nqNext.date === upNext!.date)) {
     const f = upNext!.hour as "bmo" | "amc", n = nqOnNext as "bmo" | "amc";
-    const leads = !!chart && nasdaqSessionLeads(f, n, pastDates, closeOn);
+    const leads = (!!chart || !!filedHabit) && nasdaqSessionLeads(f, n, pastDates, closeOn, filedHabit);
     if (leads) { sessionLead = { h: n, f }; nqNext = undefined; } else nqNext = { date: upNext!.date, session: n };
     // A price-history or report-history outage (fewer than 3 reports measurable) proves nothing either way: the shared
     // verdict is left as it was (review: an empty history must never write "unsettled" over a lead).
     const measurable = pastDates.slice(0, 4).filter((d) => reactionMove(f, d, closeOn) != null && reactionMove(n, d, closeOn) != null).length >= 3;
-    if (chart && measurable) rememberLead(env, ctx, await readLeads(env), symbol, upNext!.date, leads ? { h: n, f } : { h: n, f, u: 1 }, today);
+    if (filedHabit || (chart && measurable)) rememberLead(env, ctx, await readLeads(env), symbol, upNext!.date, leads ? { h: n, f } : { h: n, f, u: 1 }, today);
   } else if (upNext && upNext === nextE && projected && !upNext.source && !pending && !duePending && !checking && !closed && !leadNq && !fhDown
     && upNext.date > today && (upNext.hour === "bmo" || upNext.hour === "amc") && !nqLoaded && !nqNext) {
     // Nasdaq's day can't be read on this request: the shared verdict stands, as it does on the calendar (0104's fallback).
@@ -2389,10 +2392,13 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   }
   // Only when there's something a memo could change: a contest, or current evidence against one.
   if (seen.some((x) => x.clear || x.c?.x === "differs" || x.c?.x === "agree")) rememberContests(env, ctx, await memosOf(), seen, today);
+  // 0183: why Nasdaq's session leads: the company's own results 8-Ks settled it, else the stock's moves (0104).
+  const leadFiled = !!sessionLead && filedHabit === sessionLead.h;
+  const leadWhy = leadFiled ? "the company's own filings put its recent results out at that time too" : "the stock's moves after its recent reports all fit that time";
   // 0091: an upcoming report with no session (DELL's date-only notice, a blank feed time) says when the company has
   // usually reported, only when the stock's own moves settle it (3 of 4) and agree with the habit past moves use. Not
   // for a projection, a closed day, a Nasdaq disagreement or a contest: those already say why the time is open.
-  const usual = upNext && !upNext.hour && !pending && !duePending && !checking && !closed && !projected && !nqNext && !contest ? usualSession(habit, pastDates, closeOn) : null;
+  const usual = upNext && !upNext.hour && !pending && !duePending && !checking && !closed && !projected && !nqNext && !contest ? usualSession(habit, pastDates, closeOn, filedHabit) : null;
   // 0091: the company's call time, from its notice, under a company date (never turned into a session).
   const ovNext = upNext?.source ? activeOverrides(OVERRIDES, today)[symbol] : undefined;
   const call = ovNext && ovNext.date === upNext!.date ? ovNext.call : undefined;
@@ -2424,7 +2430,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   } else if (upNext && projected && (!nqNext || (nqNext.date === upNext.date && !!nqNext.session && !!upNext.hour && nqNext.session !== upNext.hour))) {
     // 0007: the feed's projection, not the company's date: "expected around", and no session stated as fact.
     // 0180: a same-day time contest on a projected date is named here, and the date still reads as a projection.
-    const time = sessionLead ? ` Nasdaq's calendar lists it ${WHEN_LONG[sessionLead.h]}, and the stock's moves after its recent reports all fit that time; our data feed says ${WHEN_LONG[sessionLead.f]}.`
+    const time = sessionLead ? ` Nasdaq's calendar lists it ${WHEN_LONG[sessionLead.h]}, and ${leadWhy}; our data feed says ${WHEN_LONG[sessionLead.f]}.`
       : nqNext?.session && upNext.hour && nqNext.session !== upNext.hour ? ` The time isn't confirmed either: our data feed says ${WHEN_LONG[upNext.hour as Session]}, Nasdaq's calendar ${WHEN_LONG[nqNext.session]}.` : "";
     read.push(`${name}${reported || latest ? "'s next report" : `'s Q${upNext.quarter} report`} is expected around ${longDay(upNext.date)}, but we haven't found the company's announcement of the date yet.${time}`);
   } else if (upNext && leadNq) {
@@ -2434,7 +2440,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     read.push(`${name}'s Q${upNext.quarter} report date isn't confirmed: our data feed put it on ${longDay(upNext.date)}, but Nasdaq's calendar lists ${longDay(nqNext.date)}${nqNext.session ? ` ${WHEN_LONG[nqNext.session]}` : ""}, and no results are in our data yet.`);
   } else if (upNext && sessionLead) {
     // 0104: Nasdaq's session leads; the feed's is named as the disagreement, and nothing reads as the company's word.
-    read.push(`${name}${reported || latest ? "'s next report is" : " reports"} Q${upNext.quarter} on ${longDay(upNext.date)} ${WHEN_LONG[sessionLead.h]} (expected; we haven't found a company announcement yet): that's when Nasdaq's calendar lists it, and the stock's moves after its recent reports all fit that time. Our data feed says ${WHEN_LONG[sessionLead.f]}.`);
+    read.push(`${name}${reported || latest ? "'s next report is" : " reports"} Q${upNext.quarter} on ${longDay(upNext.date)} ${WHEN_LONG[sessionLead.h]} (expected; we haven't found a company announcement yet): that's when Nasdaq's calendar lists it, and ${leadWhy}. Our data feed says ${WHEN_LONG[sessionLead.f]}.`);
   } else if (upNext) {
     const when = upNext.hour ? `${WHEN_LONG[upNext.hour as Session] ?? ""}${upNext.hs === "n" && !nqNext ? " (expected; we haven't found a company announcement yet)" : ""}` : nqNext ? "" : usual ? `(time not announced; going by its last reports, it usually reports ${WHEN_LONG[usual]})` : timeUnchecked ? "(the time is still being checked against Nasdaq's calendar)" : "(time not yet confirmed)";
     // 0059: a date Nasdaq lists elsewhere is said to be unconfirmed, as on the calendar.
@@ -2469,7 +2475,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   if (beatRate) read.push(recordLine(beatRate));
   // 0060: say how past moves were measured when the two calendars disagree on the time.
   if (contested && chart && history.length) read.push(habit
-    ? `The two calendars disagree on the time, so past moves are measured on the day the stock has usually moved: ${habit === "bmo" ? "the report day, as for a report before the open" : "the day after, as for a report after the close"}.`
+    ? `The two calendars disagree on the time, so past moves are measured on the day ${filedHabit === habit ? "the company's own filings say its recent results came out" : "the stock has usually moved"}: ${habit === "bmo" ? "the report day, as for a report before the open" : "the day after, as for a report after the close"}.`
     : "The two calendars disagree on the time, and the stock's past moves don't settle it, so we can't tell which day the market reacted.");
   if (expectedMove != null) read.push(`The stock has moved about ±${expectedMove.toFixed(1)}% on a typical report${out ? "." : " — that's the size of swing to be ready for."}`);
   // 0044: an overdue quarter (pending) may already have reported, so it isn't "going into the report".
@@ -2488,12 +2494,12 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
       : undated?.late ? { date: "", session: "", quarter: undated.quarter, year: undated.year, epsE: null, revE: null, currency, overdue: true }
       : undated ? { date: "", session: "", quarter: undated.quarter, year: undated.year, epsE: null, revE: null, currency, undated: true, ...(undated.lastYear ? { lastYear: undated.lastYear, around: undated.around } : {}) }
       : upNext && leadNq ? { date: leadNq.date, session: leadNq.session, quarter: upNext.quarter, year: upNext.year, epsE: upNext.epsEstimate, revE: upNext.revenueEstimate, currency, hs: "n", feedDay: upNext.date }
-      : upNext && sessionLead ? { date: upNext.date, session: sessionLead.h, quarter: upNext.quarter, year: upNext.year, epsE: upNext.epsEstimate, revE: upNext.revenueEstimate, currency, hs: "n", feedSession: sessionLead.f, ...(projected ? { projected: true as const } : {}) }
+      : upNext && sessionLead ? { date: upNext.date, session: sessionLead.h, quarter: upNext.quarter, year: upNext.year, epsE: upNext.epsEstimate, revE: upNext.revenueEstimate, currency, hs: "n", feedSession: sessionLead.f, ...(leadFiled ? { leadFiled: 1 as const } : {}), ...(projected ? { projected: true as const } : {}) }
       : upNext ? { date: upNext.date, session: (upNext.hour || "") as Session, quarter: upNext.quarter, year: upNext.year, epsE: upNext.epsEstimate, revE: upNext.revenueEstimate, currency, ...(upNext.source ? { confirmed: upNext.source } : {}), ...((upNext.hs === "n" || (upNext.hs === "h" && !upNext.source)) && upNext.hour ? { hs: upNext.hs as "n" | "h" } : {}), ...(closed ? { closed } : {}), ...(nqNext ? { nasdaq: nqNext } : {}), ...(projected ? { projected: true as const } : {}), ...(timeUnchecked ? { unchecked: true as const } : {}), ...(usual ? { usual } : {}), ...(call ? { call } : {}) } : null,
     ...(latest ? { justReported: { date: latest.date, session: latest.session, quarter: latest.quarter, year: latest.year, epsE: latest.eE, epsA: latest.eA, currency, ...(reit ? { reit: true as const } : {}), ...(latest.same ? { same: latest.same } : {}), ...(latest.ob ? { ob: latest.ob } : {}), ...(printedNow ? { printed: printedNow.printed, excludes: printedNow.excludes } : {}) } } : {}),
     ...(reported && tradingDaysSince(reported.date, today) <= JUST_DAYS ? { justReported: { date: reported.date, session: (settledOn(reported.date) ?? reported.hour) as Session, quarter: reported.quarter, year: reported.year, epsE: reported.eE, epsA: reported.eA, currency, ...(outAc !== undefined ? { ac: outAc } : {}), ...(reportedUsd && reported.nE != null ? { nE: reported.nE } : {}), ...(reportedUsd && reported.nA !== undefined ? { nA: reported.nA } : {}), ...(reportedUsd && reported.ob ? { ob: 1 as const } : {}), ...(reportedSame ? { same: "nasdaq" as const } : {}), ...(reit ? { reit: true as const } : {}), ...(printedNow && reported.eA != null ? { printed: printedNow.printed, excludes: printedNow.excludes } : {}) } } : {}),
     compass, setup, history, expectedMove, beatRate, street,
-    ...(contest && chart ? { moveSession: { feed: contest.feed, nasdaq: contest.nasdaq, session: habit } } : {}),
+    ...(contest && chart ? { moveSession: { feed: contest.feed, nasdaq: contest.nasdaq, session: habit, ...(filedHabit && filedHabit === habit ? { filed: 1 as const } : {}) } } : {}),
     spark: chart ? chart.c.slice(-126) : [],
     chart: chart ? shapeChart(chart.t, chart.c) : null,
     quarters: quartersFrom(withoutOff(quarterly, brk.off), profile?.shareOutstanding ?? null),
@@ -3041,15 +3047,16 @@ async function kidsWhy(url: URL, env: Env, ctx: ExecutionContext): Promise<Respo
   const contested = !!up && !up.source && isContested(up.hour, nqUp);
   const closeOn = (day: string, off: number) => { const d = stock?.d ?? [], i = d.indexOf(day); return i < 0 ? null : stock?.c[i + off] ?? null; };
   const nqDates = nqRows.map((r) => nqDate(r.dateReported)).filter((d): d is string => d != null);
+  const filedHabit = settledHabit(SETTLED, s, nqDates, today); // 0183: the company's own filings first, as on the sheet
   // 0086: a projected session the last dated report contradicts is settled the same way as on the sheet.
   const upLast = !contested && projectedTimed(up, today) ? await lastReportedHour(s, last, today, nqDates) : undefined;
-  const upFix = !contested && projectedTimed(up, today) ? projectedSession(up.hour, upLast, nqDates, closeOn) : null;
+  const upFix = !contested && projectedTimed(up, today) ? projectedSession(up.hour, upLast, nqDates, closeOn, filedHabit) : null;
   // 0088: an unsettled projection never blanks the sessions of past dated reports.
   let habit: Session = contested
-    ? contestedSession(up.hour as Session, nqUp as Session, nqDates, closeOn)
+    ? contestedSession(up.hour as Session, nqUp as Session, nqDates, closeOn, filedHabit)
     : upFix === "" ? sessionHabit(upLast ?? last?.hour, nqUp, undefined) : sessionHabit(upFix ?? up?.hour, nqUp, last?.hour);
   // 0090: the same fallback as the sheet when the next session is unknown for any other reason.
-  if (!habit && !contested) habit = pastSession(sessionlessDated(s, today) ? undefined : upLast ?? (await lastReportedHour(s, last, today, nqDates)), nqUp, nqDates, closeOn);
+  if (!habit && !contested) habit = pastSession(sessionlessDated(s, today) ? undefined : upLast ?? (await lastReportedHour(s, last, today, nqDates)), nqUp, nqDates, closeOn, filedHabit);
   const num = (v: unknown) => { const n = typeof v === "number" ? v : parseFloat(String(v ?? "").replace(/[$,]/g, "")); return Number.isFinite(n) ? n : null; };
   const reports = nqRows.map((r) => {
     const [mm, dd, yy] = String(r.dateReported).split("/");
