@@ -51,8 +51,8 @@ export interface EarningsEvent {
   xd?: string;
   /** Nasdaq's session, when it gives one. */
   xh?: Session;
-  /** 0050: the session came from Nasdaq's day calendar (the feed left it blank); expected, not the company's word. */
-  hs?: "n";
+  /** 0050: the session came from Nasdaq's day calendar (the feed left it blank); expected, not the company's word. 0184: "h" = the company's usual time, from its own recent results 8-Ks (`applyFiledHabit`), over the feed's placeholder; not its word either. */
+  hs?: "n" | "h";
   /** 0062, client side: the feed's session on a row whose time the two calendars contest (`h` is then ""). 0104, from the worker: the feed's session when Nasdaq's leads (`h`, `hs: "n"`). */
   fh?: Session;
   /** 0099: the row sits on Nasdaq's day and session (`leadRows`) because the feed's was a timeless projection; `xd` is then the feed's day. */

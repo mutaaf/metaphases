@@ -95,7 +95,8 @@ const dayNum = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.sl
  * since that nobody settled.
  */
 export function filedHabitBefore(all: SettledSessions, sym: string, date: string, today: string): "bmo" | "amc" | undefined {
-  const days = (all[sym] ?? []).map((e) => e.date).filter((d) => d <= today && d < date).sort().reverse();
+  // Review: only the last year's filings (four quarters and slack), so one recent entry and stale ones make no habit.
+  const days = (all[sym] ?? []).map((e) => e.date).filter((d) => d <= today && d < date && dayNum(date) - dayNum(d) <= 400).sort().reverse();
   if (!days[0] || dayNum(date) - dayNum(days[0]) > HABIT_REACH_DAYS) return undefined;
   return settledHabit(all, sym, days, today);
 }
@@ -106,17 +107,22 @@ export function filedHabitBefore(all: SettledSessions, sym: string, date: string
  * does (0183). A projection (`eventProjected`) always does: the feed's far-out time is a placeholder, and Nasdaq's
  * listing that far out is a projection too. A row inside the confirm horizon keeps the feed's time when Nasdaq backs it
  * (`x: "agree"`) or leads with its own (`hs: "n"`): a company can move its time, and two current calendars are evidence.
+ * The row is marked `hs: "h"` (the usual time), so no surface states it as the company's announcement.
  */
 export function applyFiledHabit(events: EarningsEvent[], all: SettledSessions, today: string): EarningsEvent[] {
   return events.map((e) => {
-    if (e.o || e.c || e.od || e.xf || e.eA != null || e.rA != null || e.d <= today || !all[e.s]) return e;
-    if (e.h !== "bmo" && e.h !== "amc") return e;
+    // Review: the report day itself too (DAL reports at 06:30 on Jan 11), until its figures are in.
+    if (e.o || e.c || e.od || e.xf || e.eA != null || e.rA != null || e.d < today || !all[e.s]) return e;
+    // A row held while Nasdaq's day is checked (0114: `hu`, the feed's time in `fh`) has the filings as its evidence.
+    const feed = e.h || (e.hu ? e.fh : undefined);
+    if (feed !== "bmo" && feed !== "amc") return e;
     const habit = filedHabitBefore(all, e.s, e.d, today);
-    if (!habit || habit === e.h) return e;
+    if (!habit || (habit === feed && !e.hu)) return e;
     if (!eventProjected(e, today) && (e.x === "agree" || e.hs === "n")) return e;
     const { hs: _hs, fh: _fh, hu: _hu, ...rest } = e;
     if (rest.x === "differs" && (!rest.xd || rest.xd === e.d) && rest.xh === habit) { delete rest.x; delete rest.xd; delete rest.xh; }
-    return { ...rest, h: habit as Session };
+    // `hs: "h"`: the company's usual time, never its word (the sheet's "(usual time)", 0086).
+    return { ...rest, h: habit as Session, hs: "h" as const };
   });
 }
 

@@ -30,7 +30,7 @@ export const timeFilterLabel = (t: TimeFilter): string => (t === "tba" ? PHASE_L
  * unless it's blank only because the feed's session is held back for a re-check (0114, `hu`) or contested by
  * the two calendars (0062, `fh`).
  */
-export function timeWords(e: { h: Session; hs?: "n"; fh?: Session; hu?: 1 }): string {
+export function timeWords(e: { h: Session; hs?: "n" | "h"; fh?: Session; hu?: 1 }): string {
   if (e.h) return sessionText(e.h, e.hs).toLowerCase();
   return e.hu ? "time being checked" : e.fh ? "time unconfirmed" : "time not announced";
 }

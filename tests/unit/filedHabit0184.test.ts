@@ -39,6 +39,26 @@ describe("applyFiledHabit", () => {
     expect(out.map((e) => e.h)).toEqual(["bmo", "bmo", "amc", "amc", "bmo"]);
   });
 
+  it("marks the session as the usual time, and holds on the report day itself until figures are in", () => {
+    expect(applyFiledHabit([row("GE", "2027-01-20", "amc")], SETTLED, TODAY)[0]).toMatchObject({ h: "bmo", hs: "h" });
+    expect(applyFiledHabit([row("DAL", "2027-01-11", "amc")], SETTLED, "2027-01-11")[0]).toMatchObject({ h: "bmo", hs: "h" });
+    expect(applyFiledHabit([row("DAL", "2027-01-11", "amc", { eA: 1.1 })], SETTLED, "2027-01-11")[0].h).toBe("amc");
+    // Held while Nasdaq's day is checked (Time TBD): the filings answer it.
+    const held = applyFiledHabit([row("DAL", "2027-01-11", "", { fh: "amc", hu: 1 })], SETTLED, "2027-01-11")[0];
+    expect(held).toMatchObject({ h: "bmo", hs: "h" });
+    expect(held.hu).toBeUndefined();
+    // A held row with no filings stays held.
+    expect(applyFiledHabit([row("UAL", "2027-01-12", "", { fh: "amc", hu: 1 })], SETTLED, "2027-01-12")[0]).toMatchObject({ h: "", hu: 1 });
+  });
+
+  it("review: one recent filing plus ones over a year old make no habit", () => {
+    const old: SettledSessions = { ZZ: [
+      { date: "2026-10-20", hour: "bmo", filing: "0000000000-26-000001", accepted: "2026-10-20T10:30:00Z", source: "https://example.com/a" },
+      { date: "2025-07-16", hour: "bmo", filing: "0000000000-25-000002", accepted: "2025-07-16T10:30:00Z", source: "https://example.com/b" },
+    ] };
+    expect(filedHabitBefore(old, "ZZ", "2027-01-20", TODAY)).toBeUndefined();
+  });
+
   it("never touches a company-dated, holiday, past or reported row", () => {
     const keep = [
       row("GE", "2027-01-20", "amc", { o: "https://example.com/ge" }),
@@ -152,12 +172,19 @@ describe("0184 through the worker", () => {
     expect((await get(`/api/ticker/DAL`)).next.session).toBe("bmo");
   });
 
+  it("review: on the report day (Jan 11, before figures) DAL still reads before the open on the calendar and the sheet", async () => {
+    vi.unstubAllGlobals(); vi.useRealTimers(); at("2027-01-11");
+    expect((await sessions("2027-01-11", "2027-01-11")).DAL).toBe("bmo");
+    expect((await get(`/api/ticker/DAL`)).next.session).toBe("bmo");
+  });
+
   it("the ICS (Dec 28, inside the horizon, where it states a time) puts DAL before the open and UAL after the close", async () => {
     vi.unstubAllGlobals(); vi.useRealTimers(); at("2026-12-28");
     const ics = await (await fetchPath(`/api/ics?s=DAL,UAL`)).text();
     const ev = (sym: string) => ics.replace(/\r\n /g, "").split("BEGIN:VEVENT").find((b) => b.includes(`/t/${sym}`)) ?? "";
     expect(ev("DAL")).toMatch(/before the open/i);
     expect(ev("DAL")).not.toMatch(/after the close/i);
+    expect(ev("DAL")).toMatch(/expected|usual|not confirmed/i); // the usual time, never stated as the company's
     expect(ev("UAL")).toMatch(/after the close/i);
   });
 });

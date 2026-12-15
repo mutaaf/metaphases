@@ -1859,7 +1859,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   // 0184: a dated-looking feed time inside the confirm horizon (DAL's Jan 11 "after close" from Dec 21 on) is still the
   // feed's when the company never said it: its filings outrank it unless Nasdaq lists the same time that day.
   const filedTimed = (row: any): boolean =>
-    !!filedHabit && !!row && !row.source && (row.hour === "bmo" || row.hour === "amc") && row.hour !== filedHabit && row.date > today && !closedDay(row.date) && (row !== nextE || nqOnNext !== row.hour);
+    !!filedHabit && !!row && !row.source && (row.hour === "bmo" || row.hour === "amc") && row.hour !== filedHabit && row.date >= today && !closedDay(row.date) && (row !== nextE || nqOnNext !== row.hour);
   const settleProjected = (row: any, lastHour: string | undefined): Session | null => {
     if (!projectedTimed(row, today) && !filedTimed(row)) return null;
     const fix = projectedSession(row.hour, lastHour, pastDates, closeOn, filedHabit);
@@ -3146,16 +3146,20 @@ async function ics(url: URL, env: Env, ctx: ExecutionContext): Promise<Response>
       if (nqFill) feedH = nqFill;
       const c = nqWin && !e.source ? crossOne(sym, e.date, feedH, nqWin) : null;
       const sl = !e.source && !closedDay(e.date) ? leadFor(leads, sym, e.date, feedH, today, c) : null;
-      const contestedH = c?.x === "differs" && c.xd === e.date && !!c.xh;
+      let contestedH = c?.x === "differs" && c.xd === e.date && !!c.xh;
       // 0184: the session the company's recent 8-Ks settled beats the feed's (a projection always; inside the confirm
-      // horizon only when Nasdaq doesn't back the feed), as on the calendar.
-      if (!e.source && !sl && (feedH === "bmo" || feedH === "amc")) {
+      // horizon only when Nasdaq doesn't back the feed), as on the calendar: the usual time, so `expected`.
+      let filedH = false;
+      if (!e.source && !sl && !closedDay(e.date) && e.epsActual == null && (feedH === "bmo" || feedH === "amc")) {
         const filed = filedHabitBefore(SETTLED, sym, e.date, today);
-        if (filed && filed !== feedH && (isProjected({ date: e.date, session: feedH, source: e.source }, today) || c?.x !== "agree")) feedH = filed;
+        if (filed && filed !== feedH && (isProjected({ date: e.date, session: feedH, source: e.source }, today) || c?.x !== "agree")) {
+          feedH = filed; filedH = true;
+          if (contestedH && c?.xh === filed) contestedH = false; // Nasdaq's side of the contest is the filings'
+        }
       }
       // 0099: the feed's timeless projection against Nasdaq's timed listing elsewhere: Nasdaq's day, still tentative.
       const lead = c?.x === "differs" && c.xd && !closedDay(e.date) && leadsNasdaq({ date: e.date, session: feedH, source: e.source }, { date: c.xd, session: c.xh ?? "" }, today) ? { date: c.xd, session: c.xh! } : null;
-      items.push({ symbol: sym, name: U[sym]?.n ?? sym, date: lead?.date ?? e.date, session: lead ? "" : sl ? sl.h : contestedH ? "" : feedH, ...((sl || nqFill) && !lead ? { expected: true } : {}), quarter: e.quarter, year: e.year, epsE: shareEps(sym, e.epsEstimate ?? null), cur: U[sym]?.ec, ...(estimateBasis(EPS_BASIS, sym) ? { estTag: BASIS_LABEL[estimateBasis(EPS_BASIS, sym)!.estimate] } : {}), url: `${SITE}${BASE}/t/${sym}`, ...(!e.source && closedDay(e.date) ? { closed: closedDay(e.date)! } : {}), ...(lead || isProjected({ date: e.date, session: e.hour || "", source: e.source }, today) ? { projected: true } : {}) });
+      items.push({ symbol: sym, name: U[sym]?.n ?? sym, date: lead?.date ?? e.date, session: lead ? "" : sl ? sl.h : contestedH ? "" : feedH, ...((sl || nqFill || filedH) && !lead ? { expected: true } : {}), quarter: e.quarter, year: e.year, epsE: shareEps(sym, e.epsEstimate ?? null), cur: U[sym]?.ec, ...(estimateBasis(EPS_BASIS, sym) ? { estTag: BASIS_LABEL[estimateBasis(EPS_BASIS, sym)!.estimate] } : {}), url: `${SITE}${BASE}/t/${sym}`, ...(!e.source && closedDay(e.date) ? { closed: closedDay(e.date)! } : {}), ...(lead || isProjected({ date: e.date, session: e.hour || "", source: e.source }, today) ? { projected: true } : {}) });
     }
   });
   items.sort((a, b) => a.date.localeCompare(b.date));
