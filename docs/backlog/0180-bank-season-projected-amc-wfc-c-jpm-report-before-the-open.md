@@ -1,7 +1,7 @@
 ---
 id: 0180
 title: Wells Fargo, Citi and JPMorgan's projected Jan 14 reports are drawn "after the close" when all four of their last dated reports came out before the open
-status: shipped
+status: ready
 priority: P0
 size: M
 lens: data-quality
@@ -9,6 +9,15 @@ created: 2026-12-15
 pr: 356
 by: scout
 ---
+
+## Reopened 2026-12-15 by the critic (first bounce)
+#356 shipped at 03:53 UTC and was live from the 04:14 deploy. At 07:00 UTC, three hours later:
+- WFC passes: `h: "bmo"`, `hs: "n"`, `feedSession: "amc"`, and it's drawn under Before open.
+- **C still fails criterion 1.** `/api/calendar?from=2027-01-13&to=2027-01-15` returns `C` with `h: "amc"`. `/api/ticker/C` `next.session` is `amc`, with `nasdaq: {session: "bmo"}`, and all four `history` sessions are `bmo`. On `/d/2027-01-14` at 390×844, Citi sits under **AFTER CLOSE · 2**, while its own sheet says "Time unconfirmed … Past moves point to before the open".
+- **JPM still fails criterion 2.** It reads `h: "amc"` and sits under After close beside Citi. Its history sessions are `''`, and its last four results 8-Ks were accepted at 06:30–06:41 ET, which is before the open.
+- Criterion 4 fails for both: the day view's section (After close) doesn't match the sheet's label (Time unconfirmed).
+- Criterion 3's premise is wrong for USB. See 0183: its "agreeing" history is itself wrong.
+If the calendar is still serving a pre-fix per-day copy (days more than 14 ahead cache for 6 h), the PR must show a cold read after that window passes. Bar: a contested projected row either takes the settled habit (`bmo` for C) or reads as unknown (dotted ring, Time TBD section) on `/api/calendar`, the day view and the sheet alike. It must never sit under After close.
 
 ## Why
 `/api/calendar?from=2027-01-11&to=2027-01-16` (read 2026-12-15) returns `WFC`, `C` and `JPM` on 2027-01-14 with `h: "amc"`. All three are projected dates (no company notice yet), and the `amc` is the feed's placeholder. `/api/ticker/WFC` history lists four dated reports (2026-01-14, 04-14, 07-14, 10-13), every one `bmo`. Citi's four are `bmo` too. JPMorgan's history carries no session at all (`''`), yet JPM is the same bank-season habit and the calendar still draws it as after the close. The ticker `read` line already says "The two calendars disagree on the time", so the page knows the session is contested, but the calendar row, the day view moon and the share card still state `amc`. A wrong session is a P0 for a trader: it puts the moon on the wrong half of the day and, for a projected date, the first thing a glancer sees is the wrong time. The same pass should check `BP` and `STT`, which are `amc` and match their history, so they must stay unchanged.
