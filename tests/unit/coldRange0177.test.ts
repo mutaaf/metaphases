@@ -21,6 +21,7 @@ const trace: string[] = []; const spend = (w = "") => { used++; if (process.env.
 let waits: Promise<unknown>[] = [];
 const ctx = { waitUntil: (p: Promise<unknown>) => { waits.push(p); }, passThroughOnException() {} } as any;
 let env: any;
+let cache: MemCache;
 let kv: Map<string, string>;
 const failWeek = new Set<string>();
 const fh = (symbol: string, date: string, hour = "bmo") => ({ symbol, date, hour, quarter: 4, year: 2026, epsEstimate: 1, epsActual: null, revenueEstimate: 4e10, revenueActual: null });
@@ -28,17 +29,20 @@ const FEED = [fh("QQAA", "2026-12-15"), fh("QQBB", "2026-12-16", "amc"), fh("QQC
 const WINDOW = ["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-25", "2026-12-28"];
 
 /** The window share as production keeps it: every window day (with sessions) fetched by some colo `ageH` hours ago. */
-const seedShare = (ageH: number) => {
+const seedShare = (ageH: number, c: Record<string, number> = { QQZZ: 12000 }) => {
   const at = Date.now() - ageH * 3600_000;
-  kv.set("nqw:v1", JSON.stringify({ days: Object.fromEntries(WINDOW.map((d) => [d, { h: { QQZZ: "bmo", ...Object.fromEntries(FEED.filter((r) => r.date === d).map((r) => [r.symbol, r.hour])) }, c: { QQZZ: 12000 }, at }])) }));
+  kv.set("nqw:v1", JSON.stringify({ days: Object.fromEntries(WINDOW.map((d) => [d, { h: { QQZZ: "bmo", ...Object.fromEntries(FEED.filter((r) => r.date === d).map((r) => [r.symbol, r.hour])) }, c, at }])) }));
 };
+/** Cache keys this read matched, in order. */
+let matched: string[] = [];
+const capReads = () => matched.filter((u) => u.includes("nq:x:cap:v1:"));
 
 beforeEach(() => {
-  used = 0; fhAt = []; waits = []; failWeek.clear();
+  used = 0; fhAt = []; matched = []; waits = []; failWeek.clear();
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-14T18:51:00Z")); // the 19:00 critique's first read
-  const cache = new MemCache(); // a cold colo: no day caches, no last good copies, no cap maps
-  (globalThis as any).caches = { default: { match: async (r: Request) => { spend("m " + decodeURIComponent(r.url).slice(33)); return cache.match(r); }, put: async (r: Request, s: Response) => { spend("p " + decodeURIComponent(r.url).slice(33)); return cache.put(r, s); } } };
+  cache = new MemCache(); // a cold colo: no day caches, no last good copies, no cap maps
+  (globalThis as any).caches = { default: { match: async (r: Request) => { matched.push(decodeURIComponent(r.url)); spend("m " + decodeURIComponent(r.url).slice(33)); return cache.match(r); }, put: async (r: Request, s: Response) => { spend("p " + decodeURIComponent(r.url).slice(33)); return cache.put(r, s); } } };
   kv = new Map();
   env = { FINNHUB_API_KEY: "k", FRED_API_KEY: "k", ASSETS: { fetch: async () => new Response("") }, SUPPORT: { get: async (k: string) => { spend("kv " + k); return kv.get(k) ?? null; }, put: async (k: string, v: string) => { spend(); kv.set(k, v); } } };
   vi.stubGlobal("fetch", async (u: string) => {
@@ -69,7 +73,8 @@ const couldnt = (r: any) => (r.warnings as string[]).filter((w) => w.startsWith(
 const syms = (r: any) => (r.events as any[]).map((e) => e.s);
 
 describe("0177: a cold colo's two-week read inside 50 subrequests", () => {
-  for (const ageH of [0.5, 3, 8]) {
+  // Past the share's 6 h this colo's own cap copies are read again (own copy first), which costs more of the budget.
+  for (const [ageH, room] of [[0.5, 8], [3, 8], [8, 3]] as const) {
     it(`share ${ageH} h old: both weeks load, no "Couldn't load", the feed's rows are there`, async () => {
       seedShare(ageH);
       const r = await read(RANGE);
@@ -77,9 +82,24 @@ describe("0177: a cold colo's two-week read inside 50 subrequests", () => {
       expect(syms(r)).toEqual(expect.arrayContaining(["QQAA", "QQBB", "QQCC", "QQDD", "QQEE"]));
       // Both range calls made it inside the budget, with room left for the day writes after them.
       expect(fhAt).toHaveLength(2);
-      expect(Math.max(...fhAt)).toBeLessThanOrEqual(BUDGET - 8);
+      expect(Math.max(...fhAt)).toBeLessThanOrEqual(BUDGET - room);
     });
   }
+
+  it("caps the share sized within 6 h are not read again; older or empty shared caps leave this colo's own copy first", async () => {
+    seedShare(3);
+    await read(RANGE);
+    expect(capReads()).toEqual([]);
+    for (const [ageH, c] of [[7, { QQZZ: 12000 }], [3, {}]] as const) {
+      cache.store.clear(); // another cold colo (the first read folded the window index here)
+      matched = []; used = 0; fhAt = [];
+      seedShare(ageH, c);
+      await read(RANGE);
+      // Read once per day, not once per week (the per-invocation memo).
+      expect(capReads().length).toBeGreaterThan(0);
+      expect(new Set(capReads()).size).toBe(capReads().length);
+    }
+  });
 
   it("a day that truly failed (feed down, no copy, no company row) still says Couldn't load (0026)", async () => {
     seedShare(3);

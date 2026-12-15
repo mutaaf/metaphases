@@ -39,7 +39,7 @@ import basisFile from "../data/eps-basis.json" with { type: "json" };
 import { BASIS_LABEL, estimateBasis, readBasis, type EpsBasisList } from "../shared/epsBasis";
 import { applySettledFigures, printedOf, settledDollarPair, settledEps, settledRow, unvouchedFeedFigures, type PrintedEps, type SettledFigure, type SettledFigures } from "../shared/settledFigures";
 import { admitUntracked, capsGrow, capUsd, foldCaps, mergeCapDocs, nasdaqDayCaps, type CapDoc, type NqCaps } from "../shared/untrackedGate";
-import { mergeShare, NQW_STALE_MS, shareBudgetLeft, shareDocOk, sharedDays, shareGrows, staleDays, type NqShareDay, type NqShareDoc } from "../shared/nqShare";
+import { mergeShare, NQW_FRESH_MS, NQW_STALE_MS, shareBudgetLeft, shareDocOk, sharedDays, shareGrows, staleDays, type NqShareDay, type NqShareDoc } from "../shared/nqShare";
 import { activeOverrides, applyToEvents, applyToRows, carryEstimates, closedDay, fillFromSheets, flagClosed, hasOpenOverrideRow, newestEstimates, overrideSession, sheetEstimateOf, SHEET_ESTIMATE_KEEP_DAYS, withSheetEstimate, type DateOverrides, type SheetEstimates } from "../shared/dateOverrides";
 import { dayShareText } from "../shared/dayShare";
 import { parseWatchShare, WATCH_SHARE_LOOKUP, watchShareText, type ShareNext } from "../shared/watchShare";
@@ -964,10 +964,13 @@ async function nasdaqCaps(days: string[], today: string, env?: Env, ctx?: Execut
   };
   const now = Date.now();
   const sharedCaps = (doc: NqShareDoc | null | undefined, d: string) => { const e = doc?.days?.[d]; return e && typeof e.at === "number" && e.at <= now && e.c && typeof e.c === "object" ? e.c : null; };
-  // 0177: a day the window share sized (already read for this range by the window) costs no cap read of its own.
+  // 0177: a day the window share sized within its 6 h (when it's as good as this colo's own copy, shared/nqShare.ts)
+  // costs no cap read of its own, if the window already read the share for this range (not on the folded-index path).
+  // Older or empty shared caps only fill a day this colo's own copy lacks, as before (self-review: own copy first).
   const pre = reads?.winShared ? await reads.winShared : null;
+  const sizedNow = (d: string) => { const c = sharedCaps(pre, d); return c && Object.keys(c).length && now - (pre?.days?.[d]?.at ?? 0) < NQW_FRESH_MS ? c : null; };
   const [got, failed, shared] = await Promise.all([
-    Promise.all(want.map((d) => sharedCaps(pre, d) ?? capOf(d))),
+    Promise.all(want.map((d) => sizedNow(d) ?? capOf(d))),
     reads ? (reads.fail ??= readJson<Record<string, number>>(NQX_FAIL)) : readJson<Record<string, number>>(NQX_FAIL),
     env ? (reads ? (reads.capsShared ??= readCapsShared(env)) : readCapsShared(env)) : Promise.resolve(undefined),
   ]);
