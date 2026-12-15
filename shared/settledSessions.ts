@@ -7,6 +7,7 @@
 // Curated by hand from data.sec.gov (not a runtime host): `data/settled-sessions.json`, checked by `validateSettled`.
 import type { EarningsEvent, Session } from "./types";
 import { callSession, CALL } from "./dateOverrides";
+import { eventProjected } from "./projected";
 
 export interface SettledSession {
   date: string; // YYYY-MM-DD, the report day
@@ -80,6 +81,42 @@ export function applySettledEvents(events: EarningsEvent[], all: SettledSessions
     const { hs: _hs, fh: _fh, hu: _hu, xh: _xh, ...rest } = e;
     if (rest.x === "differs" && (!rest.xd || rest.xd === e.d)) { delete rest.x; delete rest.xd; }
     return { ...rest, h: h as Session };
+  });
+}
+
+/** 0184: the newest settled report must be this close before the row's day to be "the last report" (a quarter, plus slack). */
+export const HABIT_REACH_DAYS = 135;
+const dayNum = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 86_400_000;
+
+/**
+ * 0184: the session the company's filings settled for the reports before `date`, read from the file alone (the calendar
+ * has no Nasdaq history to hand). `settledHabit`'s rule over the settled days themselves, but only when the newest one is
+ * the last quarter's report (within HABIT_REACH_DAYS of `date`): an older run of filings says nothing about a report
+ * since that nobody settled.
+ */
+export function filedHabitBefore(all: SettledSessions, sym: string, date: string, today: string): "bmo" | "amc" | undefined {
+  const days = (all[sym] ?? []).map((e) => e.date).filter((d) => d <= today && d < date).sort().reverse();
+  if (!days[0] || dayNum(date) - dayNum(days[0]) > HABIT_REACH_DAYS) return undefined;
+  return settledHabit(all, sym, days, today);
+}
+
+/**
+ * 0184: calendar rows ahead that the company hasn't dated: a feed session the company's own recent 8-Ks contradict
+ * (GE, DAL, TRV: "after close", every results filing before 7 a.m. ET) takes the filed habit, as the sheet's `next`
+ * does (0183). A projection (`eventProjected`) always does: the feed's far-out time is a placeholder, and Nasdaq's
+ * listing that far out is a projection too. A row inside the confirm horizon keeps the feed's time when Nasdaq backs it
+ * (`x: "agree"`) or leads with its own (`hs: "n"`): a company can move its time, and two current calendars are evidence.
+ */
+export function applyFiledHabit(events: EarningsEvent[], all: SettledSessions, today: string): EarningsEvent[] {
+  return events.map((e) => {
+    if (e.o || e.c || e.od || e.xf || e.eA != null || e.rA != null || e.d <= today || !all[e.s]) return e;
+    if (e.h !== "bmo" && e.h !== "amc") return e;
+    const habit = filedHabitBefore(all, e.s, e.d, today);
+    if (!habit || habit === e.h) return e;
+    if (!eventProjected(e, today) && (e.x === "agree" || e.hs === "n")) return e;
+    const { hs: _hs, fh: _fh, hu: _hu, ...rest } = e;
+    if (rest.x === "differs" && (!rest.xd || rest.xd === e.d) && rest.xh === habit) { delete rest.x; delete rest.xd; delete rest.xh; }
+    return { ...rest, h: habit as Session };
   });
 }
 

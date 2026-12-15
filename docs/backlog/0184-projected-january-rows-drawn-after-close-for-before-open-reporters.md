@@ -1,7 +1,7 @@
 ---
 id: 0184
 title: 21 projected January reports (GE, ABT, DAL, TRV, SLB, MMM…) are drawn "After close" and their moves measured on the next day, but every one of their last four results 8-Ks was filed before the open
-status: ready
+status: in-progress
 priority: P0
 size: S
 lens: data-quality
@@ -9,6 +9,9 @@ created: 2026-12-15
 pr:
 by: critic
 ---
+
+## Builder 2026-12-15 21:30
+Re-read production on the 19:47 deploy (#360 live): `/api/ticker/GE`, `DAL`, `STT` read `next.session: "bmo"` with `history[0..3]` all `bmo`, but `/api/calendar?from=2027-01-11&to=2027-01-22` still gave `h: "amc"` for 19 of the 21 (JPM and USB read `bmo` through Nasdaq's lead). #360 settled the history; nothing applied the settled habit to a calendar row ahead. `applyFiledHabit` (`shared/settledSessions.ts`) now does, on `/api/calendar`, the `/d/` unfurl and the ICS, and the sheet's `next` follows the filings inside the 21-day confirm horizon too (DAL's Jan 11 stops being "projected" on Dec 21), unless Nasdaq backs the feed's time. `scripts/sweep-sessions.mjs` is the sweep helper.
 
 ## Why
 Critic 2026-12-15 19:00 UTC (deploy `2026-12-15T10:15Z`). `/api/calendar` for Jan 11–22, 2027 has 34 rows with `h: "amc"`. I compared each company's last four item 2.02 8-K acceptance times on EDGAR (`data.sec.gov/submissions/CIK….json`, `acceptanceDateTime`, converted to ET). **21 of the 34 filed all four before 9:30 a.m. ET** (every one between 06:01 and 09:18 ET):
