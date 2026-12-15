@@ -688,14 +688,14 @@ const overBudget = (e: unknown) => /subrequest/i.test(String((e as Error)?.messa
  * request takes the per-colo lock; the wait is bounded by NQX_BUILD_TIMEOUT), early in the request, while the
  * invocation still has subrequests left. Stale days are refreshed by `/api/xcheck/fill`. Null: nothing to compare.
  */
-async function nasdaqWindow(today: string, ctx: ExecutionContext, build: boolean, want?: (d: string) => boolean, env?: Env): Promise<NqWindow | null> {
+async function nasdaqWindow(today: string, ctx: ExecutionContext, build: boolean, want?: (d: string) => boolean, env?: Env, reads?: RangeReads): Promise<NqWindow | null> {
   const folded = await readJson<NqWindow>(NQX_IDX(today));
   if (folded) return folded;
   const days = windowDays(today);
   const loaded: Record<string, NqDay> = {};
   const now = Date.now();
   // 0114: a day another colo fetched (shared through KV) counts as loaded here, and isn't fetched again.
-  const shared = env?.SUPPORT ? await readWindowShared(env) : null;
+  const shared = env?.SUPPORT ? await windowSharedOnce(env, reads) : null;
   const fresh = sharedDays(shared, days, now);
   const recent = (d: string) => !!fresh[d] && now - (shared?.days?.[d]?.at ?? 0) < NQW_RECENT_MS;
   for (const d of days) if (recent(d)) loaded[d] = fresh[d].h;
@@ -811,6 +811,20 @@ async function readWindowShared(env: Env): Promise<NqShareDoc | null> {
     return m;
   } catch { return null; }
 }
+/**
+ * 0177: the cache and KV reads every week of one range read alike (each costs one of the invocation's 50 subrequests).
+ * A two-week read used to repeat them per week: the second week's 10 cap reads plus the shared documents pushed both
+ * range calls past the budget on a cold colo, and every weekday came back "Couldn't load" with its rows present.
+ * Per invocation, never per isolate: concurrent requests must not see each other's reads.
+ */
+interface RangeReads {
+  caps: Map<string, Promise<NqCaps | null>>;
+  fail?: Promise<Record<string, number> | null>;
+  capsShared?: Promise<CapDoc | null | undefined>;
+  winShared?: Promise<NqShareDoc | null>;
+}
+const newRangeReads = (): RangeReads => ({ caps: new Map() });
+const windowSharedOnce = (env: Env, reads?: RangeReads) => (reads ? (reads.winShared ??= readWindowShared(env)) : readWindowShared(env));
 /** Offer freshly fetched days (runs inside the fill's waitUntil). Read-merge-write; never writes after a failed read. */
 async function offerWindow(env: Env, fetched: Record<string, NqShareDay>, today: string): Promise<void> {
   const kv = env.SUPPORT;
@@ -939,21 +953,30 @@ const CAL_TTL_UNSIZED = 300;
  * (a company's Nasdaq day can differ from the feed's, so the whole window counts; a Nasdaq outage never keeps the
  * short lifetime going).
  */
-async function nasdaqCaps(days: string[], today: string, env?: Env, ctx?: ExecutionContext): Promise<{ caps: NqCaps; complete: boolean }> {
+async function nasdaqCaps(days: string[], today: string, env?: Env, ctx?: ExecutionContext, reads?: RangeReads): Promise<{ caps: NqCaps; complete: boolean }> {
   const win = windowDays(today);
   const want = [...new Set([...win, ...days])];
-  const [got, failed, shared] = await Promise.all([
-    Promise.all(want.map((d) => readJson<NqCaps>(NQX_CAP(d)))),
-    readJson<Record<string, number>>(NQX_FAIL),
-    env ? readCapsShared(env) : Promise.resolve(undefined),
-  ]);
+  const capOf = (d: string) => {
+    if (!reads) return readJson<NqCaps>(NQX_CAP(d));
+    let p = reads.caps.get(d);
+    if (!p) reads.caps.set(d, (p = readJson<NqCaps>(NQX_CAP(d))));
+    return p;
+  };
   const now = Date.now();
+  const sharedCaps = (doc: NqShareDoc | null | undefined, d: string) => { const e = doc?.days?.[d]; return e && typeof e.at === "number" && e.at <= now && e.c && typeof e.c === "object" ? e.c : null; };
+  // 0177: a day the window share sized (already read for this range by the window) costs no cap read of its own.
+  const pre = reads?.winShared ? await reads.winShared : null;
+  const [got, failed, shared] = await Promise.all([
+    Promise.all(want.map((d) => sharedCaps(pre, d) ?? capOf(d))),
+    reads ? (reads.fail ??= readJson<Record<string, number>>(NQX_FAIL)) : readJson<Record<string, number>>(NQX_FAIL),
+    env ? (reads ? (reads.capsShared ??= readCapsShared(env)) : readCapsShared(env)) : Promise.resolve(undefined),
+  ]);
   // 0114 review: a day this colo hasn't fetched but the window share holds (fresh) comes with that call's caps: sized.
   if (env?.SUPPORT && got.some((c) => c == null)) {
     // 0114 bounce 3 review: caps are 45-day data, so a shared day's caps count past its 6 h (sessions don't); colos no
     // longer copy the share into their own cache.
-    const doc = await readWindowShared(env);
-    want.forEach((d, i) => { const e = doc?.days?.[d]; if (got[i] == null && e && typeof e.at === "number" && e.at <= now && e.c && typeof e.c === "object") got[i] = e.c; });
+    const doc = await windowSharedOnce(env, reads);
+    want.forEach((d, i) => { if (got[i] == null) got[i] = sharedCaps(doc, d); });
   }
   // 0110 bounce: a day another colo has sized counts as sized here too (this colo's Nasdaq calls may keep failing).
   const complete = want.every((d, i) => got[i] != null || Object.keys(shared?.[d] ?? {}).length > 0 || !win.includes(d) || (failed?.[d] ?? 0) > now);
@@ -1032,7 +1055,7 @@ function offerCaps(env: Env, ctx: ExecutionContext, shared: CapDoc | null, local
  * per-day calls is what left months past February empty. A truncated range falls back to per-day calls,
  * and any failure falls back to the last good copy (kept 7 days).
  */
-async function calendarWeek(days: string[], env: Env, ctx: ExecutionContext, health: { failed: boolean; fills?: number; fresh?: boolean } = { failed: false }): Promise<PromiseSettledResult<EarningsEvent[]>[]> {
+async function calendarWeek(days: string[], env: Env, ctx: ExecutionContext, health: { failed: boolean; fills?: number; fresh?: boolean; reads?: RangeReads } = { failed: false }): Promise<PromiseSettledResult<EarningsEvent[]>[]> {
   const today = iso(todayNY());
   const out: PromiseSettledResult<EarningsEvent[]>[] = new Array(days.length);
   const missing: number[] = [];
@@ -1063,7 +1086,7 @@ async function calendarWeek(days: string[], env: Env, ctx: ExecutionContext, hea
   if (unasked.length) await Promise.all(unasked.map((i) => fillGone(days[i], today, ctx, calTtl(days[i], today), health).then((v) => { out[i] = v; })));
   if (!missing.length) return out;
   const from = days[Math.min(...missing)], to = days[Math.max(...missing)];
-  const sized = await nasdaqCaps(missing.map((i) => days[i]), today, env, ctx).catch(() => ({ caps: {} as NqCaps, complete: false }));
+  const sized = await nasdaqCaps(missing.map((i) => days[i]), today, env, ctx, health.reads).catch(() => ({ caps: {} as NqCaps, complete: false }));
   const ttl = (d: string) => (sized.complete || !windowDays(today).includes(d) ? calTtl(d, today) : Math.min(CAL_TTL_UNSIZED, calTtl(d, today)));
   let byDay: Map<string, EarningsEvent[]> | null = null;
   let gone = new Set<string>();
@@ -1474,7 +1497,8 @@ async function calendar(url: URL, env: Env, ctx: ExecutionContext): Promise<Resp
     weeks[weeks.length - 1].push(d);
   }
   // 0154: the settle-days producer re-reads days that aren't final yet from the live copies, not from the file.
-  const health = { failed: false, fresh: url.searchParams.get("settle") === "fresh" };
+  // 0177: the weeks share one copy of the reads they'd otherwise each repeat (caps, fail flags, shared documents).
+  const health = { failed: false, fresh: url.searchParams.get("settle") === "fresh", reads: newRangeReads() };
   // 0114 bounce 3: the cross-check's shared reads go first, before the week reads spend the invocation's 50
   // subrequests (Cache API and KV calls count): read late, they failed silently and the days read as unchecked.
   const today = iso(todayNY());
@@ -1491,7 +1515,7 @@ async function calendar(url: URL, env: Env, ctx: ExecutionContext): Promise<Resp
   // 0143: and the cached Nasdaq copies of the past days company-dated rows sit on, for the same reason.
   const movedP = readMovedDays(from, to, today).catch(() => new Map<string, NqDayCopy>());
   const [w, memos, leads, sest, moved] = xRange
-    ? await Promise.all([nasdaqWindow(today, ctx, false, inRange, env).catch(() => null), readMemos(env).catch(() => null), readLeads(env).catch(() => null), sestP, movedP])
+    ? await Promise.all([nasdaqWindow(today, ctx, false, inRange, env, health.reads).catch(() => null), readMemos(env).catch(() => null), readLeads(env).catch(() => null), sestP, movedP])
     : [null, null, null, await sestP, await movedP];
   const perWeek = await pool(weeks, 3, (w) => calendarWeek(w, env, ctx, health));
   const results = perWeek.flatMap((r, wi) => (r.status === "fulfilled" ? r.value : weeks[wi].map(() => ({ status: "rejected", reason: r.reason }) as PromiseSettledResult<EarningsEvent[]>)));
