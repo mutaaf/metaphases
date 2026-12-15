@@ -27,7 +27,11 @@ describe("0183: USB's settled sessions", () => {
 
 describe("settledHabit and the reaction helpers", () => {
   const all: SettledSessions = {
-    ZA: [{ date: "2026-10-15", hour: "bmo", filing: "0000000000-26-000001", accepted: "2026-10-15T10:59:47Z", source: "https://example.com/a" }],
+    ZA: [
+      { date: "2026-10-15", hour: "bmo", filing: "0000000000-26-000001", accepted: "2026-10-15T10:59:47Z", source: "https://example.com/a" },
+      { date: "2026-07-16", hour: "bmo", filing: "0000000000-26-000003", accepted: "2026-07-16T10:59:35Z", source: "https://example.com/c" },
+    ],
+    ZD: [{ date: "2026-10-15", hour: "bmo", filing: "0000000000-26-000001", accepted: "2026-10-15T10:59:47Z", source: "https://example.com/a" }],
     ZB: [
       { date: "2026-10-15", hour: "bmo", filing: "0000000000-26-000001", accepted: "2026-10-15T10:59:47Z", source: "https://example.com/a" },
       { date: "2026-07-16", hour: "amc", filing: "0000000000-26-000002", accepted: "2026-07-16T20:30:00Z", call: "5:00 p.m. ET", source: "https://example.com/b" },
@@ -37,6 +41,7 @@ describe("settledHabit and the reaction helpers", () => {
     expect(settledHabit(all, "ZA", REPORTS, TODAY)).toBe("bmo");
     expect(settledHabit(all, "ZB", REPORTS, TODAY)).toBeUndefined(); // a split
     expect(settledHabit(all, "ZC", REPORTS, TODAY)).toBeUndefined(); // none
+    expect(settledHabit(all, "ZD", REPORTS, TODAY)).toBeUndefined(); // one report isn't "its recent results"
     expect(settledHabit(all, "ZA", ["2026-12-01", "2026-11-01", "2026-10-01", "2026-09-01", "2026-10-15"], TODAY)).toBeUndefined(); // only the last four
     expect(settledHabit(all, "ZA", REPORTS, "2026-10-14")).toBeUndefined(); // not yet out
     expect(settledHabit(all, "ZA", ["2026-11-01", ...REPORTS], TODAY)).toBeUndefined(); // the newest report isn't settled
@@ -94,6 +99,7 @@ class MemKv {
 }
 const CAL = (k: string) => `https://cache.metaphases.internal/${encodeURIComponent(k)}`;
 const nqRows = REPORTS.map((d, i) => { const [y, m, dd] = d.split("-"); return { fiscalQtrEnd: ["Sep 2026", "Jun 2026", "Mar 2026", "Dec 2025"][i], dateReported: `${+m}/${+dd}/${y}`, eps: 1.34, consensusForecast: "1.32", percentageSurprise: "1.5" }; });
+let feedDown = false;
 let env: any, cache: MemCache, kv: MemKv, waits: Promise<unknown>[] = [];
 const ctx = { waitUntil: (p: Promise<unknown>) => { waits.push(p); }, passThroughOnException() {} } as any;
 function stub() {
@@ -104,6 +110,7 @@ function stub() {
     if (url.hostname === "api.nasdaq.com") return new Response(JSON.stringify({ data: { earningsSurpriseTable: { rows: nqRows } } }));
     if (url.hostname.endsWith("finance.yahoo.com")) return new Response(JSON.stringify({ chart: { result: [{ timestamp: chart.timestamp, indicators: { quote: [{ open: chart.close, high: chart.close, low: chart.close, close: chart.close }] } }] } }));
     if (url.pathname.endsWith("/calendar/earnings")) {
+      if (feedDown && url.searchParams.get("symbol")) return new Response("rate limited", { status: 429 });
       const from = url.searchParams.get("from") ?? "0000", to = url.searchParams.get("to") ?? "9999", sym = url.searchParams.get("symbol");
       const rows = ["USB", "ZZUS"].map((s) => ({ symbol: s, date: DAY, hour: "amc", quarter: 4, year: 2026, epsEstimate: 1.42, epsActual: null, revenueEstimate: 8.2e9, revenueActual: null }));
       return new Response(JSON.stringify({ earningsCalendar: rows.filter((r) => (sym ? r.symbol === sym : DAY >= from && DAY <= to)) }));
@@ -113,7 +120,7 @@ function stub() {
   }));
 }
 beforeEach(() => {
-  waits = [];
+  waits = []; feedDown = false;
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(`${TODAY}T15:00:00Z`));
   cache = new MemCache(); kv = new MemKv();
@@ -145,8 +152,7 @@ describe("0183 through the worker: a USB-shaped history whose moves land on day+
     // Measured on the report day itself (+0.4%), never the day after (+4%).
     for (const h of t.history) expect(h.move).toBeCloseTo(0.4, 1);
     expect(t.expectedMove).toBeCloseTo(0.4, 1);
-    expect(t.moveSession ?? { session: t.next.session }).toMatchObject({ session: "bmo" });
-    if (t.moveSession) expect(t.moveSession.filed).toBe(1);
+    expect(t.moveSession).toEqual({ feed: "amc", nasdaq: "bmo", session: "bmo", filed: 1 });
     expect(t.next.session).toBe("bmo");
     expect(t.next.leadFiled).toBe(1);
     const read = t.read.join(" ");
@@ -157,6 +163,16 @@ describe("0183 through the worker: a USB-shaped history whose moves land on day+
     // The calendar follows the sheet's verdict.
     const e = ((await get(`/api/calendar?from=2027-01-11&to=2027-01-15`)).events as any[]).find((x) => x.s === "USB");
     expect(e.h).toBe("bmo");
+  });
+
+  it("review: the data feed's symbol call fails mid-contest: the filings still settle the habit (no feed needed)", async () => {
+    // A contest remembered from an earlier read (0060's memo): it is all a degraded build has to go on.
+    cache.store.set(CAL("ms:v1:USB"), JSON.stringify({ date: "2026-12-01", feed: "amc", nasdaq: "bmo" }));
+    feedDown = true;
+    const t = await get(`/api/ticker/USB`);
+    expect(t.history.map((h: any) => h.session)).toEqual(["bmo", "bmo", "bmo", "bmo"]);
+    expect(t.moveSession).toMatchObject({ session: "bmo", filed: 1 });
+    expect(t.read.join(" ")).not.toContain("we can't tell which day the market reacted");
   });
 
   it("USB, uncontested (Nasdaq lists no time): the projected after-the-close placeholder gives way to the filings' session", async () => {

@@ -1878,7 +1878,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   // contested session stays as 0060 settled it.
   // 0121: a degraded build (Finnhub failed) never guesses the session from price moves (UPST read "after the close"):
   // not for a contested session (unknown), and a projected next session is no evidence about past reports.
-  if (fhDown && contest) habit = "";
+  if (fhDown && contest) habit = filedHabit ?? ""; // 0183 review: the filings need no feed
   else if (fhDown && projectedTimed(nextE, today)) habit = "";
   if (!habit && !contest) {
     const known = sessionlessDated(symbol, today) ? undefined : lastHour ?? (await lastReportedHour(symbol, lastE, today, pastDates));
@@ -2379,7 +2379,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     // A price-history or report-history outage (fewer than 3 reports measurable) proves nothing either way: the shared
     // verdict is left as it was (review: an empty history must never write "unsettled" over a lead).
     const measurable = pastDates.slice(0, 4).filter((d) => reactionMove(f, d, closeOn) != null && reactionMove(n, d, closeOn) != null).length >= 3;
-    if (filedHabit || (chart && measurable)) rememberLead(env, ctx, await readLeads(env), symbol, upNext!.date, leads ? { h: n, f } : { h: n, f, u: 1 }, today);
+    if (filedHabit === n || (chart && measurable)) rememberLead(env, ctx, await readLeads(env), symbol, upNext!.date, leads ? { h: n, f } : { h: n, f, u: 1 }, today);
   } else if (upNext && upNext === nextE && projected && !upNext.source && !pending && !duePending && !checking && !closed && !leadNq && !fhDown
     && upNext.date > today && (upNext.hour === "bmo" || upNext.hour === "amc") && !nqLoaded && !nqNext) {
     // Nasdaq's day can't be read on this request: the shared verdict stands, as it does on the calendar (0104's fallback).
