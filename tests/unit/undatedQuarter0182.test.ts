@@ -12,11 +12,13 @@ describe("undatedQuarter", () => {
     expect(skip).toEqual({ quarter: 4, year: 2026 });
     expect(undatedQuarter(skip, GS_REPORTED, "2026-12-15")).toEqual({ quarter: 4, year: 2026, expected: "2027-01-14", lastYear: "2026-01-15", around: "mid-January" });
   });
-  it("only while the usual day is clearly ahead: near or past it, a just-out report with lagging feeds looks the same (0038)", () => {
+  it("ahead of the usual day: undated; from it to 3 days after: nothing said (may have just reported); then late", () => {
     const skip = { quarter: 4, year: 2026 };
-    expect(undatedQuarter(skip, GS_REPORTED, "2027-01-10")).not.toBeNull();
-    expect(undatedQuarter(skip, GS_REPORTED, "2027-01-11")).toBeNull();
-    expect(undatedQuarter(skip, GS_REPORTED, "2027-01-20")).toBeNull();
+    expect(undatedQuarter(skip, GS_REPORTED, "2027-01-13")).toMatchObject({ expected: "2027-01-14" });
+    expect(undatedQuarter(skip, GS_REPORTED, "2027-01-13")?.late).toBeUndefined();
+    expect(undatedQuarter(skip, GS_REPORTED, "2027-01-14")).toBeNull();
+    expect(undatedQuarter(skip, GS_REPORTED, "2027-01-17")).toBeNull();
+    expect(undatedQuarter(skip, GS_REPORTED, "2027-01-18")).toMatchObject({ late: true });
   });
   it("with two dated reports only, the cadence dates the expectation and no habit is claimed", () => {
     // Last Aug 4, prev May 7 (89 days) → Nov 1.
@@ -100,6 +102,18 @@ describe("/api/ticker never skips GS's December quarter (0182)", () => {
     expect(m!.title).toBe(`${SYM}'s Q4 report: date not found yet (usually mid-January) · Metaphases`);
     expect(m!.desc).toContain("Q4 report date not found yet (usually mid-January)");
     expect(`${m!.title} ${m!.desc}`).not.toMatch(/Apr/);
+  });
+
+  it("bank week (review): Jan 12 is still undated, and after the lag window it's 'not confirmed', never April", async () => {
+    vi.setSystemTime(new Date("2027-01-12T15:00:00Z"));
+    let r = await (await get(`/api/ticker/${SYM}`)).json() as any;
+    expect(r.next).toMatchObject({ quarter: 4, year: 2026, undated: true, date: "" });
+    vi.setSystemTime(new Date("2027-01-19T15:00:00Z"));
+    (globalThis as any).caches = { default: new MemCache() }; // a fresh colo, not the Jan 12 sheet
+    r = await (await get(`/api/ticker/${SYM}`)).json() as any;
+    expect(r.next).toMatchObject({ quarter: 4, year: 2026, overdue: true, date: "", periodEnd: "2026-12" });
+    expect(r.read.join(" ")).toContain("Q4 report date is not confirmed yet: our data feed has no date for it");
+    expect(r.read.join(" ")).not.toMatch(/Apr(il)? 12/);
   });
 
   it("a feed that lists the December quarter keeps it as next, dated", async () => {

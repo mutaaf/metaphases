@@ -55,9 +55,10 @@ export function passedQuarter(row: { d: string; q: number; y: number; o?: string
   return { quarter: row.q, year: row.y };
 }
 
-/** 0182: a skipped quarter is "date not found yet" only while its usual report day is more than this many days ahead. Nearer
- *  (or past), a report just out with the feeds a day or two behind looks the same, so 0038's path decides. */
-export const UNDATED_LEAD_DAYS = 3;
+/** 0182: for this many days from a skipped quarter's usual report day, a report just out with the feeds behind looks the same
+ *  as one still to come, so nothing is said about it (the feed's row stands, as 0086's "no inference from nothing"). After
+ *  that window it's `late`: date not confirmed, no results in our data (0038's overdue wording, with no date). */
+export const UNDATED_LAG_DAYS = 3;
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 /** 0182: "early January" / "mid-January" / "late January" for a day of the month. */
 export const partOfMonth = (day: string) => {
@@ -70,18 +71,19 @@ export const partOfMonth = (day: string) => {
  * the next report, with no date: never the following quarter's projection. `lastYear` is the company's own report for the
  * same quarter a year earlier (Nasdaq's 4th newest date, GS Jan 15, 2026), and `around` the part of the month it fell in
  * ("mid-January"); with fewer than 4 dated reports the habit is unknown and the cadence alone dates the expectation.
- * Null once the quarter's usual day is near or past (`UNDATED_LEAD_DAYS`): it may have reported with the feeds behind,
- * which is 0038's question, never "date not found".
+ * Null from the usual day until `UNDATED_LAG_DAYS` after it (it may have just reported, with the feeds behind); `late`
+ * after that, so the bug never comes back in the report week (review: GS on Jan 12 read April's Q1 again).
  * `reported`: Nasdaq report dates, newest first.
  */
-export function undatedQuarter(skip: { quarter: number; year: number } | null | undefined, reported: string[], today: string): { quarter: number; year: number; expected: string; lastYear?: string; around?: string } | null {
+export function undatedQuarter(skip: { quarter: number; year: number } | null | undefined, reported: string[], today: string): { quarter: number; year: number; expected: string; lastYear?: string; around?: string; late?: true } | null {
   if (!skip || reported.length < 2) return null;
   const lastYear = reported.length >= 4 && daysApart(reported[3], reported[0]) >= 250 && daysApart(reported[3], reported[0]) <= 300 ? reported[3] : undefined;
   const shift = (d: string, n: number) => { const t = new Date(d + "T12:00:00Z"); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
   // 52 weeks on keeps the weekday (banks report on the same weekday of the same week each year).
   const expected = lastYear ? shift(lastYear, 364) : shift(reported[0], daysApart(reported[1], reported[0]));
-  if (daysApart(today, expected) <= UNDATED_LEAD_DAYS) return null;
-  return { ...skip, expected, ...(lastYear ? { lastYear, around: partOfMonth(lastYear) } : {}) };
+  const since = daysApart(expected, today);
+  if (since >= 0 && since <= UNDATED_LAG_DAYS) return null;
+  return { ...skip, expected, ...(lastYear ? { lastYear, around: partOfMonth(lastYear) } : {}), ...(since > UNDATED_LAG_DAYS ? { late: true as const } : {}) };
 }
 
 /** 0123: a projected row this close after the newest report (and past the ±3-day off-by-one match) is that report. */

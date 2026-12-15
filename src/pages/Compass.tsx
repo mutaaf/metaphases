@@ -22,16 +22,18 @@ const UNDATED_CHECKS = 6;
 function UndatedRow({ s, dollars }: { s: string; dollars: number }) {
   const { data } = useTicker(s);
   const n = data?.next;
-  if (!n?.undated) return null;
+  // Review: past the usual day with still no feed row, the worker says "not confirmed" (overdue, no date): listed too.
+  const late = !!n?.overdue && !n.date;
+  if (!n?.undated && !late) return null;
   const name = data?.profile?.name ?? nameOf(s);
   return (
     <button className="ex-row" data-testid="ex-undated" onClick={() => setParam("t", s)}>
-      <span className="ex-date ex-unconfirmed">Date not found yet <Phase h="" size={11} projected /></span>
+      <span className="ex-date ex-unconfirmed">{late ? "Date not confirmed" : "Date not found yet"} <Phase h="" size={11} projected /></span>
       <Tile s={s} size={30} />
       <span className="erow-id">
         <b>{s}</b>
         {name !== s && <span className="muted ex-name">{name}</span>}
-        <span className="erow-proj" title="The data feed has no date for this quarter yet; it skips ahead to the following quarter, so we don't show that date.">{n.around ? `Usually ${n.around}` : "Next quarter's date not found"}</span>
+        <span className="erow-proj" title="The data feed has no date for this quarter yet; it skips ahead to the following quarter, so we don't show that date.">{late ? "No results in yet" : n.around ? `Usually ${n.around}` : "Next quarter's date not found"}</span>
       </span>
       <span className="ex-via muted small">direct</span>
       <b className="ex-amt">{money(dollars)}</b>

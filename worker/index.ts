@@ -2447,7 +2447,8 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   // 0141: no next report anywhere (no feed row, no company date): said plainly, never left for the reader to infer.
   // Review: not when the feed never answered (`fhDown`: it may list one), nor beside a company date we hold for a report
   // whose figures aren't in yet (that notice *is* the company's announcement; the sheet says nothing new about it).
-  if (undated) read.push(`${name}'s Q${undated.quarter} report date hasn't been found yet${undated.lastYear ? `: it reported the same quarter last year on ${longDay(undated.lastYear)}, so it's usually out ${undated.around}` : ""}. Our data feed skips to the quarter after it, so we don't show that date as the next report.`);
+  if (undated?.late) read.push(`${name}'s Q${undated.quarter} report date is not confirmed yet: our data feed has no date for it${undated.lastYear ? ` (it reported the same quarter last year on ${longDay(undated.lastYear)})` : ""}, and no results are in our data yet.`);
+  else if (undated) read.push(`${name}'s Q${undated.quarter} report date hasn't been found yet${undated.lastYear ? `: it reported the same quarter last year on ${longDay(undated.lastYear)}, so it's usually out ${undated.around}` : ""}. Our data feed skips to the quarter after it, so we don't show that date as the next report.`);
   const fiscal = fyDropped && !upNext && !undated && !pending && !duePending && !checking ? { note: fiscalNote(name, fyChange, fyShift?.newest), ...(fyChange ? { source: fyChange.source } : {}) } : null;
   if (fiscal) read.push(fiscal.note);
   else if (!upNext && !undated && !pending && !duePending && !checking && !fhDown && (latest || !(activeOverrides(OVERRIDES, today)[symbol]?.date > (history.find((h) => h.date.length === 10)?.date ?? ""))) && history.some((h) => h.date.length === 10))
@@ -2484,6 +2485,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     next: checking ? { date: checking.date, session: checking.hour as Session, quarter: checking.quarter, year: checking.year, epsE: checking.eE, revE: checking.rE, currency, status: "checking" }
       : duePending ? { date: duePending.date, session: duePending.hour as Session, quarter: duePending.quarter, year: duePending.year, epsE: duePending.eE, revE: duePending.rE, currency, status: "results-pending" }
       : pending ? { date: pending.passed, session: pending.hour, quarter: pending.quarter, year: pending.year, epsE: pending.eE, revE: pending.rE, currency, overdue: true }
+      : undated?.late ? { date: "", session: "", quarter: undated.quarter, year: undated.year, epsE: null, revE: null, currency, overdue: true }
       : undated ? { date: "", session: "", quarter: undated.quarter, year: undated.year, epsE: null, revE: null, currency, undated: true, ...(undated.lastYear ? { lastYear: undated.lastYear, around: undated.around } : {}) }
       : upNext && leadNq ? { date: leadNq.date, session: leadNq.session, quarter: upNext.quarter, year: upNext.year, epsE: upNext.epsEstimate, revE: upNext.revenueEstimate, currency, hs: "n", feedDay: upNext.date }
       : upNext && sessionLead ? { date: upNext.date, session: sessionLead.h, quarter: upNext.quarter, year: upNext.year, epsE: upNext.epsEstimate, revE: upNext.revenueEstimate, currency, hs: "n", feedSession: sessionLead.f, ...(projected ? { projected: true as const } : {}) }
