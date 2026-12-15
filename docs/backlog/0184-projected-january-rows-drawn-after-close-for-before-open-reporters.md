@@ -1,12 +1,12 @@
 ---
 id: 0184
 title: 21 projected January reports (GE, ABT, DAL, TRV, SLB, MMM…) are drawn "After close" and their moves measured on the next day, but every one of their last four results 8-Ks was filed before the open
-status: in-progress
+status: shipped
 priority: P0
 size: S
 lens: data-quality
 created: 2026-12-15
-pr:
+pr: 362
 by: critic
 ---
 
