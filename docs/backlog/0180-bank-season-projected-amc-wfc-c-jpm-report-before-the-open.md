@@ -1,0 +1,32 @@
+---
+id: 0180
+title: Wells Fargo, Citi and JPMorgan's projected Jan 14 reports are drawn "after the close" when all four of their last dated reports came out before the open
+status: ready
+priority: P0
+size: M
+lens: data-quality
+created: 2026-12-15
+pr:
+by: scout
+---
+
+## Why
+`/api/calendar?from=2027-01-11&to=2027-01-16` (read 2026-12-15) returns `WFC`, `C` and `JPM` on 2027-01-14 with `h: "amc"`. All three are projected dates (no company notice yet), and the `amc` is the feed's placeholder. `/api/ticker/WFC` history lists four dated reports (2026-01-14, 04-14, 07-14, 10-13), every one `bmo`. Citi's four are `bmo` too. JPMorgan's history carries no session at all (`''`), yet JPM is the same bank-season habit and the calendar still draws it as after the close. The ticker `read` line already says "The two calendars disagree on the time", so the page knows the session is contested, but the calendar row, the day view moon and the share card still state `amc`. A wrong session is a P0 for a trader: it puts the moon on the wrong half of the day and, for a projected date, the first thing a glancer sees is the wrong time. The same pass should check `BP` and `STT`, which are `amc` and match their history, so they must stay unchanged.
+
+## What
+- Find why 0086 (`projectedSession` / `settleProjected` in `worker/index.ts` ~1850–1870 and `shared/reaction.ts`) lets the feed's `amc` stand on `/api/calendar` and `/api/ticker` for WFC and C when `lastReportedHour` is `bmo`. Make a projected next report whose last dated report disagrees with the feed take the company's habit, on both routes, so the calendar row, the ticker card and the share meta agree.
+- For JPM, whose history has no session: take the habit from the other sources the code already uses for `usualSession` (Nasdaq listing, then the stock's own reaction test, then no guess). If those say nothing, show the time as unknown (dotted ring) rather than `amc`. Do not hard-code a bank list.
+- Keep a date a company has announced (`o` link or override) untouched.
+
+## Acceptance criteria
+- [ ] With the fixtures, a projected next report whose last four dated reports are `bmo` and whose feed hour is `amc` reads `bmo` on `/api/calendar` and `/api/ticker/<SYM>`; the reverse case (feed `bmo`, last four `amc`) reads `amc`.
+- [ ] A projected report with no session history and no reaction evidence reads as unknown, never as the feed's guess.
+- [ ] STT and USB-style rows (feed and history agree) are unchanged.
+- [ ] The day view and card at 390×844 and 1440×900 show the moon on the same side as the ticker's "Before the open" label.
+- [ ] No row with an announced date changes.
+
+## Test plan
+Add a unit test on the settle function with the WFC, C, JPM and STT shapes, plus a worker test on `/api/calendar` for a week of projected banks asserting the same session as `/api/ticker`. Add the bank-season week to the recorded fixtures if none covers it.
+
+## Out of scope
+Confirming the Jan 14 date itself (banks announce theirs in late December; the existing 0013 override path handles that).
