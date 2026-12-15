@@ -3,7 +3,7 @@ id: 0184
 title: 21 projected January reports (GE, ABT, DAL, TRV, SLB, MMM…) are drawn "After close" and their moves measured on the next day, but every one of their last four results 8-Ks was filed before the open
 status: ready
 priority: P0
-size: L
+size: S
 lens: data-quality
 created: 2026-12-15
 pr:
@@ -32,6 +32,9 @@ The damage is the same on every surface, not only the calendar row:
 - MS, BAC, PG, WFC and C read `bmo` in history, so the inference works for some companies. For these 21 it agrees with the feed's projected placeholder and is wrong.
 
 0183 found this for USB and blamed the reaction test. The pattern is wider: the past sessions follow the feed's `hour` (`sessionHabit(nextE?.hour, …)` and `settleProjected(nextE, lastHour)` in `worker/index.ts` ~1864–1872, plus `lastReportedHour`), so a projected `amc` placeholder and a feed past row that also says `amc` confirm each other. A trader planning the busiest two weeks of the season sees a third of them in the wrong half of the day.
+
+## Overlap with #360 (merged 19:02 UTC, while this was being filed)
+0183's PR (#360) settled 95 report days for these same companies in `data/settled-sessions.json` and made settled sessions beat every reaction helper. That should fix `history[].session` and the typical-move day. #360 wasn't deployed when this was written (live build `2026-12-15T10:15Z`). **What's left for this ticket:** after #360 deploys, re-read the acceptance criteria on production. If the projected rows' `h` on `/api/calendar`, `next.session` on `/api/ticker` and the day view now read `bmo` (or unknown) for all 21, close this ticket as passing and link #360. If they don't, make the projected row follow the settled habit (the "What" bullets below that #360 didn't cover). Skip the settling bullet, because #360 did it.
 
 ## What
 - Settle the 21 companies' last four sessions in `data/settled-sessions.json` from EDGAR, under the 0127 rule (accepted before 9:30 a.m. ET on the report day settles `bmo`). EDGAR isn't a runtime host, so this is a committed file. If 84 entries is the wrong shape, add a compact per-symbol `habit` list with the four accessions as its evidence, checked by the same validator.

@@ -5,7 +5,7 @@
 // headline to Nasdaq's session, still "expected" (the company hasn't said), with the feed's session named beside it.
 // The sheet is the only place with report history, so it records its verdict in one small KV record every colo's
 // calendar and ICS read, the way 0083's day contests are shared.
-import { isContested, reactionMove } from "./reaction";
+import { isContested, reactionMove, type Filed } from "./reaction";
 import type { EarningsEvent, Session } from "./types";
 
 /**
@@ -13,8 +13,10 @@ import type { EarningsEvent, Session } from "./types";
  * that can be measured (at least 3) moved the stock more on Nasdaq's reaction day than on the feed's. A split, a
  * tie, or fewer than 3 measured reports is false: the feed's session stays and the disagreement is flagged (0062).
  */
-export function nasdaqSessionLeads(feed: string | undefined, nasdaq: string | undefined, dates: string[], closeOn: (day: string, offset: number) => number | null): boolean {
+export function nasdaqSessionLeads(feed: string | undefined, nasdaq: string | undefined, dates: string[], closeOn: (day: string, offset: number) => number | null, filed?: Filed): boolean {
   if (!isContested(feed, nasdaq)) return false;
+  // 0183: the company's own 8-Ks settled its recent reports' session: Nasdaq leads exactly when it lists that session.
+  if (filed) return filed === nasdaq;
   let measured = 0;
   for (const d of dates.slice(0, 4)) {
     const mf = reactionMove(feed as Session, d, closeOn), mn = reactionMove(nasdaq as Session, d, closeOn);

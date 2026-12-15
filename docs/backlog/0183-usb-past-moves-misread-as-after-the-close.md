@@ -1,12 +1,12 @@
 ---
 id: 0183
 title: U.S. Bancorp's sheet says "Past moves point to after the close" and measures its typical move on the next day, but all four of its last results 8-Ks were filed before 7 a.m. ET
-status: ready
+status: shipped
 priority: P0
 size: M
 lens: data-quality
 created: 2026-12-15
-pr:
+pr: 360
 by: critic
 ---
 
