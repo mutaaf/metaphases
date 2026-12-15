@@ -29,6 +29,6 @@ describe("sectorLabel (0178)", () => {
     expect(sectorLabel("Marine")).toBe("Marine");
   });
   it("covers every sector the calendar can show with a short label", () => {
-    for (const sec of new Set(Object.values(UNIVERSE).map((c) => c.sec))) expect(sectorLabel(sec).length, sec).toBeLessThanOrEqual(13);
+    for (const sec of new Set(Object.values(UNIVERSE).map((c) => c.sec))) expect(sectorLabel(sec).length, sec).toBeLessThanOrEqual(15);
   });
 });

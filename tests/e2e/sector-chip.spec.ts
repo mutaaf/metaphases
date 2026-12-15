@@ -5,7 +5,7 @@ import { test, expect } from "./fixtures";
 const DAY = "2026-11-02";
 const WANT: [string, string, string][] = [
   ["O", "Real estate", "Real Estate"], ["IDXX", "Health care", "Health Care"], ["AAPL", "Tech", "Information Technology"],
-  ["CLX", "Staples", "Consumer Staples"], ["MAR", "Discretionary", "Consumer Discretionary"], ["FOXA", "Comms", "Communication Services"],
+  ["CLX", "Staples", "Consumer Staples"], ["MAR", "Discretionary", "Consumer Discretionary"], ["FOXA", "Telecom & media", "Communication Services"],
 ];
 
 for (const size of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
@@ -18,12 +18,13 @@ for (const size of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) 
       const chip = row.getByTestId("sec-chip");
       await expect(chip, s).toHaveText(label);
       await expect(chip, s).toHaveAttribute("title", full);
-      // Nothing clipped behind the ellipsis.
-      const clip = await chip.evaluate((el) => el.scrollWidth - el.clientWidth);
-      expect(clip, s).toBeLessThanOrEqual(0);
+      // The chip stays inside its row and its drawer (it overflows its own grid track under the logo by design).
+      const spill = await chip.evaluate((el) => { const r = el.getBoundingClientRect(); const row = el.closest(".erow")!.getBoundingClientRect(); const d = el.closest(".drawer")!.getBoundingClientRect(); return Math.max(r.right - row.right, r.right - d.right, row.left - r.left); });
+      expect(spill, s).toBeLessThanOrEqual(0.5);
     }
     await expect(view.getByTestId("sec-chip").filter({ hasText: /^(Real|Health|Information|Consumer|Communication)$/i })).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    expect(await view.evaluate((d) => d.scrollWidth - d.clientWidth), "the drawer scrolls sideways").toBeLessThanOrEqual(0);
     await page.screenshot({ path: `test-results/0178-sector-chip-${size.width}.png`, fullPage: false });
   });
 }

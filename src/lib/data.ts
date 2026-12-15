@@ -71,7 +71,7 @@ export const epsBasisDiffers = (e: EarningsEvent) => epsOf(e).v === "not-compara
 /** 0178: the calendar chip's short sector name. Never cut a sector at its first space ("REAL", "HEALTH", "CONSUMER" for two
  *  sectors, "HOTELS,"); a sector not mapped here shows in full, and the chip's title always carries the full name. */
 const SECTOR_SHORT: Record<string, string> = {
-  "Communication Services": "Comms", "Consumer Discretionary": "Discretionary", "Consumer Staples": "Staples", Energy: "Energy",
+  "Communication Services": "Telecom & media", "Consumer Discretionary": "Discretionary", "Consumer Staples": "Staples", Energy: "Energy",
   Financials: "Financials", "Health Care": "Health care", Industrials: "Industrials", "Information Technology": "Tech",
   Materials: "Materials", "Real Estate": "Real estate", Utilities: "Utilities", Other: "Other",
 };
