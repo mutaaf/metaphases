@@ -89,11 +89,13 @@ let cache: MemCache, kv: MemKv, env: any;
 let waits: Promise<unknown>[] = [];
 const ctx = { waitUntil: (p: Promise<unknown>) => { waits.push(p); }, passThroughOnException() {} } as any;
 let feedHour = "amc";
+let historyDown = false, dayDown = false;
 
 function stub(chart: { timestamp: number[]; close: number[] }) {
   vi.stubGlobal("fetch", vi.fn(async (u: string) => {
     const url = new URL(u);
-    if (url.hostname === "api.nasdaq.com" && url.pathname === "/api/calendar/earnings") return new Response(JSON.stringify({ data: { rows: [] } }));
+    if (url.hostname === "api.nasdaq.com" && url.pathname === "/api/calendar/earnings") return dayDown ? new Response("no", { status: 503 }) : new Response(JSON.stringify({ data: { rows: [] } }));
+    if (url.hostname === "api.nasdaq.com" && historyDown) return new Response("no", { status: 503 });
     if (url.hostname === "api.nasdaq.com") return new Response(JSON.stringify({ data: { earningsSurpriseTable: { rows: nqRows } } }));
     if (url.hostname.endsWith("finance.yahoo.com")) return new Response(JSON.stringify({ chart: { result: [{ timestamp: chart.timestamp, indicators: { quote: [{ open: chart.close, high: chart.close, low: chart.close, close: chart.close }] } }] } }));
     if (url.pathname.endsWith("/calendar/earnings")) {
@@ -106,7 +108,7 @@ function stub(chart: { timestamp: number[]; close: number[] }) {
   }));
 }
 beforeEach(() => {
-  waits = []; feedHour = "amc";
+  waits = []; feedHour = "amc"; historyDown = false; dayDown = false;
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(`${TODAY}T15:00:00Z`));
   cache = new MemCache(); kv = new MemKv();
@@ -196,6 +198,40 @@ describe("0180 through the worker: a projected bank-season day", () => {
     const e = await calRow();
     expect(e).toMatchObject({ h: "amc" });
     expect(e.x).toBeUndefined();
+  });
+
+  it("review: the report history can't be read: a recorded lead is never overwritten as unsettled", async () => {
+    kv.store.set("sl:v1", JSON.stringify({ [SYM]: { d: DAY, h: "bmo", f: "amc", at: "2026-12-14" } }));
+    historyDown = true;
+    stub(closes(BMO_DAY, BMO_NEXT));
+    nasdaqSays("bmo");
+    const t: any = await get(`/api/ticker/${SYM}`);
+    expect(shownSession(t.next)).not.toBe("amc");
+    expect(JSON.parse(kv.store.get("sl:v1")!)[SYM]).toEqual({ d: DAY, h: "bmo", f: "amc", at: "2026-12-14" });
+  });
+
+  for (const [label, memo, want] of [
+    ["lead", { d: DAY, h: "bmo", f: "amc", at: "2026-12-14" }, { session: "bmo", hs: "n", feedSession: "amc" }],
+    ["unsettled", { d: DAY, h: "bmo", f: "amc", at: "2026-12-14", u: 1 }, { session: "amc", nasdaq: { date: DAY, session: "bmo" } }],
+  ] as const) {
+    it(`review: Nasdaq's day can't be read: the sheet follows the shared ${label} verdict, as the calendar does`, async () => {
+      kv.store.set("sl:v1", JSON.stringify({ [SYM]: memo }));
+      dayDown = true;
+      stub(closes(BMO_DAY, BMO_NEXT));
+      const t: any = await get(`/api/ticker/${SYM}`);
+      expect(t.next).toMatchObject({ ...want, projected: true });
+      expect(JSON.parse(kv.store.get("sl:v1")!)[SYM]).toEqual(memo); // not re-stamped or dropped on no evidence
+    });
+  }
+
+  it("review: an unsettled verdict is dropped once the day is no longer projected and Nasdaq agrees", async () => {
+    vi.setSystemTime(new Date("2026-12-28T15:00:00Z")); // 17 days out: timed, not projected, outside the 14-day window
+    kv.store.set("sl:v1", JSON.stringify({ [SYM]: { d: DAY, h: "bmo", f: "amc", at: "2026-12-27", u: 1 } }));
+    stub(closes(BMO_DAY, BMO_NEXT));
+    nasdaqSays("amc");
+    const t: any = await get(`/api/ticker/${SYM}`);
+    expect(t.next.projected).toBeUndefined();
+    expect(JSON.parse(kv.store.get("sl:v1")!)).toEqual({});
   });
 
   it("no verdict yet (nobody opened the sheet): the calendar row is as before", async () => {

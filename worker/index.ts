@@ -2352,6 +2352,10 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     if (nqLoaded && (!liveContest || chart) && (leadNow || known)) rememberLead(env, ctx, leads, symbol, upNext!.date, leadNow, today);
     // Nasdaq's day couldn't be read, or the price history is down mid-contest: the shared verdict stands, as on the calendar.
     if (!leadNow && known && (!nqLoaded || (liveContest && !chart && nqOnNext === known.h))) sessionLead = { h: known.h, f: known.f };
+    // 0180 review: an unsettled verdict recorded while the day was projected is dropped once Nasdaq's live listing no
+    // longer contests it (the calendar can't check that day itself until it's inside the 14-day window).
+    const u = leads?.[symbol];
+    if (nqLoaded && !liveContest && u?.u && u.d === upNext!.date) rememberLead(env, ctx, leads, symbol, upNext!.date, null, today);
   }
   // 0180: a projected report (no company date) whose timed feed session Nasdaq's listing for that same day contradicts
   // (WFC, C, JPM "after the close" on Jan 14, Nasdaq and every bank-season report before the open). The feed's
@@ -2364,8 +2368,15 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     const f = upNext!.hour as "bmo" | "amc", n = nqOnNext as "bmo" | "amc";
     const leads = !!chart && nasdaqSessionLeads(f, n, pastDates, closeOn);
     if (leads) { sessionLead = { h: n, f }; nqNext = undefined; } else nqNext = { date: upNext!.date, session: n };
-    // A price-history outage proves nothing either way: the shared verdict is left as it was.
-    if (chart) rememberLead(env, ctx, await readLeads(env), symbol, upNext!.date, leads ? { h: n, f } : { h: n, f, u: 1 }, today);
+    // A price-history or report-history outage (fewer than 3 reports measurable) proves nothing either way: the shared
+    // verdict is left as it was (review: an empty history must never write "unsettled" over a lead).
+    const measurable = pastDates.slice(0, 4).filter((d) => reactionMove(f, d, closeOn) != null && reactionMove(n, d, closeOn) != null).length >= 3;
+    if (chart && measurable) rememberLead(env, ctx, await readLeads(env), symbol, upNext!.date, leads ? { h: n, f } : { h: n, f, u: 1 }, today);
+  } else if (upNext && upNext === nextE && projected && !upNext.source && !pending && !duePending && !checking && !closed && !leadNq && !fhDown
+    && upNext.date > today && (upNext.hour === "bmo" || upNext.hour === "amc") && !nqLoaded && !nqNext) {
+    // Nasdaq's day can't be read on this request: the shared verdict stands, as it does on the calendar (0104's fallback).
+    const m = (await readLeads(env))?.[symbol];
+    if (m && m.d === upNext.date && m.f === upNext.hour) { if (m.u) nqNext = { date: upNext.date, session: m.h }; else sessionLead = { h: m.h, f: m.f }; }
   } else if (projTimed && !nqNext) {
     // Nasdaq agrees on that day (or doesn't list it): current evidence against a remembered verdict for that day.
     const leads = await readLeads(env);
@@ -2405,7 +2416,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     read.push(`${name}'s Q${pending.quarter} report date is not confirmed yet: the data feed expected it on ${longDay(pending.passed)} and has no results yet.`);
   } else if (upNext && closed) {
     read.push(`${name}'s Q${upNext.quarter} report date is not confirmed yet: the data feed projects ${longDay(upNext.date)}, when the market is closed (${closed}).`);
-  } else if (upNext && projected && (!nqNext || nqNext.date === upNext.date)) {
+  } else if (upNext && projected && (!nqNext || (nqNext.date === upNext.date && !!nqNext.session && !!upNext.hour && nqNext.session !== upNext.hour))) {
     // 0007: the feed's projection, not the company's date: "expected around", and no session stated as fact.
     // 0180: a same-day time contest on a projected date is named here, and the date still reads as a projection.
     const time = sessionLead ? ` Nasdaq's calendar lists it ${WHEN_LONG[sessionLead.h]}, and the stock's moves after its recent reports all fit that time; our data feed says ${WHEN_LONG[sessionLead.f]}.`

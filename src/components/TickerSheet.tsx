@@ -155,7 +155,7 @@ export function TickerSheet({ symbol, onClose }: { symbol: string; onClose: () =
   const today = todayISO();
   // 0007: the feed's projection (a Nasdaq disagreement has its own note and wins).
   // 0180: a same-day time contest on a projected date leaves the date a projection ("Around …").
-  const proj = !!data?.next?.projected && (!data?.next?.nasdaq || data.next.nasdaq.date === data.next.date) && !data?.next?.closed;
+  const proj = !!data?.next?.projected && (!data?.next?.nasdaq || (data.next.nasdaq.date === data.next.date && nextTimeContested(data.next))) && !data?.next?.closed;
   // 0062: same date, different sessions on the two calendars: headline neither session as fact.
   const contested = nextTimeContested(data?.next);
   const sheetRef = useRef<HTMLElement>(null);
