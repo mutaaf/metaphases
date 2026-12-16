@@ -37,7 +37,7 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
     // Only the time-unknown group is open; the hidden rows sit folded under "+N more reporting".
     await expect(drawer.locator(".sess-head:visible")).toHaveCount(1);
     await expect(drawer.locator(".sess-head:visible")).toContainText("Time TBD · 2");
-    await expect(drawer.getByTestId("tba-note")).toContainText(/haven't said whether they report before the open, during market hours or after the close/);
+    await expect(drawer.getByTestId("tba-note")).toContainText(/We haven't found whether these companies report before the open, during market hours or after the close/);
     await expect(drawer.getByTestId("more-reporting")).toBeVisible();
     await page.screenshot({ path: `test-results/0008-drawer-${vp.width}.png` });
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);

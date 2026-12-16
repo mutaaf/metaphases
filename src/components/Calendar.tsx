@@ -3,6 +3,7 @@ import { track } from "../lib/insights";
 import type { EarningsEvent, MacroEvent } from "../../shared/types";
 import { EARLY_CLOSE, HOLIDAYS } from "../../shared/market";
 import { useCalendar, useMacro, prefetchTicker } from "../lib/api";
+import { TbaNote } from "./TbaNote";
 import { checkingOf, failedDays as failedDaysOf } from "../lib/partial";
 import { GONE_DAY_COPY, goneDaysOf, isGoneWarning } from "../../shared/feedHorizon";
 import { NO_BAR_TITLE } from "../../shared/basisWords";
@@ -275,13 +276,6 @@ export function EventRow({ e, showDate }: { e: EarningsEvent; showDate?: boolean
       </span>
     </button>
   );
-}
-
-// 0008: a missing moon phase is explained, never silently blank.
-// Rows held back for a re-check (0114, `hu`) have a time from the feed, so they aren't counted here.
-function TbaNote({ n }: { n: number }) {
-  if (!n) return null;
-  return <p className="muted small sess-note" data-testid="tba-note">{n === 1 ? "The company hasn't" : "These companies haven't"} said whether {n === 1 ? "it reports" : "they report"} before the open, during market hours or after the close, so the moon is drawn as a dotted ring.</p>;
 }
 
 function groupBySession(evs: EarningsEvent[]) {
