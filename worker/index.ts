@@ -1866,9 +1866,10 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   const filedHabit = settledHabit(SETTLED, symbol, pastDates, today);
   // 0184: a dated-looking feed time inside the confirm horizon (DAL's Jan 11 "after close" from Dec 21 on) is still the
   // feed's when the company never said it: its filings outrank it unless Nasdaq lists the same time that day. Bounce 1: a
-  // projection onto a market holiday too (MMM's Jan 18, MLK Day, read "After close" under the holiday note).
+  // projection onto a market holiday too (MMM's Jan 18, MLK Day, read "After close" under the holiday note), where
+  // Nasdaq's listing for that day is a projection as well, so it backs nothing (as `eventProjected` on the calendar).
   const filedTimed = (row: any): boolean =>
-    !!filedHabit && !!row && !row.source && (row.hour === "bmo" || row.hour === "amc") && row.hour !== filedHabit && row.date >= today && (row !== nextE || nqOnNext !== row.hour);
+    !!filedHabit && !!row && !row.source && (row.hour === "bmo" || row.hour === "amc") && row.hour !== filedHabit && row.date >= today && (row !== nextE || nqOnNext !== row.hour || !!closedDay(row.date));
   const settleProjected = (row: any, lastHour: string | undefined): Session | null => {
     if (!projectedTimed(row, today) && !filedTimed(row)) return null;
     const fix = projectedSession(row.hour, lastHour, pastDates, closeOn, filedHabit);
