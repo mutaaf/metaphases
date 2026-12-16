@@ -107,12 +107,15 @@ export function filedHabitBefore(all: SettledSessions, sym: string, date: string
  * does (0183). A projection (`eventProjected`) always does: the feed's far-out time is a placeholder, and Nasdaq's
  * listing that far out is a projection too. A row inside the confirm horizon keeps the feed's time when Nasdaq backs it
  * (`x: "agree"`) or leads with its own (`hs: "n"`): a company can move its time, and two current calendars are evidence.
- * The row is marked `hs: "h"` (the usual time), so no surface states it as the company's announcement.
+ * The row is marked `hs: "h"` (the usual time), so no surface states it as the company's announcement. A holiday
+ * projection (`c`) keeps its caveat and takes the habit like any other projection.
  */
 export function applyFiledHabit(events: EarningsEvent[], all: SettledSessions, today: string): EarningsEvent[] {
   return events.map((e) => {
     // Review: the report day itself too (DAL reports at 06:30 on Jan 11), until its figures are in.
-    if (e.o || e.c || e.od || e.xf || e.eA != null || e.rA != null || e.d < today || !all[e.s]) return e;
+    // Bounce 1: a row projected onto a market holiday (`c`, MMM on MLK Day) too. The caveat about the date stays; the
+    // half of the day it states is the filings', never the feed's placeholder.
+    if (e.o || e.od || e.xf || e.eA != null || e.rA != null || e.d < today || !all[e.s]) return e;
     // A row held while Nasdaq's day is checked (0114: `hu`, the feed's time in `fh`) has the filings as its evidence.
     const feed = e.h || (e.hu ? e.fh : undefined);
     if (feed !== "bmo" && feed !== "amc") return e;
