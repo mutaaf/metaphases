@@ -26,7 +26,7 @@ function rank(e: EarningsEvent): (number | string)[] {
     e.o ? 1 : 0,
     e.nd ? 1 : 0,
     e.c || e.od ? 0 : 1,
-    e.h ? 1 : 0,
+    e.h || e.fh ? 1 : 0, // 0180: a contested row (Time TBD, the feed's in `fh`) still had a session to rank on
     e.pr === "n" ? 0 : 1,
     e.d,
   ];

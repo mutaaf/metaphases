@@ -277,7 +277,10 @@ describe("0104 through the worker", () => {
     expect(t.next?.feedSession).toBeUndefined();
     const c: any = await get(`/api/calendar?from=${DAY}&to=${DAY}`);
     const e = c.events.find((x: any) => x.s === SYM);
-    expect(e?.fh).toBeUndefined();
+    // The sheet's verdict isn't applied (no Nasdaq-led "bmo"): the two calendars' contest reads Time TBD (0180 re-review:
+    // settled on the API itself, the feed's kept in `fh`), exactly what the client drew before.
+    expect(e?.hs).toBeUndefined();
+    expect(e).toMatchObject({ h: "", fh: "amc", x: "differs", xh: "bmo" });
   });
 
   it("a failed KV read never writes over other companies' verdicts; no KV at all degrades to the unflagged rule", async () => {

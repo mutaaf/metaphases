@@ -180,6 +180,9 @@ describe("0180 through the worker: a projected bank-season day", () => {
       const e = await calRow();
       expect(e.hs).toBeUndefined();
       expect(settleContested(e)).toMatchObject({ h: "", fh: "amc" });
+      // 0180 re-review: the raw row itself never states the feed's placeholder (C read h "amc" on the API while every
+      // surface drew Time TBD): Time TBD, the feed's kept in `fh`, both calendars named in x/xd/xh.
+      expect(e).toMatchObject({ h: "", fh: "amc", x: "differs", xd: DAY, xh: "bmo" });
     }
     expect(String(await get(`/api/ics?s=${SYM}`, true))).toContain(`SUMMARY:${SYM} earnings · date not confirmed`);
   });

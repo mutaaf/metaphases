@@ -117,7 +117,7 @@ const sessionsOf = (r: any) => (r.events as any[]).map(settleContested);
 describe("0114 bounce 1 through the worker", () => {
   it("when every copy passes 6 h at once, the next reads stay checked from the stale copy and TD stays contested", async () => {
     await warm();
-    expect(row(await call(RANGE), "QQTD")).toMatchObject({ h: "amc", x: "differs", xh: "bmo" });
+    expect(row(await call(RANGE), "QQTD")).toMatchObject({ h: "", fh: "amc", x: "differs", xh: "bmo" }); // 0180: Time TBD on the API too
     later(6 * 3600 + 60); down.add("CMH"); // the refresh fails, too: the stale copy is all there is
     for (let i = 0; i < 4; i++) {
       unlock(); later(8);

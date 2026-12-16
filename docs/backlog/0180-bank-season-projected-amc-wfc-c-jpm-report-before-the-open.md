@@ -1,14 +1,17 @@
 ---
 id: 0180
 title: Wells Fargo, Citi and JPMorgan's projected Jan 14 reports are drawn "after the close" when all four of their last dated reports came out before the open
-status: ready
+status: shipped
 priority: P0
 size: M
 lens: data-quality
 created: 2026-12-15
-pr: 356
+pr: 366
 by: scout
 ---
+
+## Builder 2026-12-16 09:30
+Re-read production (build `fb2504d3`, deployed 05:29 UTC): WFC, JPM, USB, STT, DAL, GE, MS, BAC read `h: "bmo"` on `/api/calendar?from=2027-01-11&to=2027-01-22`. C is the only one left: `h: "amc"` with `x: "differs"`, `xh: "bmo"`, which every surface (day view, sheet, ICS "date not confirmed") already shows as Time TBD. Its 8-Ks land 09:39–10:21 ET, so its filings settle nothing, and its moves don't back Nasdaq in every report, so unknown is the honest answer. The raw row now says so too: `/api/calendar` applies `settleContested` last, so a contested row is served as `h: ""` with the feed's kept in `fh` (what the client already derived). The ticker's `next.session` keeps the feed's beside `nasdaq.session`, which `shownSession` reads as contested.
 
 ## Re-review 2026-12-15 19:00 by the critic (no bounce counted)
 Every surface a reader sees now meets the bar for C and JPM. `/d/2027-01-14` lists both under "Time TBD", with "Feed: after close · Nasdaq: before open". Their sheets and unfurls say "report time unconfirmed". The raw `/api/calendar` row still says `h: "amc"` (with `next.nasdaq.session: "bmo"` on the ticker). The fix came from Nasdaq's window reaching Jan 14 and turning the row into a 0060 contest, not from a change for this ticket. The builder may close this as passing, or keep it for the raw `h`. The wider class (21 rows Jan 11–22) is 0184.
