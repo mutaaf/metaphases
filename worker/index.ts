@@ -63,6 +63,8 @@ import { borrowHistory, CALENDAR_NEXT, isDegraded, sheetTtl, staleUsable, standI
 import { feedGoneDays, goneWarning, isGoneWarning, mustHaveRows } from "../shared/feedHorizon";
 import { nasdaqFillRows, nasdaqListsDay } from "../shared/nasdaqFill";
 import settledDaysFile from "../data/settled-days.json" with { type: "json" };
+import sameQuarterFile from "../data/same-quarter.json" with { type: "json" };
+import { earlyProjection, earlyRow, fileCurrent, sameQuarterOf, withoutEarly, type SameQuarterFile } from "../shared/sameQuarter";
 import estSnapshotsFile from "../data/est-snapshots.json" with { type: "json" };
 import { committedBar, withBundledSnap, type EstSnapshotsFile } from "../shared/estSnapshots";
 import { settledDayRows, settledPulls, SETTLED_FINAL_AGE_DAYS, type SettledDaysFile } from "../shared/settledDays";
@@ -93,6 +95,8 @@ const SETTLED = settledFile as unknown as SettledSessions;
 const FIGURES = figuresFile as unknown as SettledFigures;
 /** 0148 bounce 1: settled past days, the same on every colo (read at call time: tests swap the rows in). */
 const SETTLED_DAYS = settledDaysFile as unknown as SettledDaysFile;
+/** 0185: the day each company reported the same quarter last year (`npm run sameq`), for rows the calendar can't check live. */
+const SAME_Q = sameQuarterFile as unknown as SameQuarterFile;
 /** 0149: estimates on another basis from the company's headline EPS (`data/eps-basis.json`). */
 const EPS_BASIS = basisFile as unknown as EpsBasisList;
 /** Company dates (0013), then the sessions the company's filings settled (0127), on Finnhub `symbol=` rows. */
@@ -1604,6 +1608,8 @@ async function calendar(url: URL, env: Env, ctx: ExecutionContext): Promise<Resp
   fixed = applySettledEvents(fixed, SETTLED, today);
   // 0184: and a row ahead the company hasn't dated takes the session its recent 8-Ks settled over the feed's placeholder.
   fixed = applyFiledHabit(fixed, SETTLED, today);
+  // 0185: a projection weeks before the company's usual day for that quarter isn't its report day: off the calendar.
+  fixed = withoutEarly(fixed, SAME_Q, today);
   // 0139: and a report day whose EPS the company's release settled carries that figure, whatever this colo's feed said.
   fixed = applySettledFigures(fixed, FIGURES, today, estCur);
   // 0140: a dollar row whose actuals came in another currency (VinFast's dong) says so (`ac`): never "$", never graded.
@@ -2036,8 +2042,21 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   const duePending = outcome?.kind === "results-pending" ? outcome.row : null;
   // 0182: the skipped quarter has no feed row anywhere (no passed day, so not 0038's overdue) and its usual day is still
   // ahead (GS: December quarter, feed's next is April's Q1): it's the next report, date not found yet. Never the projection.
-  const undated = skip && !nextE?.source && !skipRow && !pending && !companyDated && !skipContested && !reported && !duePending && !checking
+  const undatedSkip = skip && !nextE?.source && !skipRow && !pending && !companyDated && !skipContested && !reported && !duePending && !checking
     ? undatedQuarter(skip, reportedDates, today) : null;
+  // 0185: the feed's projection (no company date, no Nasdaq listing that day) comes weeks before the company has ever
+  // reported this quarter (BP: Jan 14 against Feb 10 last year): not the report day. The same "date not found yet · usually
+  // out mid-February" as 0182, from the company's own history (live; the committed copy only when Nasdaq didn't answer).
+  // Also once that early day has passed with no results (0038's overdue would name it again), until the usual day.
+  const sameQ = sameQuarterOf(rows.map((r) => ({ date: nqDate(r.dateReported), period: periodKey(r.fiscalQtrEnd) }))) ?? (rows.length || !fileCurrent(SAME_Q, today) ? null : SAME_Q.rows[symbol]);
+  const early = !undatedSkip && !nextE?.source && !companyDated && !skipContested && !reported && !duePending && !checking
+    ? (pending ? earlyProjection(pending.passed, sameQ, today, true)
+      : !skip && nextE && nextE.epsActual == null && nextE.revenueActual == null && nqOnNext === undefined ? earlyProjection(nextE.date, sameQ, today) : null)
+    : null;
+  const earlyOf = early ? (pending ? { quarter: pending.quarter, year: pending.year } : { quarter: nextE!.quarter, year: nextE!.year }) : null;
+  if (early) pending = null;
+  const undated: { quarter: number; year: number; expected: string; lastYear?: string; around?: string; late?: true; early?: true } | null = undatedSkip
+    ?? (early && earlyOf ? { ...earlyOf, expected: early.expected, lastYear: early.lastYear, around: early.around, early: true, ...(early.late ? { late: true as const } : {}) } : null);
   // What the sheet calls "next": after a same-day report, the following quarter (if the feed lists one).
   const upNext = reported && nextE && reported.date === nextE.date
     ? cal.filter((e) => e.date > today && !(e.quarter === nextE.quarter && e.year === nextE.year)).sort((a, b) => a.date.localeCompare(b.date))[0]
@@ -2046,6 +2065,9 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     : skipContested && skipRow ? { date: skipRow.d, hour: skipRow.h ?? "", quarter: skip!.quarter, year: skip!.year, epsEstimate: skipRow.eE ?? null, revenueEstimate: skipRow.rE ?? null }
     : undated ? undefined
     : nextE;
+  // 0185: an early projection's estimate is still that quarter's consensus (unlike 0182's skipped quarter, whose feed row is
+  // the following quarter's), so the sheet keeps quoting it with no date.
+  const estNext = upNext ?? (undated?.early && nextE && !nextE.source && nextE.quarter === undated.quarter && nextE.year === undated.year ? nextE : undefined);
   // 0086: after a same-day report, the following quarter's projection is checked against the report just out.
   if (reported && upNext && upNext !== nextE) settleProjected(upNext, settledOn(reported.date) ?? reported.hour);
 
@@ -2177,7 +2199,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   // 0096: Nasdaq's own pairs on a GAAP-style basis (SNOW, ZS, CRWD, ASAN) beside an adjusted next estimate: not a
   // beat record. The test reads every Nasdaq actual in the table, also the quarters Finnhub covers, and Finnhub's own actuals where it has them. Those
   // rows read "basis differs" instead of turning real beats into misses.
-  const nextEst = duePending ? duePending.eE : checking ? checking.eE : pending ? pending.eE : upNext?.epsEstimate;
+  const nextEst = duePending ? duePending.eE : checking ? checking.eE : pending ? pending.eE : estNext?.epsEstimate;
   // 0123 review: with the phantom next dropped (ZS's Dec 2) or moved onto the report day by a company date, the feed's
   // newest estimate is still the evidence of its basis; without it Nasdaq's GAAP-style pairs (ZS 0.12 → −0.03) would be
   // judged instead of reading "basis differs" (0096).
@@ -2324,7 +2346,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   const name = profile?.name || U[symbol]?.n || symbol;
   // 0049: a REIT whose recent results were on another basis from the feed's estimate (FFO vs net income): its
   // upcoming estimate isn't quoted as the bar. Only on evidence: plenty of REITs' feed figures match (PLD, CCI).
-  const ffo = reit && reitEstimateOffBasis(history, duePending ? duePending.eE : checking ? checking.eE : pending ? pending.eE : upNext?.epsEstimate);
+  const ffo = reit && reitEstimateOffBasis(history, duePending ? duePending.eE : checking ? checking.eE : pending ? pending.eE : estNext?.epsEstimate);
   const read: string[] = [];
   // A projected date on a closed-market day isn't a date yet (0045): say so instead of stating it.
   const closed = upNext && !upNext.source && !pending ? closedDay(upNext.date) : null;
@@ -2460,22 +2482,23 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   // Review: not when the feed never answered (`fhDown`: it may list one), nor beside a company date we hold for a report
   // whose figures aren't in yet (that notice *is* the company's announcement; the sheet says nothing new about it).
   if (undated?.late) read.push(`${name}'s Q${undated.quarter} report date is not confirmed yet: our data feed has no date for it${undated.lastYear ? ` (it reported the same quarter last year on ${longDay(undated.lastYear)})` : ""}, and no results are in our data yet.`);
+  else if (undated?.early) read.push(`${name}'s Q${undated.quarter} report date hasn't been found yet: it reported the same quarter last year on ${longDay(undated.lastYear!)}, so it's usually out ${undated.around}. Our data feed projects a day weeks before that, and we haven't found a company announcement of the date, so we don't show that day as the report date.`);
   else if (undated) read.push(`${name}'s Q${undated.quarter} report date hasn't been found yet${undated.lastYear ? `: it reported the same quarter last year on ${longDay(undated.lastYear)}, so it's usually out ${undated.around}` : ""}. Our data feed skips to the quarter after it, so we don't show that date as the next report.`);
   const fiscal = fyDropped && !upNext && !undated && !pending && !duePending && !checking ? { note: fiscalNote(name, fyChange, fyShift?.newest), ...(fyChange ? { source: fyChange.source } : {}) } : null;
   if (fiscal) read.push(fiscal.note);
   else if (!upNext && !undated && !pending && !duePending && !checking && !fhDown && (latest || !(activeOverrides(OVERRIDES, today)[symbol]?.date > (history.find((h) => h.date.length === 10)?.date ?? ""))) && history.some((h) => h.date.length === 10))
     read.push(`${name}'s next report date isn't known yet: our data feed doesn't list one, and we haven't found the company's announcement.`);
   const estLine = duePending || checking ? null
-    : ffo ? ((pending ? pending.eE : upNext?.epsEstimate) != null ? `${name} is a REIT whose recent results came in on a different measure from the feed's estimate (usually funds from operations against net income a share), so we don't quote the estimate as the bar.` : null)
+    : ffo ? ((pending ? pending.eE : estNext?.epsEstimate) != null ? `${name} is a REIT whose recent results came in on a different measure from the feed's estimate (usually funds from operations against net income a share), so we don't quote the estimate as the bar.` : null)
     // 0058: last quarter's actual on the upcoming estimate's basis (Finnhub's), never Nasdaq's ($2.95 vs $1.84 for AMD).
     // 0136: and the history row's own actual for that quarter, so a split between the two is named, never left unexplained.
     // 0157: last quarter is the report just out, whose figure isn't in yet: no comparison with an older one.
-    : unlisted ? readEstimate(name, upNext?.epsEstimate, currency, null)
-      ?? (upNext?.epsEstimate != null && Number.isFinite(upNext.epsEstimate) ? `Wall Street expects ${epsIn(upNext.epsEstimate, currency)} a share for the next report.` : null)
-    : readEstimate(name, pending ? pending.eE : upNext?.epsEstimate, currency, history[0] ? fhActual.get(history[0]) ?? (reportCur ? history[0].epsA : null) : null, history[0] && !history[0].cur ? history[0].epsA : null, history[0] ? nqSplitActual.get(history[0]) : null);
+    : unlisted ? readEstimate(name, estNext?.epsEstimate, currency, null)
+      ?? (estNext?.epsEstimate != null && Number.isFinite(estNext.epsEstimate) ? `Wall Street expects ${epsIn(estNext.epsEstimate, currency)} a share for the next report.` : null)
+    : readEstimate(name, pending ? pending.eE : estNext?.epsEstimate, currency, history[0] ? fhActual.get(history[0]) ?? (reportCur ? history[0].epsA : null) : null, history[0] && !history[0].cur ? history[0].epsA : null, history[0] ? nqSplitActual.get(history[0]) : null);
   // 0149: an estimate on another basis from the company's headline EPS (Chewy: GAAP vs adjusted) says so, every time.
   const estBasisOf = !ffo && !duePending && !checking ? estimateBasis(EPS_BASIS, symbol) : undefined;
-  const estOfBasis = pending ? pending.eE : upNext?.epsEstimate;
+  const estOfBasis = pending ? pending.eE : estNext?.epsEstimate;
   if (estBasisOf && estOfBasis != null && Number.isFinite(estOfBasis)) read.push(readBasis(name, estLine, epsIn(estOfBasis, currency), estBasisOf));
   else if (estLine) read.push(estLine);
   if (beatRate) read.push(recordLine(beatRate));
@@ -2498,7 +2521,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
       : duePending ? { date: duePending.date, session: duePending.hour as Session, quarter: duePending.quarter, year: duePending.year, epsE: duePending.eE, revE: duePending.rE, currency, status: "results-pending" }
       : pending ? { date: pending.passed, session: pending.hour, quarter: pending.quarter, year: pending.year, epsE: pending.eE, revE: pending.rE, currency, overdue: true }
       : undated?.late ? { date: "", session: "", quarter: undated.quarter, year: undated.year, epsE: null, revE: null, currency, overdue: true }
-      : undated ? { date: "", session: "", quarter: undated.quarter, year: undated.year, epsE: null, revE: null, currency, undated: true, ...(undated.lastYear ? { lastYear: undated.lastYear, around: undated.around } : {}) }
+      : undated ? { date: "", session: "", quarter: undated.quarter, year: undated.year, epsE: undated.early ? estNext?.epsEstimate ?? null : null, revE: undated.early ? estNext?.revenueEstimate ?? null : null, currency, undated: true, ...(undated.lastYear ? { lastYear: undated.lastYear, around: undated.around } : {}), ...(undated.early ? { early: 1 as const } : {}) }
       : upNext && leadNq ? { date: leadNq.date, session: leadNq.session, quarter: upNext.quarter, year: upNext.year, epsE: upNext.epsEstimate, revE: upNext.revenueEstimate, currency, hs: "n", feedDay: upNext.date }
       : upNext && sessionLead ? { date: upNext.date, session: sessionLead.h, quarter: upNext.quarter, year: upNext.year, epsE: upNext.epsEstimate, revE: upNext.revenueEstimate, currency, hs: "n", feedSession: sessionLead.f, ...(leadFiled ? { leadFiled: 1 as const } : {}), ...(projected ? { projected: true as const } : {}) }
       : upNext ? { date: upNext.date, session: (upNext.hour || "") as Session, quarter: upNext.quarter, year: upNext.year, epsE: upNext.epsEstimate, revE: upNext.revenueEstimate, currency, ...(upNext.source ? { confirmed: upNext.source } : {}), ...((upNext.hs === "n" || (upNext.hs === "h" && !upNext.source)) && upNext.hour ? { hs: upNext.hs as "n" | "h" } : {}), ...(closed ? { closed } : {}), ...(nqNext ? { nasdaq: nqNext } : {}), ...(projected ? { projected: true as const } : {}), ...(timeUnchecked ? { unchecked: true as const } : {}), ...(usual ? { usual } : {}), ...(call ? { call } : {}) } : null,
@@ -2887,7 +2910,8 @@ async function dayShareRows(day: string, env: Env, ctx: ExecutionContext): Promi
   const base = await preReportMoved(moved, today, ctx, false).catch(() => moved);
   const past = await settlePast(base, today, ctx, false).catch(() => base);
   // 0184: the sessions the company's filings settled, as on the calendar (its 8-K for a report day, its habit for one ahead).
-  const settled = applySettledFigures(applyFiledHabit(applySettledEvents(await oneRowInRange(past, day, day, today, ctx).catch(() => oneReportOneRow(past.filter((e) => e.d === day))), SETTLED, today), SETTLED, today), FIGURES, today, estCur);
+  // 0185: and never a projection weeks before the company's usual day for that quarter.
+  const settled = withoutEarly(applySettledFigures(applyFiledHabit(applySettledEvents(await oneRowInRange(past, day, day, today, ctx).catch(() => oneReportOneRow(past.filter((e) => e.d === day))), SETTLED, today), SETTLED, today), FIGURES, today, estCur), SAME_Q, today);
   const byCap = (a: EarningsEvent, b: EarningsEvent) => (U[b.s]?.mc ?? 0) - (U[a.s]?.mc ?? 0);
   // 0109: every dated row counts, popular ones named first, so the unfurl's total is the drawer's "in all".
   const evs = settled.filter((e) => !unconfirmedRow(e, today)).sort((a, b) => (b.t ? 1 : 0) - (a.t ? 1 : 0) || byCap(a, b));
@@ -3113,6 +3137,8 @@ async function feedNext(syms: string[], env: Env, ctx: ExecutionContext, today: 
     const sym = look[i];
     const rows = applyToRows(sym, (r as PromiseFulfilledResult<any>).value?.earningsCalendar ?? [], OVERRIDES, today).filter((e) => e.date >= today && !listedDrop(FISCAL, sym, { date: e.date, session: e.hour || "", source: e.source }, today)).sort((a, b) => a.date.localeCompare(b.date));
     const e = rows[0];
+    // 0185: a projection weeks before the company's usual day for that quarter: no "next up" date for it.
+    if (e && !e.source && earlyRow({ s: sym, d: e.date, eA: e.epsActual ?? null, rA: e.revenueActual ?? null }, SAME_Q, today)) return;
     // 0064: a feed date on a market holiday is never a dated report, so it's said as unconfirmed, like the page does.
     if (e) out.push({ s: sym, date: e.date, ...(isProjected({ date: e.date, session: e.hour || "", source: e.source }, today) || (!e.source && closedDay(e.date)) ? { projected: true } : {}) });
   });
@@ -3145,6 +3171,8 @@ async function ics(url: URL, env: Env, ctx: ExecutionContext): Promise<Response>
       const nqFill = nqWin && e.source && !feedH && e.date > today ? companyDayFill({ s: sym, d: e.date, h: "" } as EarningsEvent, nqWin).h : "";
       if (nqFill) feedH = nqFill;
       const c = nqWin && !e.source ? crossOne(sym, e.date, feedH, nqWin) : null;
+      // 0185: a projection weeks before the company's usual day for that quarter isn't put in anyone's calendar.
+      if (!e.source && !c?.x && earlyRow({ s: sym, d: e.date, eA: e.epsActual ?? null, rA: e.revenueActual ?? null }, SAME_Q, today)) continue;
       const sl = !e.source && !closedDay(e.date) ? leadFor(leads, sym, e.date, feedH, today, c) : null;
       let contestedH = c?.x === "differs" && c.xd === e.date && !!c.xh;
       // 0184: the session the company's recent 8-Ks settled beats the feed's (a projection always; inside the confirm

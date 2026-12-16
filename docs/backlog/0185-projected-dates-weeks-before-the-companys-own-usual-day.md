@@ -1,12 +1,12 @@
 ---
 id: 0185
 title: BP, Option Care, Kaspi and JinkoSolar are projected to report in mid-January, 4–12 weeks before the date each reported the same quarter last year
-status: ready
+status: shipped
 priority: P0
 size: M
 lens: data-quality
 created: 2026-12-15
-pr:
+pr: 363
 by: critic
 ---
 

@@ -28,6 +28,9 @@ one concern each.
    `keep/settled-days-*` PR (or its own `keep/est-snapshots-YYYY-MM-DD` PR). Ship it even when the only change is `harvested`
    (a quiet week): that stamp is what keeps `est_snapshots` fresh in `/api/health` (0164). A report the file never saw before its
    print falls back to per-colo snapshots, so don't skip a run in peak weeks.
+   **Same quarter last year (0185).** Every run, also `npm run sameq`: it records, for every company the calendar projects
+   in the next 80 days, the day it reported the same quarter last year (`data/same-quarter.json`), so the calendar keeps a
+   projection weeks before that day off the report day. Ship what it wrote in the same `keep/` PR.
 3. **The calendar of facts.** `shared/market.ts` (FOMC dates, NYSE holidays, early closes) must cover at
    least the next 9 months. When the Fed or NYSE publishes next year's schedule, update it with source
    links in the PR body.

@@ -20,7 +20,8 @@
     "packs:sign": "npx -y tsx scripts/sign-packs.ts",
     "support:inbox": "node scripts/support-inbox.mjs",
     "settle:days": "npx -y tsx scripts/settle-days.ts",
-    "snap:est": "npx -y tsx scripts/snap-estimates.ts"
+    "snap:est": "npx -y tsx scripts/snap-estimates.ts",
+    "sameq": "node scripts/same-quarter.mjs"
   },
   "dependencies": {
     "@resvg/resvg-wasm": "^2.6.2",
