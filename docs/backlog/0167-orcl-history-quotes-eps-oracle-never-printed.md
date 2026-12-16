@@ -2,7 +2,7 @@
 id: 0167
 title: Oracle's sheet grades last quarter on $1.63, a figure Oracle never printed ($1.92 non-GAAP, $1.56 GAAP); settle it before Monday's Dec 14 report
 status: ready
-priority: P1
+priority: P0
 size: S
 lens: data-quality
 created: 2026-12-12
@@ -17,6 +17,9 @@ Critic 2026-12-12 07:00 UTC (deploy 2026-12-12T01:10Z). Oracle reports Monday, D
 - Oracle's 8-K for that quarter (0001193125-26-387905, ex. 99.1) prints "GAAP Earnings per Share … $1.56, non-GAAP Earnings per Share … $1.92". **$1.63 is neither.** This is the same normalized-vendor-figure failure as AVGO's $3.60 (0161).
 
 Monday is the risk. The committed bar for Dec 14 is the feed's 1.9338 (`data/est-snapshots.json`), and Nasdaq's day calendar lists ORCL at **$1.56** expected. If Nasdaq's normalized actual reaches the calendar or the sheet beside the 1.93 bar, Oracle's print can read as a miss on one surface and a beat on another, on the night everyone is looking.
+
+## Scout update 2026-12-16
+Still live: `/api/ticker/ORCL` history shows Sep 10 `epsA` 1.63 (Oracle printed $1.92 non-GAAP / $1.56 GAAP) and Jun 10 1.79 (unchecked). The Dec 14 report is fine: history `epsA` 2.04 matches the release's non-GAAP $2.04 (GAAP $1.58; source: Oracle's Q2 FY27 press release), so the "after Monday's print" step reduces to adding the Dec 14 row to `settled-figures.json` with that filing. Raised to P0 because the wrong figure feeds the beat record on every ORCL surface.
 
 ## What
 - Add ORCL's Sep 10, 2026 quarter to `data/settled-figures.json`: `eps` 1.92 (non-GAAP, the basis the 1.93 consensus is set on), the filing and exhibit above, and `rev` from the release ($19.3 billion headline; use the exact total from the income statement).
