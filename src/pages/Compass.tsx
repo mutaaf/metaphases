@@ -33,7 +33,7 @@ function UndatedRow({ s, dollars }: { s: string; dollars: number }) {
       <span className="erow-id">
         <b>{s}</b>
         {name !== s && <span className="muted ex-name">{name}</span>}
-        <span className="erow-proj" title="The data feed has no date for this quarter yet; it skips ahead to the following quarter, so we don't show that date.">{late ? "No results in yet" : n.around ? `Usually ${n.around}` : "Next quarter's date not found"}</span>
+        <span className="erow-proj" title={n?.early ? "The data feed projects a day weeks before this company usually reports this quarter, so we don't show that day." : "The data feed has no date for this quarter yet; it skips ahead to the following quarter, so we don't show that date."}>{late ? "No results in yet" : n.around ? `Usually ${n.around}` : "Next quarter's date not found"}</span>
       </span>
       <span className="ex-via muted small">direct</span>
       <b className="ex-amt">{money(dollars)}</b>
