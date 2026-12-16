@@ -1,7 +1,7 @@
 ---
 id: 0179
 title: The day view's "Time TBD" note says "These companies haven't said whether they report…", a claim the 0113 guard can't see because JSX splits the string
-status: ready
+status: in-progress
 priority: P1
 size: S
 lens: clarity
@@ -18,8 +18,8 @@ by: critic
 - Widen the 0113 guard so it catches plural and split forms. Test the rendered text of `TbaNote` for n = 1 and n = 4, and add `haven['’]t said` / `haven['’]t announced` with a company or companies subject to the source regex.
 
 ## Acceptance criteria
-- [ ] `TbaNote` renders no "hasn't said" or "haven't said" for n = 1 or n > 1 (render test).
-- [ ] The guard regex catches "These companies haven't said" and "The company hasn't" + "said" split across a JSX expression. Prove it with a fixture string that fails the old regex and passes the new one.
+- [x] `TbaNote` renders no "hasn't said" or "haven't said" for n = 1 or n > 1 (render test).
+- [x] The guard regex catches "These companies haven't said" and "The company hasn't" + "said" split across a JSX expression. Prove it with a fixture string that fails the old regex and passes the new one.
 - [ ] The production `/d/2027-01-25` at 390×844 and 1440×900 shows the new wording.
 
 ## Test plan

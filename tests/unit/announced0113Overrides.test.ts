@@ -6,6 +6,9 @@ import { applyToRows, validateOverrides, type DateOverrides } from "../../shared
 import { buildIcs } from "../../shared/depth";
 import { tickerShareTitle } from "../../shared/pending";
 import worker from "../../worker/index";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { TbaNote } from "../../src/components/TbaNote";
 
 // 0113: four companies reporting Dec 2–3 published the date and session, but the sheets said "(expected) … the
 // company hasn't said" and the first unfurl said "not yet confirmed". Company releases (read 2026-11-25):
@@ -51,10 +54,31 @@ describe("0113 the copy never claims the company's silence", () => {
   });
   // Code comments may describe the state; only strings a reader (or the AI) sees are checked.
   const strip = (src: string) => src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  // 0179: plural subjects ("These companies haven't") and sentences split across a JSX expression
+  // (`{n === 1 ? "The company hasn't" : "…"} said`) count too: up to 80 characters, no full stop, between the two.
+  const SILENCE = /(compan(?:y|ies)|\bit|\bthey) ha(?:sn|ven)['’]t\b[^.]{0,80}?\b(said|announced)\b/i;
+  it("the guard catches the plural and the JSX-split forms the old regex missed", () => {
+    const OLD = /(company|it) hasn['’]t (said|announced)/i;
+    const split = `<p>{n === 1 ? "The company hasn't" : "These companies haven't"} said whether {n === 1 ? "it reports" : "they report"} before</p>`;
+    for (const f of [split, "These companies haven't said whether they report", "They haven't announced a date"]) {
+      expect(OLD.test(f)).toBe(false);
+      expect(SILENCE.test(f)).toBe(true);
+    }
+    expect(SILENCE.test("We haven't found whether these companies report before the open")).toBe(false);
+  });
   it("no copy in src/, shared/ or worker/ claims the company hasn't said or announced", () => {
     const hits = ["src", "shared", "worker"].flatMap((d) => walk(new URL(`../../${d}`, import.meta.url).pathname))
-      .filter((p) => /(company|it) hasn['’]t (said|announced)/i.test(strip(readFileSync(p, "utf8"))));
+      .filter((p) => SILENCE.test(strip(readFileSync(p, "utf8"))));
     expect(hits).toEqual([]);
+  });
+  for (const n of [1, 4]) it(`the Time TBD note for ${n} row${n === 1 ? "" : "s"} says what we haven't found, never the companies' silence`, () => {
+    const text = renderToStaticMarkup(createElement(TbaNote, { n })).replace(/<[^>]+>/g, "").replace(/&#x27;/g, "'");
+    expect(text).not.toMatch(/ha(sn|ven)['’]t (said|announced)/i);
+    expect(SILENCE.test(text)).toBe(false);
+    expect(text).toBe(`We haven't found whether ${n === 1 ? "this company reports" : "these companies report"} before the open, during market hours or after the close, so the moon is drawn as a dotted ring.`);
+  });
+  it("no Time TBD note for zero rows", () => {
+    expect(renderToStaticMarkup(createElement(TbaNote, { n: 0 }))).toBe("");
   });
   it("the ICS for a Nasdaq-filled session says we have no announcement on file", () => {
     const ics = buildIcs([{ symbol: "ZZN", name: "Zz Nine", date: "2026-12-03", session: "amc", quarter: 3, year: 2027, epsE: 1, url: "https://x/t/ZZN", expected: true }], new Date("2026-11-25T15:00:00Z")).replace(/\r\n /g, "");
