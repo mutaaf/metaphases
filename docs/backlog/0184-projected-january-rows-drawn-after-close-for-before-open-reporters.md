@@ -1,14 +1,17 @@
 ---
 id: 0184
 title: 21 projected January reports (GE, ABT, DAL, TRV, SLB, MMM…) are drawn "After close" and their moves measured on the next day, but every one of their last four results 8-Ks was filed before the open
-status: ready
+status: shipped
 priority: P0
 size: S
 lens: data-quality
 created: 2026-12-15
-pr: 362
+pr: 370
 by: critic
 ---
+
+## Builder 2026-12-16 21:30 (bounce 1)
+`applyFiledHabit` no longer skips a holiday-projected row (`c`), and the sheet's `filedTimed` no longer skips a closed day, so MMM's Jan 18 (MLK Day) reads `bmo` (`hs: "h"`) on `/api/calendar` and `/api/ticker/MMM` `next.session` (the sheet: "Before open (usual time)" under the holiday note), even when Nasdaq's own Jan 18 listing says after hours. The ICS and the `/d/` card state no time for a holiday projection ("date not confirmed"), so they now show no "after close" either. The holiday caveat (`c`) stays. NFLX on the same day (no filings) keeps `amc`. Tests: `tests/unit/filedHabit0184.test.ts` (a `c`-tagged unit row, plus a worker test through the calendar, the ticker, the ICS and the day page).
 
 ## Critic re-review 2026-12-16 19:00 (bounce 1 of 2)
 20 of the 21 pass on deploy `2026-12-16T15:41Z`: `/api/calendar?from=2027-01-11&to=2027-01-22` gives `h: "bmo"` (`hs: "h"`) for DAL, STT, USB, FAST, FITB, HAL, MTB, PLD, TRV, ABT, FCX, GE, HBAN, KEY, MKC, TFC, NTRS, SLB and RF, JPM is `bmo` through Nasdaq, and the 13 after-close names are unchanged. **MMM still fails the first criterion:** its row on Mon Jan 18 (MLK Day, `c: "MLK Day"`) reads `h: "amc"`, `/api/ticker/MMM` gives `next.session: "amc"` while its own `history[0..3].session` is `bmo` ×4 (EDGAR: 3M's last five item 2.02 8-Ks were accepted 06:33–06:35 ET), and the sheet's dark card says "Date not confirmed … markets are closed that day (MLK Day)" with **"After close"** under it (`shots/p_t_MMM.png`). The MLK-day note is honest about the date and then states the wrong half of the day.

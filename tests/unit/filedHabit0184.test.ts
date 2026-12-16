@@ -59,14 +59,20 @@ describe("applyFiledHabit", () => {
     expect(filedHabitBefore(old, "ZZ", "2027-01-20", TODAY)).toBeUndefined();
   });
 
-  it("never touches a company-dated, holiday, past or reported row", () => {
+  it("never touches a company-dated, past or reported row", () => {
     const keep = [
       row("GE", "2027-01-20", "amc", { o: "https://example.com/ge" }),
-      row("GE", "2027-01-20", "amc", { c: "MLK Day" }),
       row("GE", "2026-12-10", "amc"),
       row("GE", "2027-01-20", "amc", { eA: 1.2 }),
     ];
     expect(applyFiledHabit(keep, SETTLED, TODAY)).toEqual(keep);
+  });
+
+  it("bounce 1: a row projected onto a market holiday (MMM on MLK Day) takes the filed habit and keeps its holiday caveat", () => {
+    const mmm = applyFiledHabit([row("MMM", "2027-01-18", "amc", { c: "MLK Day" })], SETTLED, TODAY)[0];
+    expect(mmm).toMatchObject({ h: "bmo", hs: "h", c: "MLK Day" });
+    // An after-close filer on the same holiday (NFLX: no entries) keeps the feed's time.
+    expect(applyFiledHabit([row("NFLX", "2027-01-18", "amc", { c: "MLK Day" })], SETTLED, TODAY)[0]).toMatchObject({ h: "amc", c: "MLK Day" });
   });
 
   it("inside the confirm horizon: the filings win unless Nasdaq backs or leads the feed's time", () => {
@@ -114,17 +120,21 @@ const FEED = [
   { symbol: "DAL", date: "2027-01-11", hour: "amc" },
   { symbol: "NFLX", date: "2027-01-19", hour: "amc" },
   { symbol: "UAL", date: "2027-01-12", hour: "amc" },
+  { symbol: "MMM", date: "2027-01-18", hour: "amc" }, // bounce 1: projected onto MLK Day
 ].map((r) => ({ ...r, quarter: 4, year: 2026, epsEstimate: 1.42, epsActual: null, revenueEstimate: 8.2e9, revenueActual: null }));
 const DAL_REPORTS = ["2026-10-09", "2026-07-10", "2026-04-08", "2026-01-13"];
+const MMM_REPORTS = ["2026-10-20", "2026-07-21", "2026-04-21", "2026-01-20"];
 const nqRowsFor = (dates: string[]) => dates.map((d, i) => { const [y, m, dd] = d.split("-"); return { fiscalQtrEnd: ["Sep 2026", "Jun 2026", "Mar 2026", "Dec 2025"][i], dateReported: `${+m}/${+dd}/${y}`, eps: 1.34, consensusForecast: "1.32", percentageSurprise: "1.5" }; });
+// Nasdaq's day calendar by date (empty unless a test lists rows).
+let NQ_DAY: Record<string, any[]> = {};
 let env: any, cache: MemCache, kv: MemKv, waits: Promise<unknown>[] = [];
 const ctx = { waitUntil: (p: Promise<unknown>) => { waits.push(p); }, passThroughOnException() {} } as any;
 function stub() {
   const chart = closes();
   vi.stubGlobal("fetch", vi.fn(async (u: string) => {
     const url = new URL(u);
-    if (url.hostname === "api.nasdaq.com" && url.pathname === "/api/calendar/earnings") return new Response(JSON.stringify({ data: { rows: [] } }));
-    if (url.hostname === "api.nasdaq.com") return new Response(JSON.stringify({ data: { earningsSurpriseTable: { rows: nqRowsFor(url.pathname.includes("/DAL/") ? DAL_REPORTS : GE_REPORTS) } } }));
+    if (url.hostname === "api.nasdaq.com" && url.pathname === "/api/calendar/earnings") return new Response(JSON.stringify({ data: { rows: NQ_DAY[url.searchParams.get("date") ?? ""] ?? [] } }));
+    if (url.hostname === "api.nasdaq.com") return new Response(JSON.stringify({ data: { earningsSurpriseTable: { rows: nqRowsFor(url.pathname.includes("/DAL/") ? DAL_REPORTS : url.pathname.includes("/MMM/") ? MMM_REPORTS : GE_REPORTS) } } }));
     if (url.hostname.endsWith("finance.yahoo.com")) return new Response(JSON.stringify({ chart: { result: [{ timestamp: chart.timestamp, indicators: { quote: [{ open: chart.close, high: chart.close, low: chart.close, close: chart.close }] } }] } }));
     if (url.pathname.endsWith("/calendar/earnings")) {
       const from = url.searchParams.get("from") ?? "0000", to = url.searchParams.get("to") ?? "9999", sym = url.searchParams.get("symbol");
@@ -144,7 +154,7 @@ const at = (today: string) => {
   stub();
 };
 beforeEach(() => at(TODAY));
-afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); NQ_DAY = {}; });
 const fetchPath = async (path: string) => {
   const r = await worker.fetch(new Request(`https://mutaafaziz.com/metaphases${path}`), env, ctx);
   await Promise.all(waits); waits = [];
@@ -186,5 +196,30 @@ describe("0184 through the worker", () => {
     expect(ev("DAL")).not.toMatch(/after the close/i);
     expect(ev("DAL")).toMatch(/expected|usual|not confirmed/i); // the usual time, never stated as the company's
     expect(ev("UAL")).toMatch(/after the close/i);
+  });
+
+  it("bounce 1: MMM's row projected onto MLK Day reads before the open on the calendar, the sheet, the ICS and the day unfurl, caveat kept", async () => {
+    const ev = ((await get(`/api/calendar?from=2027-01-11&to=2027-01-22`)).events as any[]).find((e) => e.s === "MMM");
+    expect(ev).toMatchObject({ h: "bmo", hs: "h", c: "MLK Day" });
+    const t = await get(`/api/ticker/MMM`);
+    expect(t.next.session).not.toBe("amc");
+    expect(["bmo", ""]).toContain(t.next.session);
+    expect(t.history.slice(0, 4).map((h: any) => h.session)).toEqual(["bmo", "bmo", "bmo", "bmo"]);
+    const page = await (await fetchPath(`/d/2027-01-18`)).text();
+    expect(page).not.toMatch(/MMM[^"<]*after (the )?close/i);
+    vi.unstubAllGlobals(); vi.useRealTimers(); at("2027-01-05"); // inside the horizon, where the ICS states a time
+    const ics = await (await fetchPath(`/api/ics?s=MMM`)).text();
+    const block = ics.replace(/\r\n /g, "").split("BEGIN:VEVENT").find((b) => b.includes(`/t/MMM`)) ?? "";
+    // The ICS states no time for a holiday projection: the caveat, never the feed's half of the day.
+    expect(block).toMatch(/not confirmed/i);
+    expect(block).not.toMatch(/after the close/i);
+    expect((await get(`/api/ticker/MMM`)).next.session).not.toBe("amc");
+  });
+
+  it("review: Nasdaq's own Jan 18 listing (after hours, a projection too) doesn't hand MMM's sheet back the feed's time", async () => {
+    NQ_DAY["2027-01-18"] = [{ symbol: "MMM", time: "time-after-hours", marketCap: "$70,000,000,000" }];
+    const t = await get(`/api/ticker/MMM`);
+    expect(t.next.session).toBe("bmo");
+    expect(((await get(`/api/calendar?from=2027-01-18&to=2027-01-18`)).events as any[]).find((e) => e.s === "MMM")?.h).toBe("bmo");
   });
 });
