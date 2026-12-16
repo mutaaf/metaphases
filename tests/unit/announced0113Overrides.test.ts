@@ -56,11 +56,12 @@ describe("0113 the copy never claims the company's silence", () => {
   const strip = (src: string) => src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
   // 0179: plural subjects ("These companies haven't") and sentences split across a JSX expression
   // (`{n === 1 ? "The company hasn't" : "…"} said`) count too: up to 80 characters, no full stop, between the two.
-  const SILENCE = /(compan(?:y|ies)|\bit|\bthey) ha(?:sn|ven)['’]t\b[^.]{0,80}?\b(said|announced)\b/i;
+  const SILENCE = /(compan(?:y|ies)|\bit|\bthey) ha(?:s|ve)(?:n['’]t| not)\b[^.]{0,80}?\b(said|announced|confirmed|named|given|published)\b/i;
   it("the guard catches the plural and the JSX-split forms the old regex missed", () => {
     const OLD = /(company|it) hasn['’]t (said|announced)/i;
     const split = `<p>{n === 1 ? "The company hasn't" : "These companies haven't"} said whether {n === 1 ? "it reports" : "they report"} before</p>`;
-    for (const f of [split, "These companies haven't said whether they report", "They haven't announced a date"]) {
+    for (const f of [split, "These companies haven't said whether they report", "They haven't announced a date",
+      split.replace("said whether", "confirmed whether"), split.replace(/hasn't/, "has not").replace(/haven't/, "have not")]) {
       expect(OLD.test(f)).toBe(false);
       expect(SILENCE.test(f)).toBe(true);
     }
