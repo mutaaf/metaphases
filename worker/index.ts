@@ -48,7 +48,7 @@ import { unconfirmedRow } from "../shared/closedRows";
 import { periodEndOf, periodWords } from "../shared/quarterLabel";
 import { alreadyReported, daysApart, isDated, lookbackDays, LOOKBACK_DAYS, tickerShareTitle, tradingDaysSince, nqDate, passedQuarter, SAME_REPORT_AFTER, skippedQuarter, undatedQuarter } from "../shared/pending";
 import { beatRecord, estWord, JUST_DAYS, pendingLine, reportedCard, reportedLine, recordLine, reportOutcome, surprisePct, tickerShareDesc, type DayRow, type Outcome } from "../shared/reported";
-import { holdUnchecked, shownSession } from "../shared/contestedTime";
+import { holdUnchecked, settleContested, shownSession } from "../shared/contestedTime";
 import { applyLeads, leadFor, LEAD_MEMO_DAYS, nasdaqSessionLeads, noteLead, type SessionLeads } from "../shared/sessionLead";
 import { applyMemos, contestsIn, dayStanding, memoCross, noteContests, windowCovered, XMEMO_DAYS, type XMemos } from "../shared/contestMemo";
 import { leadIns, leadRows, leadsNasdaq } from "../shared/leadDay";
@@ -1617,7 +1617,9 @@ async function calendar(url: URL, env: Env, ctx: ExecutionContext): Promise<Resp
   // 0129: after every step that could fill them: a company-dated row still bare because its figures couldn't be read
   // says so (`fu`) and names its day in a warning, so the client retries instead of showing "No figures yet".
   const unreadMarks = markUnreadFigures(fixed, unreadFigures, today);
-  fixed = unreadMarks.events;
+  // 0180 re-review: last, so the raw row says what every surface draws: a session the two calendars contest is Time TBD
+  // (`h: ""`), the feed's kept in `fh`, never the feed's placeholder as the row's time (C's projected Jan 14 "amc").
+  fixed = unreadMarks.events.map(settleContested);
   warnings.push(...unreadMarks.warnings);
   const body: CalendarResponse = { from, to, events: fixed, asOf: new Date().toISOString(), warnings, ...(pending ? { pending } : {}), ...(unchecked ? { unchecked } : {}), ...(uncheckedDays.length ? { uncheckedDays } : {}), ...(fill ? { fill: 1 as const } : {}) };
   // An unchecked answer must not sit in the browser for 10 minutes: the next read is the checked one.

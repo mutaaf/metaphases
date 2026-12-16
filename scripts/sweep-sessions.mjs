@@ -36,7 +36,8 @@ const etClock = (utc) => {
 const kind = (min) => (min < 570 ? "bmo" : min >= 960 ? "evening" : "market hours");
 
 const cal = await getJson(`${SITE}/api/calendar?from=${from}&to=${to}`, BROWSER);
-const rows = (cal.events ?? []).filter((e) => e.h === "bmo" || e.h === "amc" || all);
+// 0180: a contested row is served Time TBD (`h: ""`) with the feed's session in `fh`: sweep the feed's claim too.
+const rows = (cal.events ?? []).map((e) => (e.h || !e.fh ? e : { ...e, h: e.fh })).filter((e) => e.h === "bmo" || e.h === "amc" || all);
 const tickers = await getJson("https://www.sec.gov/files/company_tickers.json", SEC_UA);
 const cik = Object.fromEntries(Object.values(tickers).map((t) => [t.ticker.toUpperCase().replace("-", "."), String(t.cik_str).padStart(10, "0")]));
 
