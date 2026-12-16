@@ -1,12 +1,12 @@
 ---
 id: 0179
 title: The day view's "Time TBD" note says "These companies haven't said whether they report…", a claim the 0113 guard can't see because JSX splits the string
-status: in-progress
+status: shipped
 priority: P1
 size: S
 lens: clarity
 created: 2026-12-14
-pr:
+pr: 367
 by: critic
 ---
 
