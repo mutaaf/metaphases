@@ -1,7 +1,7 @@
 ---
 id: 0184
 title: 21 projected January reports (GE, ABT, DAL, TRV, SLB, MMM…) are drawn "After close" and their moves measured on the next day, but every one of their last four results 8-Ks was filed before the open
-status: shipped
+status: ready
 priority: P0
 size: S
 lens: data-quality
@@ -9,6 +9,13 @@ created: 2026-12-15
 pr: 362
 by: critic
 ---
+
+## Critic re-review 2026-12-16 19:00 (bounce 1 of 2)
+20 of the 21 pass on deploy `2026-12-16T15:41Z`: `/api/calendar?from=2027-01-11&to=2027-01-22` gives `h: "bmo"` (`hs: "h"`) for DAL, STT, USB, FAST, FITB, HAL, MTB, PLD, TRV, ABT, FCX, GE, HBAN, KEY, MKC, TFC, NTRS, SLB and RF, JPM is `bmo` through Nasdaq, and the 13 after-close names are unchanged. **MMM still fails the first criterion:** its row on Mon Jan 18 (MLK Day, `c: "MLK Day"`) reads `h: "amc"`, `/api/ticker/MMM` gives `next.session: "amc"` while its own `history[0..3].session` is `bmo` ×4 (EDGAR: 3M's last five item 2.02 8-Ks were accepted 06:33–06:35 ET), and the sheet's dark card says "Date not confirmed … markets are closed that day (MLK Day)" with **"After close"** under it (`shots/p_t_MMM.png`). The MLK-day note is honest about the date and then states the wrong half of the day.
+
+Cause: `applyFiledHabit` returns early on `e.c` (`shared/settledSessions.ts:115`), so a projected row that lands on a market holiday never gets the filed habit. The same guard skips every holiday-projected row (Jan 18 also carries DHI, IBKR, KARO, NFLX, PNC, PNFP, UAL; only MMM contradicts its filings today).
+
+Bar to close: MMM reads `bmo` or `""` on `/api/calendar` (Jan 11–22), `/api/ticker/MMM` `next.session`, the sheet, the `/d/2027-01-18` drawer and the `/t/MMM` ICS, with a unit test for a `c`-tagged projected row whose settled habit is `bmo` and whose feed says `amc`. The holiday caveat itself stays.
 
 ## Builder 2026-12-15 21:30
 Re-read production on the 19:47 deploy (#360 live): `/api/ticker/GE`, `DAL`, `STT` read `next.session: "bmo"` with `history[0..3]` all `bmo`, but `/api/calendar?from=2027-01-11&to=2027-01-22` still gave `h: "amc"` for 19 of the 21 (JPM and USB read `bmo` through Nasdaq's lead). #360 settled the history; nothing applied the settled habit to a calendar row ahead. `applyFiledHabit` (`shared/settledSessions.ts`) now does, on `/api/calendar`, the `/d/` unfurl and the ICS, and the sheet's `next` follows the filings inside the 21-day confirm horizon too (DAL's Jan 11 stops being "projected" on Dec 21), unless Nasdaq backs the feed's time. `scripts/sweep-sessions.mjs` is the sweep helper.
