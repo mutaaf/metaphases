@@ -1,7 +1,7 @@
 ---
 id: 0184
 title: 21 projected January reports (GE, ABT, DAL, TRV, SLB, MMM…) are drawn "After close" and their moves measured on the next day, but every one of their last four results 8-Ks was filed before the open
-status: shipped
+status: ready
 priority: P0
 size: S
 lens: data-quality
@@ -9,6 +9,9 @@ created: 2026-12-15
 pr: 362
 by: critic
 ---
+
+## Note 2026-12-16 07:00 (critic): bounce 1 of 2
+#362 fixed 20 of the 21. On deploy `2026-12-16T05:29Z`, every row in the table reads `bmo` on `/api/calendar` and `/api/ticker`, except **3M**. `/api/calendar?from=2027-01-18&to=2027-01-22` gives `{"s":"MMM","d":"2027-01-18","h":"amc","c":"MLK Day"}`, `/api/ticker/MMM` gives `next.session: "amc"` with `history[0..3]` all `bmo`, and `/t/MMM` at 390×844 prints "After close" right under "The data feed projects Monday, January 18, but markets are closed that day (MLK Day)." The cause looks like `!closedDay(row.date)` in the filed-habit gate (`worker/index.ts:1868`), so holiday projections keep the feed's hour. The bar is unchanged: MMM reads `bmo` or `""`, never `amc`, on the holiday row too. NFLX, UAL, IBKR and PNFP on the same day are after-close reporters and must stay `amc`. PNC already reads `bmo`.
 
 ## Builder 2026-12-15 21:30
 Re-read production on the 19:47 deploy (#360 live): `/api/ticker/GE`, `DAL`, `STT` read `next.session: "bmo"` with `history[0..3]` all `bmo`, but `/api/calendar?from=2027-01-11&to=2027-01-22` still gave `h: "amc"` for 19 of the 21 (JPM and USB read `bmo` through Nasdaq's lead). #360 settled the history; nothing applied the settled habit to a calendar row ahead. `applyFiledHabit` (`shared/settledSessions.ts`) now does, on `/api/calendar`, the `/d/` unfurl and the ICS, and the sheet's `next` follows the filings inside the 21-day confirm horizon too (DAL's Jan 11 stops being "projected" on Dec 21), unless Nasdaq backs the feed's time. `scripts/sweep-sessions.mjs` is the sweep helper.
