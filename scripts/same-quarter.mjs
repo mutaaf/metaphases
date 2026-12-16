@@ -14,7 +14,10 @@ import { readFileSync, writeFileSync } from "node:fs";
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args.splice(i, 2)[1] : d; };
 const days = +opt("--days", "80");
-const today = opt("--from", new Date().toISOString().slice(0, 10));
+// New York's date, as the worker's `today` (todayNY): a UTC stamp is "tomorrow" there after 7 p.m. ET, and the worker ignores
+// a file whose `asOf` is after its today, so a UTC-evening run left the rule off until New York's midnight (0185, live).
+const nyToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+const today = opt("--from", nyToday());
 const extra = args.filter((a) => /^[A-Z.\-]{1,10}$/.test(a));
 const SITE = process.env.SITE ?? "https://mutaafaziz.com/metaphases";
 const BROWSER = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36";
