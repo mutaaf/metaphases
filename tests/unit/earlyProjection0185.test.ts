@@ -44,10 +44,10 @@ describe("sameQuarterOf / earlyProjection", () => {
     const sq = sameQuarterOf(BP_ROWS)!;
     expect(earlyProjection("2027-04-10", sq, TODAY)).toBeNull(); // 162 days after Oct 30: a later quarter
     expect(earlyProjection("2026-12-10", sq, TODAY)).toBeNull(); // passed
-    // Passed early day: undated until the usual day, nothing from it to 3 days after, late after that.
-    expect(earlyProjection("2027-01-14", sq, "2027-01-20", true)).toMatchObject({ around: "early February" });
+    // Passed (or arrived) early day: undated through the usual day's window, late after it; never null, so never named again.
+    expect(earlyProjection("2027-01-14", sq, "2027-01-14", true)).toMatchObject({ around: "early February" });
     expect(earlyProjection("2027-01-14", sq, "2027-01-20", true)?.late).toBeUndefined();
-    expect(earlyProjection("2027-01-14", sq, "2027-02-10", true)).toBeNull();
+    expect(earlyProjection("2027-01-14", sq, "2027-02-10", true)?.late).toBeUndefined();
     expect(earlyProjection("2027-01-14", sq, "2027-02-13", true)).toMatchObject({ late: true });
   });
   it("no history, no same quarter in it, or a malformed period: nothing moves", () => {
@@ -62,6 +62,13 @@ describe("sameQuarterOf / earlyProjection", () => {
     expect(earlyRow(row, file, TODAY)).not.toBeNull();
     expect(earlyRow({ ...row, o: "https://bp.com/notice" }, file, TODAY)).toBeNull();
     expect(earlyRow({ ...row, x: "agree" }, file, TODAY)).toBeNull();
+    expect(earlyRow({ ...row, x: "differs" }, file, TODAY)).toBeNull();
+    // Review: "unknown" is Nasdaq's whole window loaded without the company: no listing, so the rule still holds.
+    expect(earlyRow({ ...row, x: "unknown" }, file, TODAY)).not.toBeNull();
+    // On the early day and after it (no figures), still off the calendar.
+    expect(earlyRow(row, file, "2027-01-14")).not.toBeNull();
+    expect(earlyRow(row, file, "2027-01-20")).not.toBeNull();
+    expect(earlyRow({ ...row, eA: 0.4 }, file, "2027-01-15")).toBeNull();
     expect(earlyRow({ ...row, xf: 1 as const }, file, TODAY)).toBeNull();
     expect(earlyRow({ ...row, s: "GE" }, file, TODAY)).toBeNull(); // no entry
     expect(withoutEarly([row, { ...row, s: "JPM" }], file, TODAY).map((e) => e.s)).toEqual(["JPM"]);
@@ -174,6 +181,39 @@ describe("/api/ticker: a projection weeks before last year's same-quarter report
     expect(r.next.overdue).toBeUndefined();
     expect(r.next).toMatchObject({ quarter: 4, year: 2026, date: "", undated: true, around: "early February" });
     expect(r.read.join(" ")).not.toMatch(/Jan(uary)? 14/);
+  });
+});
+
+describe("review: the early day itself, the day after, and the hand-off after the lookback (0185)", () => {
+  it("on Jan 14 after the close and on Jan 15 the sheet never names Jan 14 (no 'results expected', no 'date being checked')", async () => {
+    vi.setSystemTime(new Date("2027-01-14T23:00:00Z"));
+    feed = [q4, q1];
+    let r = await (await get(`/api/ticker/${SYM}`)).json() as any;
+    expect(r.next.status).toBeUndefined();
+    expect(r.next).toMatchObject({ quarter: 4, year: 2026, date: "", undated: true, around: "early February" });
+    expect(r.read.join(" ")).not.toMatch(/Jan(uary)? 14/);
+    vi.setSystemTime(new Date("2027-01-15T15:00:00Z"));
+    feed = [q1];
+    calRows = [{ ...q4 }];
+    await get(`/api/calendar?from=2027-01-14&to=2027-01-14`);
+    r = await (await get(`/api/ticker/${SYM}`)).json() as any;
+    expect(r.next.status).toBeUndefined();
+    expect(r.next).toMatchObject({ quarter: 4, year: 2026, date: "", undated: true, periodEnd: "2026-12" });
+    expect(r.read.join(" ")).not.toMatch(/Jan(uary)? 14/);
+  });
+
+  it("JKS's shape in February (no cached row left): still 'usually mid-April' from the same quarter, never overdue", async () => {
+    vi.setSystemTime(new Date("2027-02-10T15:00:00Z"));
+    nqRows = [
+      { fiscalQtrEnd: "Sep 2026", dateReported: "10/30/2026", eps: -0.03, consensusForecast: "-1.14", percentageSurprise: "0" },
+      { fiscalQtrEnd: "Jun 2026", dateReported: "8/26/2026", eps: -1.79, consensusForecast: "-0.7", percentageSurprise: "0" },
+      { fiscalQtrEnd: "Mar 2026", dateReported: "4/29/2026", eps: -1.52, consensusForecast: "-1.59", percentageSurprise: "0" },
+      { fiscalQtrEnd: "Dec 2025", dateReported: "4/16/2026", eps: -2.29, consensusForecast: "-2", percentageSurprise: "0" },
+    ];
+    feed = [{ ...q1, date: "2027-04-29", hour: "bmo" }];
+    const r = await (await get(`/api/ticker/${SYM}`)).json() as any;
+    expect(r.next.overdue).toBeUndefined();
+    expect(r.next).toMatchObject({ quarter: 4, year: 2026, date: "", undated: true, lastYear: "2026-04-16", around: "mid-April" });
   });
 });
 

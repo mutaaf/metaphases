@@ -46,8 +46,8 @@ export interface EarlyProjection { lastYear: string; expected: string; around: s
 /**
  * Whether the feed's projected `day` (no company date, no Nasdaq listing: callers check) comes more than `EARLY_DAYS`
  * before the anniversary of last year's same-quarter report. `expected` is 52 weeks on (keeps the weekday, as 0182).
- * A day still ahead only (`passed` false). With `passed` (the feed's day went by with no results): early as well, `late`
- * from `UNDATED_LAG_DAYS` after the usual day, and null from the usual day until then (it may have just reported).
+ * A day still ahead only (`passed` false). With `passed` (the feed's day has come or gone with no results): early as well,
+ * and `late` from `UNDATED_LAG_DAYS` after the usual day. Never null in between: the early day is never named again (review).
  */
 export function earlyProjection(day: string | null | undefined, sq: SameQuarter | null | undefined, today: string, passed = false): EarlyProjection | null {
   if (!day || !sq || (!passed && day <= today)) return null;
@@ -56,17 +56,21 @@ export function earlyProjection(day: string | null | undefined, sq: SameQuarter 
   const expected = shiftDays(sq.d, 364);
   if (daysApart(day, expected) <= EARLY_DAYS) return null;
   const since = daysApart(expected, today);
-  if (passed && since >= 0 && since <= UNDATED_LAG_DAYS) return null;
   return { lastYear: sq.d, expected, around: partOfMonth(sq.d), ...(passed && since > UNDATED_LAG_DAYS ? { late: true as const } : {}) };
 }
+
+/** YYYY-MM the next report's quarter ends: the same quarter a year on. */
+export const nextPeriod = (sq: SameQuarter) => shiftMonths(sq.q, 12);
 
 /** The committed file describes the histories as of `asOf`; a reading before that day (a frozen test clock) can't use it. */
 export const fileCurrent = (file: SameQuarterFile | null | undefined, today: string): file is SameQuarterFile =>
   !!file && typeof file.asOf === "string" && file.asOf <= today;
 
-/** The calendar row form: a feed row the company hasn't dated, that Nasdaq doesn't list that day (`x`/`xf`), with no figures. */
+/** The calendar row form: a feed row the company hasn't dated, that Nasdaq doesn't list (`x` agree/differs, `xf`; "unknown" is
+ *  Nasdaq's whole window loaded without the company, which is no listing), with no figures. On its day and after too: a day
+ *  weeks early that passed with no results wasn't the report day. */
 export const earlyRow = (e: { s: string; d: string; o?: string; x?: string; xf?: 1; eA: number | null; rA: number | null }, file: SameQuarterFile | null | undefined, today: string): EarlyProjection | null =>
-  e.o || e.x || e.xf || e.eA != null || e.rA != null || !fileCurrent(file, today) ? null : earlyProjection(e.d, file?.rows?.[e.s], today);
+  e.o || e.x === "agree" || e.x === "differs" || e.xf || e.eA != null || e.rA != null || !fileCurrent(file, today) ? null : earlyProjection(e.d, file?.rows?.[e.s], today, e.d <= today);
 
 /** Drops the calendar rows `earlyRow` marks (the day isn't the report day; the sheet says when it usually comes). */
 export const withoutEarly = <T extends { s: string; d: string; o?: string; x?: string; xf?: 1; eA: number | null; rA: number | null }>(events: T[], file: SameQuarterFile | null | undefined, today: string): T[] =>

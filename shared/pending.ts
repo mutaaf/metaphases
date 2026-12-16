@@ -75,9 +75,11 @@ export const partOfMonth = (day: string) => {
  * after that, so the bug never comes back in the report week (review: GS on Jan 12 read April's Q1 again).
  * `reported`: Nasdaq report dates, newest first.
  */
-export function undatedQuarter(skip: { quarter: number; year: number } | null | undefined, reported: string[], today: string): { quarter: number; year: number; expected: string; lastYear?: string; around?: string; late?: true } | null {
+export function undatedQuarter(skip: { quarter: number; year: number } | null | undefined, reported: string[], today: string, sameDay?: string): { quarter: number; year: number; expected: string; lastYear?: string; around?: string; late?: true } | null {
   if (!skip || reported.length < 2) return null;
-  const lastYear = reported.length >= 4 && daysApart(reported[3], reported[0]) >= 250 && daysApart(reported[3], reported[0]) <= 300 ? reported[3] : undefined;
+  // 0185: the same fiscal quarter's report a year back (`shared/sameQuarter.ts`, by quarter) when known; the 4th-newest
+  // date otherwise (a late filer's catch-up breaks that heuristic: JKS).
+  const lastYear = sameDay && reported.length && sameDay < reported[0] ? sameDay : reported.length >= 4 && daysApart(reported[3], reported[0]) >= 250 && daysApart(reported[3], reported[0]) <= 300 ? reported[3] : undefined;
   const shift = (d: string, n: number) => { const t = new Date(d + "T12:00:00Z"); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
   // 52 weeks on keeps the weekday (banks report on the same weekday of the same week each year).
   const expected = lastYear ? shift(lastYear, 364) : shift(reported[0], daysApart(reported[1], reported[0]));
