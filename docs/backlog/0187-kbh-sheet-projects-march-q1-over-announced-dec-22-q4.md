@@ -1,12 +1,12 @@
 ---
 id: 0187
 title: KB Home's sheet, Read and unfurl say its next report is the March Q1 projection, but KB Home announced its Q4 for Tue Dec 22 after the close
-status: ready
+status: shipped
 priority: P0
 size: S
 lens: data-quality
 created: 2026-12-17
-pr:
+pr: 375
 by: critic
 ---
 
