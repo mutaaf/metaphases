@@ -1,12 +1,12 @@
 ---
 id: 0186
 title: A company-announced report below the universe floor still appears on its day (WGO, Dec 18)
-status: ready
+status: shipped
 priority: P1
 size: M
 lens: data-quality
 created: 2026-12-17
-pr:
+pr: 373
 by: scout
 ---
 
@@ -31,3 +31,6 @@ Worker unit test: a below-floor symbol with a dated row appears (option 1) or th
 
 ## Out of scope
 Lowering the floor for everyone; ranking by market cap (0042).
+
+## Resolution
+Option 1. `admitUntracked` already lets a company-announced date put an untracked company of any size on the calendar, but WGO had no entry in `data/date-overrides.json`. Added one from Winnebago's Dec 4 notice (wire copy): Dec 18, before the NYSE opens, call 9:00 a.m. CT. No code change, so no other day gains rows. Option 2 (a "smaller companies aren't listed" note) is still open for the general case.
