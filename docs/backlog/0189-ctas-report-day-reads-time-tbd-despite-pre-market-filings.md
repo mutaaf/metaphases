@@ -1,12 +1,12 @@
 ---
 id: 0189
 title: Cintas reads "Time TBD" on its own report day, though every one of its last four results 8-Ks went out at 8:31 a.m. ET and Nasdaq says pre-market
-status: ready
+status: shipped
 priority: P1
 size: S
 lens: data-quality
 created: 2026-12-17
-pr:
+pr: 377
 by: critic
 ---
 
@@ -30,3 +30,10 @@ A trader knows Cintas prints before the bell. "Time TBD" on report morning for t
 
 ## Out of scope
 Changing the TBD copy (0179 is right).
+
+## Resolution
+**What turned `bmo` into `""`:** no change in #370–#373. Cintas's notice names no session and its 10:00 a.m. ET webcast settles none (0108), so on Dec 16 the row's `bmo` was Nasdaq's day listing, filled by `companyDayFill` (`hs: "n"`). That fill stops on the report day itself by design (0039: Nasdaq's guess mustn't set when results are due), so at 00:00 UTC Dec 17 the row went blank. Production's Nasdaq was also failing (health: `api.nasdaq.com 520`).
+
+**Fix:** `data/settled-sessions.json` now holds Cintas's last five results 8-Ks (Dec 17 8:32 a.m. ET, then 8:31 a.m. ET on Sep 23, Jul 15, Mar 25 and Dec 18, 2025), all `bmo`. `applyFiledHabit` now also fills a company-dated row with no stated session from the company's filed habit (`hs: "h"`, the usual time), from the day before through report day until figures land. It doesn't fill an evening habit beside a market-hours call.
+
+**Sweep** (`node scripts/sweep-sessions.mjs 2026-12-17 2026-12-31 --all`, production, 14 rows): CTAS was the only row with `h: ""`, and it is settled (bmo, 4/4 8-Ks before 9:30 a.m. ET). Every timed row matched its 8-Ks: DRI, GIS, ACN, FDS, FCEL, KMX, PAYX, CCL and WGO are bmo, matching their filings. NKE, MU and KBH are amc, matching their evening filings. BB is amc against mixed filings, which is its own notice (0188). 0 contradictions.

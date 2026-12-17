@@ -110,8 +110,17 @@ export function filedHabitBefore(all: SettledSessions, sym: string, date: string
  * The row is marked `hs: "h"` (the usual time), so no surface states it as the company's announcement. A holiday
  * projection (`c`) keeps its caveat and takes the habit like any other projection.
  */
-export function applyFiledHabit(events: EarningsEvent[], all: SettledSessions, today: string): EarningsEvent[] {
+export function applyFiledHabit(events: EarningsEvent[], all: SettledSessions, today: string, callOf: (s: string) => string | undefined = () => undefined): EarningsEvent[] {
   return events.map((e) => {
+    // 0189: a company-dated row whose company named no session and whose call time settles none (Cintas: a 10:00 a.m. ET
+    // webcast) reads Time TBD on its own report day, where Nasdaq's fill stops (`companyDayFill`). Its own recent 8-Ks
+    // say when its results come out: the usual time, marked `hs: "h"`, never the company's word. Not for an evening habit
+    // beside a market-hours call: a 10 a.m. call can't follow results due after that day's close.
+    if (e.o && !e.h && !e.hu && !e.od && !e.xf && e.eA == null && e.rA == null && e.d >= today && all[e.s]) {
+      const habit = filedHabitBefore(all, e.s, e.d, today);
+      if (!habit || (habit === "amc" && callOf(e.s))) return e;
+      return { ...e, h: habit as Session, hs: "h" as const };
+    }
     // Review: the report day itself too (DAL reports at 06:30 on Jan 11), until its figures are in.
     // Bounce 1: a row projected onto a market holiday (`c`, MMM on MLK Day) too. The caveat about the date stays; the
     // half of the day it states is the filings', never the feed's placeholder.
