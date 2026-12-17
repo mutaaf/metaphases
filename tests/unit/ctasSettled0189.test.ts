@@ -44,6 +44,13 @@ describe("0189 applyFiledHabit on a company-dated row with no stated session", (
     expect(applyFiledHabit([row("CTAS", "2027-03-24", "amc", { o: src })], SETTLED, "2027-03-20")[0]).toMatchObject({ h: "amc" });
     expect(applyFiledHabit([row("CTAS", "2027-03-24", "amc", { o: src })], SETTLED, "2027-03-20")[0].hs).toBeUndefined();
     expect(applyFiledHabit([row("ZZZZ", "2027-03-24", "", { o: src })], SETTLED, "2027-03-20")[0]).toMatchObject({ h: "" });
+    // Review: a Nasdaq-filled session, a held, Nasdaq-led or closed-out row, and a past row all pass through untouched.
+    for (const extra of [{ h: "amc", hs: "n" }, { hu: 1, fh: "amc" }, { xf: 1 }, { od: true }] as Partial<EarningsEvent>[]) {
+      const e = row("CTAS", "2027-03-24", "", { o: src, ...extra });
+      expect(applyFiledHabit([e], SETTLED, "2027-03-20")[0]).toEqual(e);
+    }
+    const past = row("CTAS", "2027-03-19", "", { o: src });
+    expect(applyFiledHabit([past], SETTLED, "2027-03-20")[0]).toEqual(past);
   });
 
   it("an evening habit beside a market-hours call settles nothing; with no call it holds", () => {
@@ -100,6 +107,17 @@ describe("0189 /api/calendar for Cintas's report day", () => {
     at("2026-12-16T15:00:00Z");
     const r = await get("/api/calendar?from=2026-12-17&to=2026-12-17");
     expect(r.events.find((e: any) => e.s === "CTAS")).toMatchObject({ d: "2026-12-17", h: "bmo", hs: "h", o: FILE.CTAS.source });
+  });
+
+  it("review: the ICS and the sheet agree the day before, with Nasdaq down", async () => {
+    at("2026-12-16T15:00:00Z");
+    const ics = (await (await worker.fetch(new Request("https://mutaafaziz.com/metaphases/api/ics?s=CTAS"), env, ctx)).text()).replace(/\r\n /g, "");
+    await Promise.all(pending); pending = [];
+    const block = ics.split("BEGIN:VEVENT").find((b) => b.includes("/t/CTAS")) ?? "";
+    expect(block).toMatch(/before the open/i);
+    expect(block).toMatch(/expected|usual|not confirmed/i); // the usual time, never stated as Cintas's word
+    const t = await get("/api/ticker/CTAS");
+    expect(t.next).toMatchObject({ date: "2026-12-17", session: "", confirmed: FILE.CTAS.source, usual: "bmo" });
   });
 
   it("on the report day: before the open, settled by today's 8-K (no longer just the usual time)", async () => {
