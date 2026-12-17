@@ -88,8 +88,9 @@ export function undatedQuarter(skip: { quarter: number; year: number } | null | 
   // 0187: Nasdaq's day calendar listing the company on a day after its newest report says the quarter is still ahead (KBH on
   // Dec 17, its usual day: listed Dec 22). Then it stays the next report through the window; null let the following
   // quarter's projection (March's Q1) take `next`.
+  // Review: never `late` either while that listing is ahead ("not confirmed" the day before Nasdaq's listed day reads as rescheduled).
   if (since >= 0 && since <= UNDATED_LAG_DAYS && !listed) return null;
-  return { ...skip, expected, ...(lastYear ? { lastYear, around: partOfMonth(lastYear) } : {}), ...(since > UNDATED_LAG_DAYS ? { late: true as const } : {}) };
+  return { ...skip, expected, ...(lastYear ? { lastYear, around: partOfMonth(lastYear) } : {}), ...(since > UNDATED_LAG_DAYS && !listed ? { late: true as const } : {}) };
 }
 
 /** 0123: a projected row this close after the newest report (and past the ±3-day off-by-one match) is that report. */

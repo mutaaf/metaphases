@@ -19,7 +19,8 @@ describe("undatedQuarter inside the lag window (0187)", () => {
       expect(u, today).toMatchObject({ quarter: 4, year: 2026, expected: "2026-12-17", lastYear: "2025-12-18", around: "mid-December" });
       expect(u?.late, today).toBeUndefined();
     }
-    expect(undatedQuarter(skip, KBH_REPORTED, "2026-12-21", undefined, true)).toMatchObject({ late: true });
+    expect(undatedQuarter(skip, KBH_REPORTED, "2026-12-21", undefined, true)?.late).toBeUndefined(); // review: listed ahead, never "not confirmed"
+    expect(undatedQuarter(skip, KBH_REPORTED, "2026-12-21")).toMatchObject({ late: true });
   });
   it("with no listing ahead, the window still says nothing (it may have just reported, with the feeds behind: 0182)", () => {
     expect(undatedQuarter(skip, KBH_REPORTED, "2026-12-17")).toBeNull();
@@ -111,6 +112,28 @@ describe("/api/ticker on the skipped quarter's usual day, Nasdaq listing it ahea
     seedWindow([{ d: "2026-12-16", h: "amc" }]); // yesterday: not ahead
     const r = await (await get(`/api/ticker/${SYM}`)).json() as any;
     expect(r.next.undated).toBeUndefined();
+  });
+});
+
+describe("listings that don't show the quarter ahead (0187 review)", () => {
+  it("a listing on the feed's own day is that row, not the skipped quarter", async () => {
+    seedWindow([{ d: "2027-03-22", h: "amc" }]);
+    const r = await (await get(`/api/ticker/${SYM}`)).json() as any;
+    expect(r.next.undated).toBeUndefined();
+  });
+  it("a before-the-open listing today, after the open (10:00 ET), is no longer ahead", async () => {
+    seedWindow([{ d: TODAY, h: "bmo" }]);
+    const r = await (await get(`/api/ticker/${SYM}`)).json() as any;
+    expect(r.next.undated).toBeUndefined();
+  });
+  it("an after-the-close listing today, at 10:00 ET, is still ahead", async () => {
+    seedWindow([{ d: TODAY, h: "amc" }]);
+    const r = await (await get(`/api/ticker/${SYM}`)).json() as any;
+    expect(r.next).toMatchObject({ quarter: 4, year: 2026, undated: true });
+  });
+  it("no cached window at all: the window goes quiet as 0182 had it", async () => {
+    const r = await (await get(`/api/ticker/${SYM}`)).json() as any;
+    expect(r.next).toMatchObject({ quarter: 1, year: 2027 });
   });
 });
 

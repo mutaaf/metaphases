@@ -47,7 +47,7 @@ import { dayCardData, dayCardInRange, dayCardSvg, dayLabel, isRealDay, SHARE_DAY
 import { unconfirmedRow } from "../shared/closedRows";
 import { periodEndOf, periodWords } from "../shared/quarterLabel";
 import { alreadyReported, daysApart, isDated, lookbackDays, LOOKBACK_DAYS, tickerShareTitle, tradingDaysSince, nqDate, passedQuarter, SAME_REPORT_AFTER, skippedQuarter, undatedQuarter } from "../shared/pending";
-import { beatRecord, estWord, JUST_DAYS, pendingLine, reportedCard, reportedLine, recordLine, reportOutcome, surprisePct, tickerShareDesc, type DayRow, type Outcome } from "../shared/reported";
+import { beatRecord, estWord, JUST_DAYS, pendingLine, reportedCard, reportedLine, recordLine, reportOutcome, sessionPassed, surprisePct, tickerShareDesc, type DayRow, type Outcome } from "../shared/reported";
 import { holdUnchecked, settleContested, shownSession } from "../shared/contestedTime";
 import { applyLeads, leadFor, LEAD_MEMO_DAYS, nasdaqSessionLeads, noteLead, type SessionLeads } from "../shared/sessionLead";
 import { applyMemos, contestsIn, dayStanding, memoCross, noteContests, windowCovered, XMEMO_DAYS, type XMemos } from "../shared/contestMemo";
@@ -2059,7 +2059,8 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   // ahead (GS: December quarter, feed's next is April's Q1): it's the next report, date not found yet. Never the projection.
   // 0187: Nasdaq's day calendar lists the company between its newest report and the feed's next row: the skipped quarter is
   // still ahead (KBH on its usual day, listed Dec 22), so it stays the next report inside undatedQuarter's lag window.
-  const skipListed = !!nextE && !!nqWin?.idx?.[symbol]?.some((l) => l.d > (reportedDates[0] ?? "") && l.d >= today && l.d < nextE.date);
+  const skipListed = !!nextE && !!nqWin?.idx?.[symbol]?.some((l) => l.d > (reportedDates[0] ?? "") && (l.d > today || (l.d === today && !sessionPassed(l.h, nowMin))) && l.d < nextE.date);
+  // Review: only a warm window can say so (the ticker path never builds one), so a cold colo still goes quiet in the lag window.
   const undatedSkip = skip && !nextE?.source && !skipRow && !pending && !companyDated && !skipContested && !reported && !duePending && !checking
     ? undatedQuarter(skip, reportedDates, today, sameQ?.d, skipListed) : null;
   // 0185: an early projection (below, before the report-day states) is the next report with no date.
