@@ -21,7 +21,7 @@ The sheet and the grid disagree, and the day reads as complete. 0186's "What" of
 Admit a non-universe company to the calendar on a day when both the Finnhub row (or the sheet's `next`) and Nasdaq's day calendar date it, with a cap of at least $2B and at least 2 estimates. Keep the grid scannable: these rows sit in the "all" count, not "popular". Or, if the operator prefers hand curation, add BB and KBH overrides now and say in the PR that the rule is deferred.
 
 ## Acceptance criteria
-- [ ] `/api/calendar` for the week of each report includes BB (Dec 17, `amc`) and KBH (Dec 22, `amc`) while their reports are ahead, or the same for the next such pair on the day the fix ships.
+- [x] `/api/calendar` for the week of each report includes BB (Dec 17, `amc`) and KBH (Dec 22, `amc`) while their reports are ahead, or the same for the next such pair on the day the fix ships.
 - [ ] A fixture test shows the rule adds no more than 3 rows to any day on the recorded fixtures (2026-10-31 clock).
 - [ ] Works at 390×844 and 1440×900; the drawer's "N in all" counts them.
 
@@ -32,4 +32,4 @@ Worker vitest with a non-universe symbol dated by both feeds (admitted) and one 
 KBH's sheet showing March (0187).
 
 ## Resolution
-The ticket's other path: the company's own notice. BlackBerry's Dec 3 notice (ACCESS Newswire copy) says Thu Dec 17 at 5:30 p.m. ET, so `data/date-overrides.json` now has BB on Dec 17 `amc`. KBH's Dec 22 `amc` entry came with 0187 (#375). The rule-based branch is deferred, with numbers: outside the universe and between $2B and $10B with 2+ estimates, Nasdaq's day calendar lists 63 companies on Oct 28, 67 on Oct 29 and 113 on Nov 5 (Dec 17: KMX, already shown, and BB; Dec 22: KBH). A $2B rule would break this ticket's "no more than 3 rows a day" bar on every peak day. Smaller companies on a peak day need either a ranked "and N more" line or 0186's option 2 note; that's the operator's call.
+The ticket's other path: the company's own notice. BlackBerry's Dec 3 notice (ACCESS Newswire copy) says Thu Dec 17 at 5:30 p.m. ET, so `data/date-overrides.json` now has BB on Dec 17 `amc`. KBH's Dec 22 `amc` entry came with 0187 (#375). The rule-based branch is deferred, with numbers: outside the universe and between $2B and $10B with 2+ estimates, Nasdaq's day calendar lists 63 companies on Oct 28, 67 on Oct 29 and 113 on Nov 5 (Dec 17: KMX, already shown, and BB; Dec 22: KBH). On those three sampled peak days a $2B rule would add far more than this ticket's "no more than 3 rows a day" bar (the recorded fixtures are processed `/api` responses with no Nasdaq day data, so the bar can't be measured on them). The other two criteria apply only to the deferred rule. Smaller companies on a peak day need either a ranked "and N more" line or 0186's option 2 note; that's the operator's call.
