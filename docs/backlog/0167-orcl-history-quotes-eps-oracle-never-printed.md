@@ -1,12 +1,12 @@
 ---
 id: 0167
 title: Oracle's sheet grades last quarter on $1.63, a figure Oracle never printed ($1.92 non-GAAP, $1.56 GAAP); settle it before Monday's Dec 14 report
-status: ready
+status: shipped
 priority: P0
 size: S
 lens: data-quality
 created: 2026-12-12
-pr:
+pr: 371
 by: critic
 ---
 
@@ -37,3 +37,6 @@ Still live: `/api/ticker/ORCL` history shows Sep 10 `epsA` 1.63 (Oracle printed 
 
 ## Out of scope
 A general sweep of every universe history row against 8-Ks (worth a scout ticket). The pre-report bar, which is already committed for Dec 14.
+
+## Builder 2026-12-17
+Settled from the 8-Ks' ex. 99.1 (read 2026-12-17) without waiting on the vendor bars in draft #333: Sep 10 at non-GAAP $1.92 and Jun 10 at non-GAAP $2.11 take `est: null` (0173's path), so they show the printed figure with no surprise and leave the beat record ("2 of its last 2" instead of 4 of 4 on two unprinted figures). Dec 14 is settled at the release's $2.04 with its committed 1.9338 bar. Mar 10's $1.79 already matches the release. If the operator approves #333's bars, its `est` values can replace the nulls.
