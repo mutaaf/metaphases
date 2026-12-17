@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker from "../../worker/index";
 import figuresFile from "../../data/settled-figures.json" with { type: "json" };
-import { validateFigures } from "../../shared/settledFigures";
+import { applySettledFigures, validateFigures } from "../../shared/settledFigures";
 import { tickerShareDesc } from "../../shared/reported";
 
 // 0167: Oracle's sheet graded its Sep 10 quarter on Nasdaq's $1.63, a figure the 8-K never prints (GAAP $1.56,
@@ -22,6 +22,17 @@ describe("data/settled-figures.json: ORCL (0167)", () => {
     expect(by("2026-06-10")).toMatchObject({ quarter: 4, year: 2026, eps: 2.11, est: null, rev: 19184000000, filing: "0001193125-26-265848", basis: "adjusted", currency: "USD" });
     expect(by("2026-03-10")).toBeUndefined();
     expect(validateFigures({ ORCL: FIGS.ORCL }, TODAY)).toEqual([]);
+  });
+
+  it("a Dec 14 calendar row carrying a vendor pair reads the release's $2.04 against the committed 1.9338", () => {
+    const [row] = applySettledFigures([{ s: "ORCL", d: "2026-12-14", h: "amc", eA: 1.97, eE: 1.93, pr: "n" } as any], { ORCL: FIGS.ORCL } as any, TODAY);
+    expect(row).toMatchObject({ eA: 2.04, eE: 1.9338, rA: 22089000000 });
+    expect(row.pr).toBeUndefined();
+  });
+
+  it("a Sep 10 calendar row with Nasdaq's $1.63 reads $1.92 with no estimate, so no verdict", () => {
+    const [row] = applySettledFigures([{ s: "ORCL", d: "2026-09-10", h: "amc", eA: 1.63, eE: 1.39, pr: "n" } as any], { ORCL: FIGS.ORCL } as any, TODAY);
+    expect(row).toMatchObject({ eA: 1.92, eE: null, rA: 19345000000 });
   });
 });
 
@@ -100,5 +111,16 @@ describe("0167 through the worker: Oracle's history quotes only figures its rele
     expect(read).not.toMatch(/\$1\.63|two sources report different figures/);
     expect(read).toMatch(/2 of its last 2/);
     expect(tickerShareDesc(r.profile?.name ?? "Oracle Corporation", r)).not.toMatch(/1\.63/);
+  });
+
+  it("a drifted feed pair for Dec 14 still reads the release's $2.04 against the committed bar (the entry pins it)", async () => {
+    const was = FH[0];
+    FH[0] = { ...was, actual: 1.97, estimate: 1.93 };
+    NQ[0] = { ...NQ[0], eps: 1.97 };
+    try {
+      const r = await json("/api/ticker/ORCL");
+      expect(row(r, "2026-12-14")).toMatchObject({ epsA: 2.04, epsE: 1.9338 });
+      expect(JSON.stringify(r.history)).not.toMatch(/1\.97/);
+    } finally { FH[0] = was; NQ[0] = { ...NQ[0], eps: 2.04 }; }
   });
 });
