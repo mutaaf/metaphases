@@ -1607,7 +1607,7 @@ async function calendar(url: URL, env: Env, ctx: ExecutionContext): Promise<Resp
   // 0127: last, so no later step (a past-row move, a hold) can blank it: a report day the company's 8-K settled.
   fixed = applySettledEvents(fixed, SETTLED, today);
   // 0184: and a row ahead the company hasn't dated takes the session its recent 8-Ks settled over the feed's placeholder.
-  fixed = applyFiledHabit(fixed, SETTLED, today);
+  fixed = applyFiledHabit(fixed, SETTLED, today, overrideCall(today));
   // 0185: a projection weeks before the company's usual day for that quarter isn't its report day: off the calendar.
   fixed = withoutEarly(fixed, SAME_Q, today);
   // 0139: and a report day whose EPS the company's release settled carries that figure, whatever this colo's feed said.
@@ -2755,6 +2755,9 @@ function projectedTimed(row: any, today: string): boolean {
  * cached day rows are the raw feed's, so their session for that report is the feed's guess, never evidence for the
  * day past moves are measured on.
  */
+/** 0189: the call time on each company's active date notice, for `applyFiledHabit`. */
+const overrideCall = (today: string) => (s: string): string | undefined => activeOverrides(OVERRIDES, today)[s]?.call;
+
 function sessionlessDated(symbol: string, today: string): boolean {
   const o = activeOverrides(OVERRIDES, today)[symbol];
   // 0127: unless the company's 8-K has since settled it.
@@ -2926,7 +2929,7 @@ async function dayShareRows(day: string, env: Env, ctx: ExecutionContext): Promi
   const past = await settlePast(base, today, ctx, false).catch(() => base);
   // 0184: the sessions the company's filings settled, as on the calendar (its 8-K for a report day, its habit for one ahead).
   // 0185: and never a projection weeks before the company's usual day for that quarter.
-  const settled = withoutEarly(applySettledFigures(applyFiledHabit(applySettledEvents(await oneRowInRange(past, day, day, today, ctx).catch(() => oneReportOneRow(past.filter((e) => e.d === day))), SETTLED, today), SETTLED, today), FIGURES, today, estCur), SAME_Q, today);
+  const settled = withoutEarly(applySettledFigures(applyFiledHabit(applySettledEvents(await oneRowInRange(past, day, day, today, ctx).catch(() => oneReportOneRow(past.filter((e) => e.d === day))), SETTLED, today), SETTLED, today, overrideCall(today)), FIGURES, today, estCur), SAME_Q, today);
   const byCap = (a: EarningsEvent, b: EarningsEvent) => (U[b.s]?.mc ?? 0) - (U[a.s]?.mc ?? 0);
   // 0109: every dated row counts, popular ones named first, so the unfurl's total is the drawer's "in all".
   const evs = settled.filter((e) => !unconfirmedRow(e, today)).sort((a, b) => (b.t ? 1 : 0) - (a.t ? 1 : 0) || byCap(a, b));

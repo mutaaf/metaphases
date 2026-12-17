@@ -30,7 +30,7 @@ const CASES = [
   { s: "GME", date: "2026-12-08", h: "", hour: undefined, q: 3, y: 2027, call: undefined, feedD: "2026-12-07", feedH: "", title: "GME reports Tue, Dec 8 · Metaphases" },
   { s: "GIS", date: "2026-12-17", h: "bmo", hour: undefined, q: 2, y: 2027, call: "8 a.m. CT", feedD: "2026-12-17", feedH: "bmo", title: "GIS reports Thu, Dec 17 before the open · Metaphases" },
   { s: "ACN", date: "2026-12-17", h: "bmo", hour: undefined, q: 1, y: 2027, call: "8:00 a.m. ET", feedD: "2026-12-17", feedH: "bmo", title: "ACN reports Thu, Dec 17 before the open · Metaphases" },
-  { s: "CTAS", date: "2026-12-17", h: "", hour: undefined, q: 2, y: 2027, call: "10:00 a.m. ET", feedD: "2026-12-17", feedH: "", title: "CTAS reports Thu, Dec 17 · Metaphases" },
+  { s: "CTAS", date: "2026-12-17", h: "", calH: "bmo", hour: undefined, q: 2, y: 2027, call: "10:00 a.m. ET", feedD: "2026-12-17", feedH: "", title: "CTAS reports Thu, Dec 17 · Metaphases" },
   { s: "FDS", date: "2026-12-17", h: "bmo", hour: undefined, q: 1, y: 2027, call: "9:00 a.m. ET", feedD: "2026-12-17", feedH: "bmo", title: "FDS reports Thu, Dec 17 before the open · Metaphases" },
 ] as const;
 // Finnhub's rows as production served them on 2026-12-06 (NKE on Dec 16, GME on Dec 7).
@@ -112,7 +112,10 @@ describe("0150 through the worker, with Nasdaq unread", () => {
         if (c.date < range[0] || c.date > range[1]) continue;
         const rows = r.events.filter((e: any) => e.s === c.s);
         expect(rows, c.s).toHaveLength(1);
-        expect(rows[0], c.s).toMatchObject({ d: c.date, h: c.h, o: FILE[c.s]?.source });
+        // 0189: a company date with no stated session takes the company's filed habit on the calendar, as its usual time
+        // (CTAS: every results 8-K at 8:31 a.m. ET). The notice itself still settles none (`overrideSession` above).
+        const calH = (c as { calH?: string }).calH;
+        expect(rows[0], c.s).toMatchObject({ d: c.date, h: calH ?? c.h, o: FILE[c.s]?.source, ...(calH ? { hs: "h" } : {}) });
         // NKE and GME: the feed's day is gone, not a duplicate.
         if (c.feedD !== c.date) expect(r.events.filter((e: any) => e.s === c.s && e.d === c.feedD), c.s).toHaveLength(0);
         expect(rows[0].hu, c.s).toBeUndefined();
