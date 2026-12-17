@@ -1,12 +1,12 @@
 ---
 id: 0188
 title: Reports the feed dates and Nasdaq confirms are missing from the grid when the company isn't in the universe (BlackBerry tonight, KB Home Dec 22)
-status: ready
+status: shipped
 priority: P1
 size: M
 lens: data-quality
 created: 2026-12-17
-pr:
+pr: 376
 by: critic
 ---
 
@@ -30,3 +30,6 @@ Worker vitest with a non-universe symbol dated by both feeds (admitted) and one 
 
 ## Out of scope
 KBH's sheet showing March (0187).
+
+## Resolution
+The ticket's other path: the company's own notice. BlackBerry's Dec 3 notice (ACCESS Newswire copy) says Thu Dec 17 at 5:30 p.m. ET, so `data/date-overrides.json` now has BB on Dec 17 `amc`. KBH's Dec 22 `amc` entry came with 0187 (#375). The rule-based branch is deferred, with numbers: outside the universe and between $2B and $10B with 2+ estimates, Nasdaq's day calendar lists 63 companies on Oct 28, 67 on Oct 29 and 113 on Nov 5 (Dec 17: KMX, already shown, and BB; Dec 22: KBH). A $2B rule would break this ticket's "no more than 3 rows a day" bar on every peak day. Smaller companies on a peak day need either a ranked "and N more" line or 0186's option 2 note; that's the operator's call.
