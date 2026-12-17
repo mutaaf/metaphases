@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import overridesFile from "../../data/date-overrides.json" with { type: "json" };
 import universe from "../../data/universe.json" with { type: "json" };
 import { overrideSession, validateOverrides, type DateOverrides } from "../../shared/dateOverrides";
+import { admitUntracked } from "../../shared/untrackedGate";
 import worker from "../../worker/index";
 
 // 0186: Winnebago (WGO, ~$871M) is below the universe floor and the untracked gate (0110: $10B, or $1B with $1B+
@@ -35,6 +36,11 @@ const get = async (path: string) => {
 describe("0186 WGO's company date", () => {
   it("WGO is outside the universe and too small for the untracked gate on its own", () => {
     expect("WGO" in U).toBe(false);
+    // $652M revenue estimate; Nasdaq's $871M cap, or no cap at all: the gate keeps it out without a company date.
+    expect(admitUntracked(651886532, 871e6, false)).toBe(false);
+    expect(admitUntracked(651886532, undefined, false)).toBe(false);
+    // The company date is what admits it (the control case: same row, override present).
+    expect(admitUntracked(651886532, 871e6, true)).toBe(true);
   });
 
   it("the entry is the company's: Dec 18 before the open, Q1 FY27, call 9:00 a.m. CT, and passes the gate", () => {
