@@ -1,0 +1,31 @@
+---
+id: 0197
+title: /api/health says nasdaq is ok while uncached sheets can't read past report dates
+status: ready
+priority: P1
+size: S
+lens: data-quality
+created: 2026-12-18
+pr:
+by: scout
+---
+
+## Why
+At 02:40 UTC on 2026-12-18 `/api/health` reported `nasdaq ok:true` (28 ms) while `/api/ticker/DRI` answered with the warning "Past report dates unavailable — reaction history skipped." The same thing ran for an hour on Dec 18 in Builder 0181's sweep (47 of 68 sheets warned). The probe (`worker/index.ts`, `health()`) reads `earnings-surprise` for AAPL only, and AAPL is almost always cached, so the one signal the agents and the operator use to spot a broken upstream (common.md preflight step 4) stays green while the reaction history, the beat record and the past sessions are silently gone for most companies. Focus (1): no failure shown as a fact, and none hidden from the people watching.
+
+## What
+- Replace the AAPL-only nasdaq probe with a cache-bypassing read of a rotating symbol (pick from `universe` by the five-minute bucket, so a single hot symbol can't mask an outage), still inside the existing five-minute `cached()` wrapper and one subrequest.
+- Add `nasdaq_sheets` to `sources` (or an `ok:false` with a plain `error`) when the last N uncached sheet reads in this colo hit the "Past report dates unavailable" path. Keep it a count in a memo, never a stored log.
+- Files: `worker/index.ts` (`health`, the sheet path that sets the warning), `tests/unit/` health test.
+
+## Acceptance criteria
+- [ ] With the Nasdaq stub returning 503 for every symbol except AAPL, `/api/health` reports `nasdaq ok:false` with a short error, and a 503 status as for other sources.
+- [ ] With Nasdaq healthy it reports ok and still makes at most one extra subrequest per five minutes.
+- [ ] No new runtime host and no key.
+- [ ] No user-facing UI change. At 390×844 and 1440×900 the calendar and sheets look identical (screenshot attached).
+
+## Test plan
+Worker unit test for `health()` with a fetch stub: Nasdaq 503 for a rotating symbol, 200 for AAPL → `ok:false`; all 200 → `ok:true`.
+
+## Out of scope
+Fixing Nasdaq itself, or caching failures longer (0043 covers degraded sheets).
