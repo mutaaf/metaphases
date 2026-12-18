@@ -1,5 +1,6 @@
 import { currencyName, epsIn } from "./currency";
 import { epsVerdict, vsExpected } from "./compare";
+import { tradingDaysSince } from "./pending";
 import type { Reaction, TickerResponse } from "./types";
 
 /**
@@ -46,7 +47,15 @@ export const NOT_GRADED_WHY = "Not graded yet: we're waiting for a second source
  * 0087: the sheet's "Just reported" Result cell. Never a bare "—": an actual that isn't judged yet, or has no estimate,
  * says so. `tone` is "pos"/"neg" for a beat/miss by a clear margin.
  */
-export function justResult(j: { epsA: number | null; epsE: number | null; nE?: number; nA?: number | null; reit?: boolean; ac?: string; same?: "nasdaq"; ob?: 1 }): { text: string; tone: "" | "pos" | "neg"; why?: string } {
+/**
+ * 0190: a report still bare this many trading days after its day isn't "not in yet": the release is out, and our sources
+ * answered without its figures. Nasdaq's history lags a day at most (0087), so two trading days means they aren't coming.
+ */
+export const FIGURES_LATE_DAYS = 2;
+export const figuresLate = (date: string, today: string) => !!date && date < today && tradingDaysSince(date, today) >= FIGURES_LATE_DAYS;
+export const FIGURES_NOT_FOUND_WHY = "We couldn't find this report's figures in our sources. The company's release has them; we don't fill them in from anywhere else or guess.";
+
+export function justResult(j: { epsA: number | null; epsE: number | null; nE?: number; nA?: number | null; reit?: boolean; ac?: string; same?: "nasdaq"; ob?: 1 }, late = false): { text: string; tone: "" | "pos" | "neg"; why?: string } {
   const jv = epsVerdict({ eA: j.epsA, eE: j.epsE, nE: j.nE, nA: j.nA, reit: j.reit, ac: j.ac, same: j.same, ob: j.ob });
   if (jv.fx) return { text: "Other currency", tone: "" }; // 0140
   const s = jv.pct;
@@ -55,7 +64,7 @@ export function justResult(j: { epsA: number | null; epsE: number | null; nE?: n
   const tone = s == null || flat ? "" : s > 0 ? "pos" : "neg";
   if (jv.v === "not-comparable") return { text: "Different basis", tone: "" };
   if (jv.v) return { text: flat ? "In line with the estimate" : s == null ? (jv.v === "beat" ? "Above the estimate" : "Below the estimate") : s > 0 ? `Beat by ${s.toFixed(0)}%` : `Missed by ${Math.abs(s).toFixed(0)}%`, tone };
-  if (j.epsA == null) return { text: "Figures not in yet", tone: "" };
+  if (j.epsA == null) return late ? { text: "Figures not found", tone: "", why: FIGURES_NOT_FOUND_WHY } : { text: "Figures not in yet", tone: "" };
   if (jv.pending) return { text: "Not graded yet", tone: "", why: NOT_GRADED_WHY };
   return { text: "No estimate to compare", tone: "" };
 }
@@ -190,7 +199,8 @@ const onDay = (d: string, today: string) => (d === today ? `today (${longDay(d)}
 export function reportedLine(name: string, r: { date: string; session: string; quarter: number; epsE: number | null; epsA: number | null; nE?: number; nA?: number | null; reit?: boolean; /** 0140: the actual's currency when it isn't the estimate's. */ ac?: string; /** 0141: Nasdaq's own pair (0094). */ same?: "nasdaq"; /** 0158: see TickerResponse.justReported.ob. */ ob?: 1 }, today: string, fmt: (v: number) => string, actFmt: (v: number) => string = fmt): string {
   const when = [onDay(r.date, today), WHEN[r.session] ?? ""].filter(Boolean).join(" ");
   const head = `${name} reported Q${r.quarter} ${when}`;
-  if (r.epsA == null) return `${head}; the per-share result isn't in our data yet.`;
+  // 0190: two trading days on, the figures aren't late: our sources answered without them.
+  if (r.epsA == null) return figuresLate(r.date, today) ? `${head}; we couldn't find its per-share result in our sources, so check the company's release for it.` : `${head}; the per-share result isn't in our data yet.`;
   // 0140: a currency difference, not a basis one: each figure in its own currency, and no beat or miss.
   if (r.ac !== undefined) return `${head}: ${actFmt(r.epsA)} a share, in ${currencyName(r.ac)}.${r.epsE != null ? ` The ${fmt(r.epsE)} estimate is in US dollars, so the two aren't compared and we don't call it a beat or a miss.` : ""}`;
   const j = epsVerdict({ eA: r.epsA, eE: r.epsE, nE: r.nE, nA: r.nA, reit: r.reit, same: r.same, ob: r.ob });

@@ -1,12 +1,12 @@
 ---
 id: 0190
 title: Toro reported on Dec 16 before the open, and a day and a half later its sheet still says "Figures not in yet"
-status: ready
+status: shipped
 priority: P0
 size: M
 lens: data-quality
 created: 2026-12-17
-pr:
+pr: 384
 by: critic
 ---
 
