@@ -190,6 +190,15 @@ export const actualsSplit = (a: number | null | undefined, b: number | null | un
  * is never set out as a like-for-like change. `otherEpsA` (0152 a) is Nasdaq's actual for that quarter when the history
  * row carries the feed's pair instead (0147's split), so the second figure is still named.
  */
+/** 0194: the next estimate when last quarter's figure is the release's reported (GAAP) EPS, which isn't on the estimate's
+ *  basis (NTRS: $3.40 with one-time gains in it, against an estimate that leaves them out): stated, never compared. */
+export function readEstimateOffBasis(name: string, epsE: number | null | undefined, lastA: number | null | undefined): string | null {
+  if (epsE == null || !Number.isFinite(epsE)) return null;
+  const head = `Wall Street expects ${epsIn(epsE, "USD")} a share for the next report.`;
+  if (lastA == null || !Number.isFinite(lastA)) return head;
+  return `${head} Last quarter's ${epsIn(lastA, "USD")} is the figure ${name}'s release prints, which may not be on the same basis as that estimate (one-off items can be in one and not the other), so we don't compare the two.`;
+}
+
 export function readEstimate(name: string, epsE: number | null | undefined, c: Currency | null | undefined, lastUsdEpsA: number | null | undefined, historyEpsA?: number | null, otherEpsA?: number | null): string | null {
   if (epsE == null || !Number.isFinite(epsE)) return null;
   if (!isUsd(c)) return `Wall Street expects ${epsIn(epsE, c)} a share. That's in ${currencyName(c)}, the currency ${name} reports in, so don't compare it with the US-dollar share price.`;

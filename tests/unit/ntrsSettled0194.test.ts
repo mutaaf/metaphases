@@ -3,6 +3,7 @@ import worker from "../../worker/index";
 import figuresFile from "../../data/settled-figures.json" with { type: "json" };
 import { applySettledFigures, validateFigures } from "../../shared/settledFigures";
 import { tickerShareDesc } from "../../shared/reported";
+import { readEstimate, readEstimateOffBasis } from "../../shared/currency";
 
 // 0194: Northern Trust reports Jan 21. Its sheet's history quoted the feed's $3.19 for Q3 2026 (Oct 21) against $2.9085,
 // a 9.7% beat, and the Read said "versus $3.19 last quarter". The 8-K's ex. 99.1 prints "net income per diluted common
@@ -100,8 +101,10 @@ describe("0194 through the worker: Northern Trust's history never quotes $3.19",
       expect(q3.surprisePct ?? null).toBeNull();
       if (up) expect(q3.date).toBe("2026-10-21");
       const read = (r.read as string[]).join(" ");
-      expect(read).toMatch(/\$3\.13 a share/);
-      expect(read).toMatch(/\$3\.40 last quarter/);
+      expect(read).toMatch(/\$3\.13 a share for the next report/);
+      // Review: $3.40 is GAAP with one-time gains in it; the feed's $3.13 bar leaves them out, so never "versus $3.40".
+      expect(read).toMatch(/Last quarter's \$3\.40 is the figure Northern Trust Corporation's release prints/);
+      expect(read).not.toMatch(/versus \$3\.40/);
       expect(JSON.stringify(r)).not.toMatch(/3\.19\b|2\.9085|9\.6785/);
       // The other three quarters keep their pairs (out of scope; listed in the entry's note); the record counts only them.
       expect(r.beatRate).toMatchObject({ total: 3 });
@@ -116,5 +119,16 @@ describe("0194: the calendar route, not just applySettledFigures", () => {
     const e = (r.events as any[]).find((x) => x.s === "NTRS" && x.d === "2026-10-21");
     expect(e).toMatchObject({ eA: 3.4, eE: null, rA: 2302100000 });
     expect(JSON.stringify(e)).not.toMatch(/3\.19\b|2\.9085/);
+  });
+});
+
+describe("0194 review: readEstimateOffBasis", () => {
+  it("states the next bar and last quarter's printed figure without comparing them", () => {
+    expect(readEstimateOffBasis("Northern Trust", 3.1339, 3.4)).toBe("Wall Street expects $3.13 a share for the next report. Last quarter's $3.40 is the figure Northern Trust's release prints, which may not be on the same basis as that estimate (one-off items can be in one and not the other), so we don't compare the two.");
+    expect(readEstimateOffBasis("Northern Trust", 3.1339, null)).toBe("Wall Street expects $3.13 a share for the next report.");
+    expect(readEstimateOffBasis("Northern Trust", null, 3.4)).toBeNull();
+  });
+  it("an adjusted settled entry (FITB) still compares like for like", () => {
+    expect(readEstimate("Fifth Third", 1.2412, "USD", 1.13)).toMatch(/versus \$1\.13 last quarter/);
   });
 });
