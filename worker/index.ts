@@ -20,7 +20,7 @@ import { storyKidsRecapSvg, storyKidsSvg, storyMacroSvg, storyMoodSvg, storyTick
 import { moodPlain, whatTheyDo, whenPlain } from "../shared/plain";
 import { handleAi } from "./ai";
 import { handleSupport, type KvLike } from "./support";
-import { actualCurrency, actualsSplit, revenueActualOff, epsIn, estimateCurrency, isUsd, readEstimate, reportingCurrency, tagActualCurrency } from "../shared/currency";
+import { actualCurrency, actualsSplit, revenueActualOff, epsIn, estimateCurrency, isUsd, readEstimate, readEstimateOffBasis, reportingCurrency, tagActualCurrency } from "../shared/currency";
 import { currencyBreak, dropsPb, sanitizeMetric, withoutOff } from "../shared/currencyBreak";
 import { companyCurrencyPairs, periodEnd, rateOn } from "../shared/adrPairs";
 import { ADS_SHARES, adsMemoEntry, adsMemoKey, fromAdsMemo, mergeAdsMemo, onAdsBasis, restoreAdsReports, type AdsMemo } from "../shared/adsBasis";
@@ -93,6 +93,8 @@ const FISCAL = fiscalFile as unknown as FiscalChanges;
 const SETTLED = settledFile as unknown as SettledSessions;
 /** 0139: report EPS settled from the company's own release. */
 const FIGURES = figuresFile as unknown as SettledFigures;
+/** 0194 review: feed rows a settled reported (GAAP) figure with no bar replaced: The Read never compares them with the next bar. */
+const OFF_BASIS_FEED = new WeakSet<object>();
 /** 0148 bounce 1: settled past days, the same on every colo (read at call time: tests swap the rows in). */
 const SETTLED_DAYS = settledDaysFile as unknown as SettledDaysFile;
 /** 0185: the day each company reported the same quarter last year (`npm run sameq`), for rows the calendar can't check live. */
@@ -1750,8 +1752,8 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   const cal: any[] = companyRows(symbol, upcoming?.earningsCalendar ?? [], today);
   // 0152 review: a dollar report the release settled is that pair in the feed's own rows too, so the paths that read
   // them (Nasdaq down: `stock/earnings`; Nasdaq not listing it yet: the `symbol=` row) never quote EIX's $0.14.
-  for (const f of listOf(surprises)) { const s = settledDollarPair(FIGURES, symbol, today, { quarter: f.quarter, year: f.year }); if (s) Object.assign(f, { actual: s.eps, estimate: s.est, surprisePercent: s.est != null && s.est !== 0 ? ((s.eps - s.est) / Math.abs(s.est)) * 100 : null }); }
-  for (const r of cal) { const s = typeof r?.date === "string" && r.date <= today ? settledDollarPair(FIGURES, symbol, today, { date: r.date }) : undefined; if (s) Object.assign(r, { epsActual: s.eps, epsEstimate: s.est }); }
+  for (const f of listOf(surprises)) { const s = settledDollarPair(FIGURES, symbol, today, { quarter: f.quarter, year: f.year }); if (s) { Object.assign(f, { actual: s.eps, estimate: s.est, surprisePercent: s.est != null && s.est !== 0 ? ((s.eps - s.est) / Math.abs(s.est)) * 100 : null }); if (s.basis === "reported" && s.est === null) OFF_BASIS_FEED.add(f); } }
+  for (const r of cal) { const s = typeof r?.date === "string" && r.date <= today ? settledDollarPair(FIGURES, symbol, today, { date: r.date }) : undefined; if (s) { Object.assign(r, { epsActual: s.eps, epsEstimate: s.est }); if (s.basis === "reported" && s.est === null) OFF_BASIS_FEED.add(r); } }
   // 0127: a report day the company's 8-K settled reads that session first, whatever the row or the habit says.
   const settledOn = (date: string | undefined) => settledHour(SETTLED, symbol, date, today);
   // 0080: figures on a past day the company's report history says it never reported on (PATH, Nov 12) aren't a
@@ -2093,6 +2095,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   const history: Reaction[] = [];
   // 0058: each row's actual as Finnhub reports it (the company's measure, the basis of Finnhub's upcoming estimate).
   const fhActual = new Map<Reaction, number | null>();
+  const offBasisLast = new Set<Reaction>(); // 0194: settled reported rows with no bar: no "versus last quarter" in The Read
   const nqSplitActual = new Map<Reaction, number>(); // 0152 (a): Nasdaq's actual where 0147 put the feed's pair in its place
   const keep = (h: Reaction, fa: unknown) => { fhActual.set(h, typeof fa === "number" && Number.isFinite(fa) ? fa : null); return h; };
   const reportedOn = (r: any) => { const [mm, dd, yy] = String(r.dateReported).split("/"); return `${yy}-${(mm ?? "").padStart(2, "0")}-${(dd ?? "").padStart(2, "0")}`; };
@@ -2203,7 +2206,11 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
       sameRows.delete(h); nasdaqOnly.delete(h); // review: the replaced row is no evidence for 0096's basis test
       const { basis: _b, ...rest } = h as Reaction & { basis?: "differs" };
       const hp = printedOf(filedH); // 0162: the release's printed figure beside the graded one (the row's title says it)
-      history.push(keep(judgeReaction({ ...rest, epsE: filedH.est, epsA: filedH.eps, surprisePct: surprisePct(filedH.est, filedH.eps), ...(hp ? { printed: hp.printed, excludes: hp.excludes } : {}) } as Reaction, null, reit, undefined, true), filedH.eps));
+      const settledRow = keep(judgeReaction({ ...rest, epsE: filedH.est, epsA: filedH.eps, surprisePct: surprisePct(filedH.est, filedH.eps), ...(hp ? { printed: hp.printed, excludes: hp.excludes } : {}) } as Reaction, null, reit, undefined, true), filedH.eps);
+      // 0194 review: a reported (GAAP) figure with no bar on its basis isn't on the feed estimate's basis (NTRS: $3.40 holds
+      // one-time gains; the feed's $3.13 next bar excludes them), so The Read never sets the two side by side.
+      if (filedH.basis === "reported" && filedH.est === null) offBasisLast.add(settledRow);
+      history.push(settledRow);
       return;
     }
     if (nqSplitA != null && Number.isFinite(nqSplitA)) nqSplitActual.set(h, nqSplitA);
@@ -2230,7 +2237,9 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
       // 0053: never the feed's fiscal year ("Q3 2027" for a quarter HD calls fiscal 2026), and Finnhub's `period` is a
       // calendar quarter-end for offset fiscal years, so with Nasdaq unreachable a row is named by its number alone.
       const label = f.quarter ? `Q${f.quarter}` : `Quarter to ${String(f.period).slice(0, 7)}`; // never a bare YYYY-MM-DD
-      history.push(keep(judgeReaction({ date: label, session: "", period: label, epsE: f.estimate, epsA: f.actual, surprisePct: f.surprisePercent, move: null } as Reaction, null, reit), f.actual));
+      const row = keep(judgeReaction({ date: label, session: "", period: label, epsE: f.estimate, epsA: f.actual, surprisePct: f.surprisePercent, move: null } as Reaction, null, reit), f.actual);
+      if (OFF_BASIS_FEED.has(f)) offBasisLast.add(row);
+      history.push(row);
     }
   }
   // A print reported in the last ~40 days might be on Finnhub's calendar before Nasdaq's table catches up.
@@ -2238,7 +2247,9 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   if (usd && lastE && lastE.epsActual != null && !history.some((h) => h.date === lastE.date || isLast(h.date)) && !(reported && Math.abs(daysApart(reported.date, lastE.date)) <= 3)) {
     const session: Session = ownSession(lastE);
     const est = lastSnap ?? lastE.epsEstimate;
-    history.unshift(keep(judgeReaction({ date: lastE.date, session, period: periodOf(lastE.quarter, lastE.year, lastE.date), epsE: est, epsA: lastE.epsActual, surprisePct: est ? ((lastE.epsActual - est) / Math.abs(est)) * 100 : null, move: reactionMove(session, lastE.date, closeOn) } as Reaction, null, reit), lastE.epsActual));
+    const row = keep(judgeReaction({ date: lastE.date, session, period: periodOf(lastE.quarter, lastE.year, lastE.date), epsE: est, epsA: lastE.epsActual, surprisePct: est ? ((lastE.epsActual - est) / Math.abs(est)) * 100 : null, move: reactionMove(session, lastE.date, closeOn) } as Reaction, null, reit), lastE.epsActual);
+    if (OFF_BASIS_FEED.has(lastE)) offBasisLast.add(row);
+    history.unshift(row);
   }
 
   // 0039: the report that's out heads the history until Nasdaq lists it. Non-dollar figures stay off the
@@ -2512,6 +2523,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     // 0157: last quarter is the report just out, whose figure isn't in yet: no comparison with an older one.
     : unlisted ? readEstimate(name, estNext?.epsEstimate, currency, null)
       ?? (estNext?.epsEstimate != null && Number.isFinite(estNext.epsEstimate) ? `Wall Street expects ${epsIn(estNext.epsEstimate, currency)} a share for the next report.` : null)
+    : history[0] && offBasisLast.has(history[0]) && !pending ? readEstimateOffBasis(name, estNext?.epsEstimate, history[0].epsA)
     : readEstimate(name, pending ? pending.eE : estNext?.epsEstimate, currency, history[0] ? fhActual.get(history[0]) ?? (reportCur ? history[0].epsA : null) : null, history[0] && !history[0].cur ? history[0].epsA : null, history[0] ? nqSplitActual.get(history[0]) : null);
   // 0149: an estimate on another basis from the company's headline EPS (Chewy: GAAP vs adjusted) says so, every time.
   const estBasisOf = !ffo && !duePending && !checking ? estimateBasis(EPS_BASIS, symbol) : undefined;

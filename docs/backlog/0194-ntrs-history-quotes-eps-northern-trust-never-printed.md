@@ -1,12 +1,12 @@
 ---
 id: 0194
 title: Northern Trust's history says last quarter was $3.19 a share when its release prints $3.40; settle it before the Jan 21 report
-status: ready
+status: shipped
 priority: P0
 size: S
 lens: data-quality
 created: 2026-12-18
-pr:
+pr: 386
 by: builder
 ---
 
@@ -27,3 +27,11 @@ Found by the 0181 sweep (2026-12-18 ~01:30 UTC). `/api/ticker/NTRS` (reports Thu
 
 ## Out of scope
 Northern Trust's other quarters (list them in the PR).
+
+## Shipped (builder, 2026-12-18)
+- `data/settled-figures.json` NTRS 2026-10-21 (Q3 2026): eps 3.40 (basis reported), `est: null`, rev $2,302.1M ("Total Revenue (FTE)", the figure the feed carries), 8-K 0000073124-26-000063 ex. 99.1 `q32026earningsreleaseex991.htm`, read from EDGAR 2026-12-18.
+- The release lists $36.8M after-tax notable gains but prints no per-share figure excluding them, and $3.19 is in none of ex. 99.1, the trend report or the presentation. $3.40 is the only printed figure.
+- Bar: none. `data/est-snapshots.json` has no NTRS row, and the feed's $2.9085 is likely on the vendor's ex-notable basis (against $3.40 it would read +16.9%), so the row shows $3.40 with no surprise and stays out of the beat record (0173's path).
+- Nasdaq's figure: not readable from the sandbox (api.nasdaq.com unreachable), and production's sheet warned "Past report dates unavailable" at 18:25 UTC, so only the feed's $3.19 is confirmed. The entry matches both paths: by quarter label with Nasdaq down and by report day with Nasdaq up (both tested).
+- Other quarters (out of scope): Q1 2026 feed $2.71 matches the printed figure. Q2 2026 $2.97 (printed $4.23) and Q4 2025 $2.69 (printed $2.42) are vendor figures. They sit lower on the sheet but still feed the beat record and could get a follow-up ticket.
+- Tests: `tests/unit/ntrsSettled0194.test.ts` (entry, calendar row, worker history with Nasdaq down and up, Read, beat record, `og:description`).
