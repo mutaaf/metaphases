@@ -1750,7 +1750,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   const cal: any[] = companyRows(symbol, upcoming?.earningsCalendar ?? [], today);
   // 0152 review: a dollar report the release settled is that pair in the feed's own rows too, so the paths that read
   // them (Nasdaq down: `stock/earnings`; Nasdaq not listing it yet: the `symbol=` row) never quote EIX's $0.14.
-  for (const f of listOf(surprises)) { const s = settledDollarPair(FIGURES, symbol, today, { quarter: f.quarter, year: f.year }); if (s) Object.assign(f, { actual: s.eps, estimate: s.est }); }
+  for (const f of listOf(surprises)) { const s = settledDollarPair(FIGURES, symbol, today, { quarter: f.quarter, year: f.year }); if (s) Object.assign(f, { actual: s.eps, estimate: s.est, surprisePercent: s.est != null && s.est !== 0 ? ((s.eps - s.est) / Math.abs(s.est)) * 100 : null }); }
   for (const r of cal) { const s = typeof r?.date === "string" && r.date <= today ? settledDollarPair(FIGURES, symbol, today, { date: r.date }) : undefined; if (s) Object.assign(r, { epsActual: s.eps, epsEstimate: s.est }); }
   // 0127: a report day the company's 8-K settled reads that session first, whatever the row or the habit says.
   const settledOn = (date: string | undefined) => settledHour(SETTLED, symbol, date, today);

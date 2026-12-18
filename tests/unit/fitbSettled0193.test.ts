@@ -37,7 +37,8 @@ const env = { FINNHUB_API_KEY: "k", FRED_API_KEY: "k", ASSETS: { fetch: async ()
 let waits: Promise<unknown>[] = [];
 const ctx = { waitUntil: (p: Promise<unknown>) => { waits.push(p); }, passThroughOnException() {} } as any;
 // The feed's quarters as production served them on Dec 18 (/api/ticker/FITB history: 0.95/0.9637, 0.85/0.966, 0.84/0.6218, 1.10/1.0143).
-const fh = (period: string, quarter: number, year: number, actual: number, estimate: number | null) => ({ period, quarter, year, actual, estimate, surprisePercent: null, symbol: "FITB" });
+// surprisePercent as the feed serves it (production's Q3 row kept -1.4216 beside the settled $1.13 until the fix/ follow-up).
+const fh = (period: string, quarter: number, year: number, actual: number, estimate: number | null) => ({ period, quarter, year, actual, estimate, surprisePercent: estimate ? Math.round(((actual - estimate) / Math.abs(estimate)) * 1e6) / 1e4 : null, symbol: "FITB" });
 const FH: any[] = [fh("2026-09-30", 3, 2026, 0.95, 0.9637), fh("2026-06-30", 2, 2026, 0.85, 0.966), fh("2026-03-31", 1, 2026, 0.84, 0.6218), fh("2025-12-31", 4, 2025, 1.1, 1.0143)];
 // Nasdaq's history shape, for the "Nasdaq up" path. It couldn't be read on Dec 18 (503), so these mirror the feed's pairs
 // on Fifth Third's report days (settled-sessions.json); the test is that the settled figure wins whatever Nasdaq says.
