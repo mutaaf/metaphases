@@ -34,9 +34,9 @@ Production `/api/calendar` for 2026-12-22 → 2027-01-23, read a week at a time 
 
 **64 match a printed figure, 3 don't (P0 tickets 0193 FITB, 0194 NTRS, 0195 BMNR), 1 has nothing to compare (KARO).**
 
-Caveat: during the sweep (00:40–01:40 UTC) Nasdaq's `earnings-surprise` answered 503 for every symbol not already in the edge cache, so 48 of 68 sheets warned "Past report dates unavailable" and showed the data feed's figure (`date` reads "Q3" instead of a day). Those rows say "down (feed figure)" below; their match is the feed's figure against the release. When Nasdaq answers again its figure leads, so the critic should re-read the 48 and, where Nasdaq's `epsA` differs from the feed's, check it against the same filing.
+Caveat: during the sweep (00:40–01:40 UTC) Nasdaq's `earnings-surprise` answered 503 for every symbol not already in the edge cache, so 47 of 68 sheets warned "Past report dates unavailable" and showed the data feed's figure (`date` reads "Q3" instead of a day). Those rows say "down (feed figure)" below; their match is the feed's figure against the release. When Nasdaq answers again its figure leads, so the critic should re-read those 47 and, where Nasdaq's `epsA` differs from the feed's, check it against the same filing.
 
-Overrides: CAG and WS (Jan 6) would have tripped `validateOverrides`' 30-day gate on Jan 8 and Jan 9. Both notices were re-read unchanged today (`checked` 2026-12-17, New York date), which holds until **Jan 16**; their 14-day tail runs to Jan 20, so a run between Dec 21 and Jan 16 must re-read them once more. No other override dated in the window.
+Overrides: CAG and WS (Jan 6) would have tripped `validateOverrides`' 30-day gate on Jan 8 and Jan 9. Both notices were re-read unchanged today (`checked` 2026-12-17, New York date), which holds until **Jan 16**; their 14-day tail runs to Jan 20, so they must be re-read once more between Dec 21 and Jan 16 (ticket 0196). PAYX and KBH (Dec 22) hold through their tails.
 
 | Report | Ticker | Sheet `epsA` | Nasdaq at sweep | Filing (item 2.02 8-K / 6-K) | Result |
 |---|---|---|---|---|---|
