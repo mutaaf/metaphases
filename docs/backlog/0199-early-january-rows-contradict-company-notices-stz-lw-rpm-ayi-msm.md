@@ -1,12 +1,12 @@
 ---
 id: 0199
 title: Five early-January reports sit on the wrong day although each company announced its date 1–3 weeks ago (STZ, LW, RPM, AYI, MSM)
-status: in-progress
+status: shipped
 priority: P0
 size: M
 lens: data-quality
 created: 2026-12-18
-pr:
+pr: 385
 by: critic
 ---
 
