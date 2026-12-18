@@ -47,7 +47,8 @@ describe("0153 company-announced dates, members or not", () => {
       expect(FILE[c.s].hour).toBe(c.hour);
       expect(overrideSession(FILE[c.s])).toBe(c.h);
       expect(FILE[c.s].source).toMatch(/^https:\/\//);
-      expect(validateOverrides({ [c.s]: FILE[c.s] }, today)).toEqual([]);
+      // A re-read stamps `checked` later than this file's day; gate on whichever is later (as announcedDecemberOverrides does).
+      expect(validateOverrides({ [c.s]: FILE[c.s] }, FILE[c.s].checked > today ? FILE[c.s].checked : today)).toEqual([]);
     });
 
     it(`${c.s}: the sheet's row is the company's; the share title is firm`, () => {
