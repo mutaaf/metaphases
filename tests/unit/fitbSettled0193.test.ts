@@ -61,6 +61,11 @@ beforeEach(() => {
       if (url.searchParams.get("symbol")) return new Response(JSON.stringify({ earningsCalendar: [
         { symbol: "FITB", date: "2027-01-19", hour: "bmo", quarter: 4, year: 2026, epsEstimate: 1.2412, epsActual: null, revenueEstimate: 3490843155, revenueActual: null },
       ] }));
+      // The range call: the feed's Oct 19 row as tests/fixtures/calendar-2026-10.json recorded it ($0.95 against $0.9637).
+      const from = url.searchParams.get("from") ?? "", to = url.searchParams.get("to") ?? "";
+      if (from <= "2026-10-19" && "2026-10-19" <= to) return new Response(JSON.stringify({ earningsCalendar: [
+        { symbol: "FITB", date: "2026-10-19", hour: "bmo", quarter: 3, year: 2026, epsEstimate: 0.9637, epsActual: 0.95, revenueEstimate: 3405784763, revenueActual: 3284000000 },
+      ] }));
       return new Response(JSON.stringify({ earningsCalendar: [] }));
     }
     if (url.pathname.endsWith("/stock/earnings")) return new Response(JSON.stringify(FH));
@@ -102,4 +107,13 @@ describe("0193 through the worker: Fifth Third's history never quotes $0.95", ()
       expect(tickerShareDesc(r.profile?.name ?? "Fifth Third Bancorp", r)).not.toMatch(/0\.95/);
     });
   }
+});
+
+describe("0193 review: the calendar route, not just applySettledFigures", () => {
+  it("/api/calendar's Oct 19 row through the worker reads $1.13 with no bar, never $0.95", async () => {
+    const r = await json("/api/calendar?from=2026-10-19&to=2026-10-19");
+    const e = (r.events as any[]).find((x) => x.s === "FITB" && x.d === "2026-10-19");
+    expect(e).toMatchObject({ eA: 1.13, eE: null, rA: 3284000000 });
+    expect(JSON.stringify(e)).not.toMatch(/0\.95\b|0\.9637/);
+  });
 });
