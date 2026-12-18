@@ -1,7 +1,7 @@
 ---
 id: 0193
 title: Fifth Third's history says last quarter was $0.95 a share when its release prints $0.90 reported and $1.13 adjusted; settle it before the Jan 19 report
-status: ready
+status: in-progress
 priority: P0
 size: S
 lens: data-quality
@@ -27,3 +27,11 @@ Found by the 0181 sweep (2026-12-18 ~01:30 UTC). `/api/ticker/FITB` (reports Tue
 
 ## Out of scope
 Fifth Third's other quarters (list them in the PR as matches or not).
+
+## Shipped (builder, 2026-12-18)
+- `data/settled-figures.json` FITB 2026-10-19 (Q3 2026): eps 1.13 (adjusted), `est: null`, rev $3,284M ("Total revenue (FTE)", the same figure the feed carries), 8-K 0000035527-26-000229 ex. 99.1 `q32026earningsrelease.htm`, read from EDGAR on 2026-12-18 UTC (stamped `checked` 2026-12-17, New York's date). The exhibit prints "Reported EPS of $0.90; adjusted EPS (a) of $1.13 excludes $0.23 of certain items"; $0.95 is neither.
+- Basis: adjusted. The feed's $1.24 Q4 consensus sits by the adjusted run-rate ($1.02, $1.13), not the reported one ($0.83, $0.90).
+- Bar: none. `data/est-snapshots.json` has no FITB row, and against $1.13 the feed's $0.9637 would turn a 1.4% miss into a 17% beat, so the row shows $1.13 with no surprise and leaves the beat record (0173's path).
+- Nasdaq's figure: not readable from the sandbox (api.nasdaq.com unreachable) and production's sheet still warned "Past report dates unavailable" at 03:25 UTC, so only the feed's $0.95 is confirmed. The entry matches either path: by quarter label with Nasdaq down, by report day with Nasdaq up (both tested).
+- Other quarters (out of scope, all vendor figures): Q2 2026 feed $0.85 (release: reported $0.83, adjusted $1.02), Q1 2026 $0.84 (reported $0.15, adjusted $0.83 after a $0.68 net negative impact), Q4 2025 $1.10 (reported $1.04, adjusted $1.08 after $0.04). None matches a printed figure.
+- Tests: `tests/unit/fitbSettled0193.test.ts` (entry, calendar row, worker history with Nasdaq down and up, Read, beat record, `og:description`).
