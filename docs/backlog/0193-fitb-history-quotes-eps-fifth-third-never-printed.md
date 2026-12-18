@@ -1,12 +1,12 @@
 ---
 id: 0193
 title: Fifth Third's history says last quarter was $0.95 a share when its release prints $0.90 reported and $1.13 adjusted; settle it before the Jan 19 report
-status: in-progress
+status: shipped
 priority: P0
 size: S
 lens: data-quality
 created: 2026-12-18
-pr:
+pr: 381
 by: builder
 ---
 
