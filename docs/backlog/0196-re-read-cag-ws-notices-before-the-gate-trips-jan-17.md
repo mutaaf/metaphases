@@ -15,10 +15,11 @@ by: builder
 
 ## What
 - On or after 2026-12-21 (and by 2027-01-16), re-read both sources in `data/date-overrides.json` (CAG's PR Newswire copy, WS's Business Wire copy) and set `checked` to New York's date. If the date or session changed, fix the entry and its unit test.
+- 0199 (2026-12-18) added nine more entries checked 2026-12-18, whose gate also lapses on 2027-01-17: STZ, RPM, MSM, JEF, PSMT (Jan 5–6), LW, AYI, SNX (Jan 7), and CFG, STT (Jan 15, tails to Jan 29). Re-read all eleven in one PR **on or after 2026-12-30** (Jan 29 − 30 days) and by 2027-01-16. That single read covers CAG and WS too.
 - While there, list any other override whose date + 14 days runs past its `checked` + 30 and re-read it in the same PR.
 
 ## Acceptance criteria
-- [ ] `validateOverrides(file, d)` returns no errors for every `d` from today through 2027-01-20 (a scratch loop is enough; record it in the PR).
+- [ ] `validateOverrides(file, d)` returns no errors for every `d` from today through 2027-01-29 (a scratch loop is enough; record it in the PR).
 - [ ] `npm run check` passes.
 
 ## Test plan
