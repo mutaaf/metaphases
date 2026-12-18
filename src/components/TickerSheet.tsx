@@ -15,7 +15,7 @@ import { isEveryday, LensNote } from "./Everyday";
 import { navigate } from "../lib/router";
 import { track } from "../lib/insights";
 import { isDated } from "../../shared/pending";
-import { historyTone, justResult, recordHead, recordShort, surpriseCell } from "../../shared/reported";
+import { figuresLate, historyTone, justResult, NOT_GRADED_WHY, recordHead, recordShort, surpriseCell } from "../../shared/reported";
 import { nextTimeContested, shownSession } from "../../shared/contestedTime";
 import { Bar, GradeBadge, Icon, Notice, Phase, PHASE_LABEL, share, Skeleton, Spark, Term, Tile } from "./bits";
 import { sessionText } from "../lib/sessionText";
@@ -29,7 +29,8 @@ function JustReported({ j, today }: { j: NonNullable<TickerResponse["justReporte
   // 0049: one EPS judgment everywhere; an actual on another basis from its estimate isn't a beat or a miss.
   const jv = epsVerdict({ eA: j.epsA, eE: j.epsE, nE: j.nE, nA: j.nA, reit: j.reit, ac: j.ac, same: j.same, ob: j.ob });
   // 0087: never a bare "—": an ungraded result says why.
-  const res = justResult(j);
+  // 0190: still bare two trading days on: the figures weren't found, never "not in yet".
+  const res = justResult(j, figuresLate(j.date, today));
   return (
     <section className="just-reported" aria-label={`Reported ${quarterLabel(j.quarter, j.periodEnd)}`}>
       <span className="eyebrow">Just reported · {quarterLabel(j.quarter, j.periodEnd)}</span>
@@ -37,7 +38,7 @@ function JustReported({ j, today }: { j: NonNullable<TickerResponse["justReporte
       <dl className="nc-stats">
         <div><dt>EPS</dt><dd data-testid="jr-eps">{epsIn(j.epsA, j.ac ?? j.currency)}</dd></div>
         <div><dt><Term k="consensus">{jv.via ? "Expected (Nasdaq)" : "Expected"}</Term>{!jv.via && j.estBasis && <> <Term k="gaapeps">({j.estBasis.est === "gaap" ? "GAAP" : "adjusted"})</Term></>}</dt><dd>{epsIn(jv.via ? jv.est : j.epsE, j.currency)}</dd></div>
-        <div><dt><Term k="surprise">Result</Term></dt><dd className={`${res.tone}${/\d/.test(res.text) ? "" : " jr-word"}`} data-testid="jr-result">{res.why ? <Term k="notgraded">{res.text}</Term> : res.text}</dd></div>
+        <div><dt><Term k="surprise">Result</Term></dt><dd className={`${res.tone}${/\d/.test(res.text) ? "" : " jr-word"}`} data-testid="jr-result">{res.why === NOT_GRADED_WHY ? <Term k="notgraded">{res.text}</Term> : res.text}</dd></div>
       </dl>
       {jv.act != null && <p className="muted small rx-basis" data-testid="jr-pair">{epsIn(j.epsA, j.currency)} is our data feed's figure. On the estimate's basis (Nasdaq's figures) it was {epsIn(jv.act, j.currency)} against {epsIn(jv.est, j.currency)}, and that's the result shown.</p>}
       {j.printed != null && j.epsA != null && <p className="muted small rx-basis" data-testid="jr-printed">{epsIn(j.epsA, j.currency)} excludes {j.excludes ?? "one-time items"}. The company's release says {epsIn(j.printed, j.currency)} a share; the estimate is set without those items, so {epsIn(j.epsA, j.currency)} is the figure judged.</p>}
