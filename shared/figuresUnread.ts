@@ -26,7 +26,7 @@ export function markUnreadFigures<T extends Row>(events: T[], unread: ReadonlyMa
   let marked = false;
   const out = events.map((e) => {
     const loud = unread.get(unreadKey(e.s, e.d));
-    if (!e.o || e.c || e.d >= today || e.eA != null || e.rA != null || loud == null) return e;
+    if (!e.o || e.c || (e as { np?: 1 }).np || e.d >= today || e.eA != null || e.rA != null || loud == null) return e;
     marked = true;
     if (loud) days.add(e.d);
     return { ...e, fu: 1 as const };
