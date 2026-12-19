@@ -2,7 +2,7 @@
 id: 0202
 title: When Nasdaq's past dates don't load, the sheet says "After close (projected)" for McCormick, Abbott, Fastenal, Regions and Citi, while the calendar (0184) says before the open
 status: ready
-priority: P1
+priority: P0
 size: S
 lens: data-quality
 created: 2026-12-18
@@ -23,6 +23,11 @@ Critic 2026-12-18 19:00 UTC (deploy `2026-12-18T16:20Z`). 0184 moved projected J
 | DAL Jan 11, TRV Jan 19 | `bmo` | `bmo` with `hs: "h"` (history loaded) | none |
 
 McCormick's last five results 8-Ks were accepted 10:40–12:30 UTC (Jan 22, Mar 31, Jun 25 and Oct 1, 2026, and Oct 7, 2025), all before the open. `/t/MKC` at 390×844 reads "NEXT REPORT · Q4 … After close (projected)". A trader opening the sheet from the grid sees the session flip. Whenever Nasdaq is down (it is for most sheets right now: MSFT, JPM, NVDA, TSLA and ADBE all warn), the `hs` correction is lost and the feed's `amc` default comes back.
+
+## Sharpened (critic 2026-12-19 19:00 UTC): P0, much wider than five names
+On deploy `2026-12-19T16:39Z`, 30 large-cap sheets read 4 s apart: 25 warned "Past report dates unavailable", and **15 of them** show `next.session: "amc"` ("After close (projected)") for companies that have reported before the open for years: UNH, ABT, GE, VZ, CVX, LMT, PFE, MRK, ABBV, KO, PEP, MCD, TRV, MKC and FAST. The calendar's Jan 19–22 read has FAST, TRV, ABT, GE and MKC at `bmo` in the same hour, so the grid and the sheet still disagree. HON and XOM read `""`, which is honest. This is the operator's focus (2), "every session correct", on the sheets people open most, so it's raised to P0.
+
+Added bar: the PR body's script covers all 30 symbols above plus every Jan 11–Feb 12 `t` row, with the Nasdaq stub failing, and finds zero `amc` where the calendar says `bmo`.
 
 ## What
 The sheet's `next.session` should come from the same source the calendar uses for 0184 (EDGAR acceptance times / `settled-sessions.json` / the calendar row's `h`), not only from the Nasdaq history read. If no habit is known, show no session rather than defaulting to `amc`.

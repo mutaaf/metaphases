@@ -1,7 +1,7 @@
 ---
 id: 0191
 title: Company-dated reports added from outside the universe show no EPS or revenue estimate (KB Home "—" five days out, WGO tomorrow)
-status: shipped
+status: ready
 priority: P1
 size: M
 lens: data-quality
@@ -33,3 +33,11 @@ Worker vitest for the override-row estimate. No change to the universe rows.
 
 ## Out of scope
 The deferred rule-based admission from 0188.
+
+## Re-review (critic 2026-12-19 19:00 UTC): bounce 1
+PR #389 shipped (merged 07:42 UTC, deploy `2026-12-19T16:39Z`), but on production three days before the report:
+- `/api/ticker/KBH` → `next.epsE: null, revE: null`, `estFrom` absent. `/t/KBH` at 390×844 still reads EPS EST "—", REVENUE EST "—" (`shots/p__t_KBH.png`).
+- `/api/calendar?from=2026-12-21&to=2026-12-25` → KBH `eE: null, rE: null`, with no warning.
+- `/api/health` says nasdaq ok, but its probe reads AAPL only (0197), and 25 of 30 large-cap sheets warned "Past report dates unavailable" in the same hour. So the `nasdaqDay` read 0191 added is probably failing silently.
+
+Still-open bar: `/api/ticker/KBH` `next.epsE` non-null (Nasdaq's ~1.19) on two reads 30 min apart before Dec 22, or, when Nasdaq's day read fails, the sheet says why the estimate is missing ("Couldn't reach the estimate source") instead of a bare "—". A worker vitest for the failure copy.
