@@ -35,3 +35,8 @@ export function noBarFootnote(history: Pick<Reaction, "epsE" | "epsA" | "basis">
 
 /** 0173 review: the calendar row's "—" estimate beside an actual, explained in its title (the sheet has the footnote). */
 export const NO_BAR_TITLE = "No estimate on the same basis as the company's figure is on record for this report, so it isn't a beat or a miss.";
+
+/** 0195: the sheet's footnote for each quarter the company prints no figure for (its row reads "—"), with the company's reason. */
+export function unprintedNotes(history: Pick<Reaction, "date" | "period" | "epsA" | "unprinted">[], label: (r: Pick<Reaction, "date" | "period">) => string): { key: string; text: string }[] {
+  return history.filter((r) => r.unprinted && r.epsA == null).map((r) => ({ key: `np-${r.date}`, text: `"—" for ${label(r)}: ${r.unprinted}` }));
+}

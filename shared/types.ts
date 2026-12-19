@@ -45,6 +45,9 @@ export interface EarningsEvent {
   /** 0162: the company's release prints this diluted EPS, while `eA` is the like-for-like figure the estimate is set on
    *  (Costco $5.66 printed, $4.93 excluding one-time items, `data/settled-figures.json`). Shown, never graded. */
   pA?: number;
+  /** 0195: the company prints no figure for this quarter (`data/settled-figures.json` `unprinted`): `eA`/`eE`/`rA` are null
+   *  on purpose, and the row says so instead of "No figures yet". */
+  np?: 1;
   /** 0015, the next 14 days: how Nasdaq's per-day calendar compares. "agree" = same day; "differs" = another day or session (`xd`/`xh` say which); "unknown" = Nasdaq doesn't list it. Absent = not checked. */
   x?: "agree" | "differs" | "unknown";
   /** Nasdaq's day on `differs`. */
@@ -108,6 +111,8 @@ export interface Reaction {
   /** 0162: the release's printed diluted EPS when `epsA` excludes one-time items it names (`excludes`). Never graded. */
   printed?: number;
   excludes?: string;
+  /** 0195: the company prints no figure for this quarter; its reason in plain words. `epsA`/`epsE` are null. */
+  unprinted?: string;
 }
 
 export interface TickerResponse {
