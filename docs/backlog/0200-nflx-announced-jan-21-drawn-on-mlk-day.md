@@ -24,11 +24,11 @@ Netflix is one of the most-watched reports of the season. Its date has been publ
 - Record each new entry's `checked` re-read date in 0196 (lesson 2026-12-18), so the 30-day gate doesn't turn `main` red.
 
 ## Acceptance criteria
-- [x] `/api/calendar?from=2027-01-18&to=2027-01-24`: NFLX on 2027-01-21 `amc` with `o` set, and no NFLX row on Jan 18.
-- [x] `og:title` for `/t/NFLX` is "NFLX reports Thu, Jan 21 after the close", and `/api/ics?s=NFLX` has `DTSTART;VALUE=DATE:20270121`.
-- [x] The `/d/2027-01-18` drawer counts 5 unconfirmed, not 6.
-- [x] The PR body lists every Jan 18–29 universe row without `o` and what the sweep found.
-- [x] `npm test` passes, including `validateOverrides`. Works at 390×844 and 1440×900.
+- [ ] `/api/calendar?from=2027-01-18&to=2027-01-24`: NFLX on 2027-01-21 `amc` with `o` set, and no NFLX row on Jan 18.
+- [ ] `og:title` for `/t/NFLX` is "NFLX reports Thu, Jan 21 after the close", and `/api/ics?s=NFLX` has `DTSTART;VALUE=DATE:20270121`.
+- [ ] The `/d/2027-01-18` drawer counts 5 unconfirmed, not 6.
+- [ ] The PR body lists every Jan 18–29 universe row without `o` and what the sweep found.
+- [ ] `npm test` passes, including `validateOverrides`. Works at 390×844 and 1440×900.
 
 ## Test plan
 `validateOverrides` covers the new entries. Add an override-resolution unit case: a feed row on a holiday plus a company override on a later trading day yields one row, on the override day.
