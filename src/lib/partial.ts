@@ -56,7 +56,8 @@ export function retryDelay(data: { warnings?: readonly string[]; uncheckedDays?:
   if (needsRetry(data)) return attempt < 2 ? 4000 * (attempt + 1) : null;
   // 0177 bounce 1: a calendar read that found its days uncached read them first and the rest after; the next read is
   // warm and complete. Twice at most (a two-week range can warm over two reads).
-  if ((data?.warming?.length ?? 0) > 0) return attempt < WARM_TRIES ? WARM_DELAY : null;
+  // Past those, the answer still gets the Nasdaq re-checks below (self-review: a third warming answer stopped them).
+  if ((data?.warming?.length ?? 0) > 0 && attempt < WARM_TRIES) return WARM_DELAY;
   // 0114: a sheet whose next report's time couldn't be checked against Nasdaq's day yet asks again too.
   if (recheck && ((data?.uncheckedDays?.length ?? 0) > 0 || !!data?.next?.unchecked)) return attempt < CHECK_TRIES ? CHECK_DELAY : null;
   return null;

@@ -1593,8 +1593,8 @@ async function calendar(url: URL, env: Env, ctx: ExecutionContext): Promise<Resp
   const sestP = hasOverrideIn(from, to, today) ? sheetEstimates(env, ctx).catch(() => null) : Promise.resolve(null);
   // 0143: and the cached Nasdaq copies of the past days company-dated rows sit on, for the same reason.
   const movedP = readMovedDays(from, to, today).catch(() => new Map<string, NqDayCopy>());
-  // So are the contest memos and session leads (one read each while their 60 s copies hold): started with the week, not
-  // behind it. Only the window's own day reads wait, and a refusal there is the "still checking" path (0061).
+  // So are the contest memos and session leads (one read each while their 60 s copies hold, 3 when they lapse): read
+  // ahead of the week too. Only the window's own day reads wait, and a refusal there is the "still checking" path (0061).
   const none = { m: null, ok: false };
   const memosP = xRange ? readMemosOk(env).catch(() => none) : Promise.resolve(none);
   const leadsP = xRange ? readLeadsOk(env).catch(() => none) : Promise.resolve(none);

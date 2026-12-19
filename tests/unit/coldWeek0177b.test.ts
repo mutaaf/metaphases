@@ -181,4 +181,10 @@ describe("0177 bounce 1: the client re-reads a warming answer quietly, twice at 
     expect(retryDelay(warm, WARM_TRIES)).toBeNull();
     expect(retryDelay({ warnings: [] }, 0)).toBeNull();
   });
+
+  it("a warming answer past its re-reads still gets the Nasdaq re-checks when days are unchecked", () => {
+    const both = { warnings: [], warming: ["2026-12-21"], uncheckedDays: ["2026-12-21"] };
+    expect(retryDelay(both, WARM_TRIES, true)).toBe(40_000);
+    expect(retryDelay(both, WARM_TRIES, false)).toBeNull();
+  });
 });

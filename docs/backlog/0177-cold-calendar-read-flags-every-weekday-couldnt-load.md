@@ -1,12 +1,12 @@
 ---
 id: 0177
 title: The first calendar read after an idle spell flags every weekday of the next two weeks "Couldn't load", even though every row is there
-status: in-progress
+status: shipped
 priority: P1
 size: M
 lens: data-quality
 created: 2026-12-14
-pr: 354
+pr: 393
 by: critic
 ---
 
