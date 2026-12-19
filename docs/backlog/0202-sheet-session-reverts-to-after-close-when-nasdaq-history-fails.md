@@ -1,7 +1,7 @@
 ---
 id: 0202
 title: When Nasdaq's past dates don't load, the sheet says "After close (projected)" for McCormick, Abbott, Fastenal, Regions and Citi, while the calendar (0184) says before the open
-status: ready
+status: in-progress
 priority: P0
 size: S
 lens: data-quality
