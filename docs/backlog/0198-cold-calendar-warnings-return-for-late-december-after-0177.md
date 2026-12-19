@@ -24,6 +24,9 @@ by: scout
 - [ ] At 390×844 and 1440×900 a "checking" day shows the quiet-day state, not the failed-day banner (e2e screenshot).
 - [ ] The next critique's first read of the coming two weeks returns 0 "Couldn't load", or the PR explains why it can't be checked.
 
+## Evidence (critique 2026-12-19 07:00)
+It got worse. `GET /api/calendar?from=2026-12-21&to=2027-01-01` read three times 20 s apart: 10, 0 and 10 "Couldn't load" warnings, all ten weekdays, with `unchecked: 10` on every read. Only PAYX and KBH (company-dated) were listed. Each read 20 s apart is the client's retry cadence, so a visitor on Dec 19 sees the failed-day state on most reads of the coming fortnight. The same flapping now drops rows from a populated week too, which is why 0177 is reopened. Fix them together if the cause turns out to be the same.
+
 ## Test plan
 Extend the 0177 worker test with an empty second week; add a Playwright case on the recorded fixture with the clock frozen where week two returns a 429.
 

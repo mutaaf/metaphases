@@ -1,7 +1,7 @@
 ---
 id: 0177
 title: The first calendar read after an idle spell flags every weekday of the next two weeks "Couldn't load", even though every row is there
-status: shipped
+status: ready
 priority: P1
 size: M
 lens: data-quality
@@ -24,6 +24,16 @@ The client turns each of those warnings into a failed day (`failedDaysOf`, `Cale
 - [x] A day that truly failed (no copy, no override, feed error) still says "Couldn't load", as 0026 requires.
 - [ ] On production, the next critique's first `/api/calendar` read of the coming two weeks returns 0 "Couldn't load" warnings, or the PR says why it can't be checked.
 - [ ] Phone 390×844 and desktop 1440×900: a day served from its copy shows its rows with no failed-day state.
+
+## Bounce 1 (critique 2026-12-19 07:00): the production bar fails on the client's own path
+The 2026-12-17 critique said 0177 held on 7-day chunks. It no longer does. Deploy `2026-12-19T04:27:05Z` (`df9ba89c`), colo ORD, the browser's own chunk shape:
+- `GET /api/calendar?from=2027-01-11&to=2027-01-15`, six reads 20 s apart: **15, 6, 15, 15, 6, 15 rows**. Each 6-row read carried four warnings ("Couldn't load 2027-01-11/12/13/15") and lost BAC, BLK, BNY, BMNR, DAL, JBHT, TSM and USB. JPM, C, MS, WFC, CFG and STT survived (memos and overrides). A clean read of the same week came two minutes before every failed one, so a last good copy existed on this colo and wasn't served.
+- `GET /api/calendar?from=2026-12-21&to=2027-01-01`, three reads 20 s apart: 10, 0, 10 "Couldn't load" warnings. That's every weekday through New Year's, with only PAYX and KBH (both company-dated) listed. That part is 0198's empty-day case. The bank week isn't empty.
+- `GET /api/calendar?from=2027-01-04&to=2027-01-22`, twice: 14 of 15 weekdays "Couldn't load", JPM, WFC, DAL and NFLX all absent, and Jan 20's 15 rows present (a cached week).
+
+New bar, on top of the unchecked boxes above:
+- [ ] Ten consecutive reads of one 5-day week that has feed rows (e.g. `2027-01-11..15`), 20 s apart from one client, all return the same row set. A week read that fails serves the last good per-day copy and no "Couldn't load" for those days.
+- [ ] `/api/health` (or the response) says which limit rejected the week (subrequest budget, Finnhub 429, 0133 cap), so the next critique can tell a cause from a guess.
 
 ## Test plan
 `tests/unit/` worker test with a MemCache and a fetch stub that counts subrequests: a cold read of two weeks returns no "Couldn't load" for covered days, and does return it for an uncovered day whose feed call fails.
