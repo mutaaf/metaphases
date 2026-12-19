@@ -29,3 +29,6 @@ Worker unit test for `health()` with a fetch stub: Nasdaq 503 for a rotating sym
 
 ## Out of scope
 Fixing Nasdaq itself, or caching failures longer (0043 covers degraded sheets).
+
+## Note from 0201 (builder, 2026-12-19)
+On Dec 19 15:40 UTC, `/api/ticker/{NKE,GIS,BB,FCEL}` all warned "Past report dates unavailable" while `/api/health` said nasdaq `ok`. The cause (refused, empty or a timeout) couldn't be logged from the build sandbox: api.nasdaq.com doesn't answer it at all. Telling the cases apart needs the worker to record the failure kind (`nasdaqAnswered` already separates an error status from a read that never answered).

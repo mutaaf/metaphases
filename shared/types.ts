@@ -64,6 +64,8 @@ export interface EarningsEvent {
   hu?: 1;
   /** 0129: a past company-dated row whose figures couldn't be read on this request (a warning names its day): "Figures didn't load", never "No figures yet". */
   fu?: 1;
+  /** 0201: `eA` (and `eE` where the row had none) is Finnhub's actual for the quarter (`/stock/earnings`), because Nasdaq had no figures for this company-dated row a trading day after the report. A settled figure always replaces it. */
+  fa?: 1;
 }
 
 export interface CalendarResponse {

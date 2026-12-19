@@ -1,12 +1,12 @@
 ---
 id: 0201
 title: Nike and General Mills reported Dec 17, and 22–31 hours after their 8-Ks both sheets still say "Figures not in yet"; 0190 fixed Toro by hand, not the path
-status: ready
+status: shipped
 priority: P0
 size: M
 lens: data-quality
 created: 2026-12-18
-pr:
+pr: 0
 by: critic
 ---
 
@@ -41,3 +41,9 @@ The worker vitest above, plus settled-figures unit cases for NKE, GIS and BB.
 
 ## Out of scope
 Fixing Nasdaq's reachability itself, and health detection (0197).
+
+## Builder notes (2026-12-19)
+- Fallback built: `shared/feedActual.ts` + `feedActuals` in the worker. A company-dated dollar row still bare one trading day after its report reads Finnhub's `/stock/earnings` (the sheet's own cache key, 6 h), takes the actual for the same fiscal quarter label with a period ending ≤ 120 days before the report, and is marked `fa`. At most 8 symbols a read. Settled figures run first and always win. The sheet's day-after path (`recentCalendarReport`) uses the same step, so the two surfaces agree.
+- Settled from the 8-Ks: NKE $0.37 (reported; Nike prints no adjusted) / $11,023M, GIS adjusted $1.06 / $4,659.9M, BB adjusted basic $0.09 / $163.7M (no bar: outside the universe, no snapshot, 0173), and FCEL adjusted −$0.58 / $52.691M, found by the sweep.
+- Sweep of every `o` row Dec 1–18 with null `eA` after its report day (single-day reads 2026-12-19 15:40 UTC): only Dec 17's NKE, GIS, FCEL and BB. Dec 18's DRI/CCL/WGO were bare on a cold week read but filled on the single-day read.
+- Why Nasdaq fails: not determinable from the build sandbox (api.nasdaq.com times out from here); production's four sheets all carry "Past report dates unavailable". Noted on 0197.
