@@ -143,3 +143,14 @@ describe("0195 on the sheet: the report history", () => {
     expect(noBarFootnote(history)).toMatch(/no estimate on the same basis/);
   });
 });
+
+describe("0195 review: a row with no printed figure is never 'figures didn't load'", () => {
+  it("markUnreadFigures leaves an np row alone, even company-dated with Nasdaq unread", async () => {
+    const { markUnreadFigures, unreadKey } = await import("../../shared/figuresUnread");
+    const row = { s: "BMNR", d: "2026-11-10", h: "amc", q: 4, y: 2026, eE: null, eA: null, rE: null, rA: null, o: "https://www.sec.gov/", np: 1 } as any;
+    const bare = { ...row, np: undefined };
+    const unread = new Map([[unreadKey("BMNR", "2026-11-10"), true]]);
+    expect(markUnreadFigures([row], unread, "2026-12-19")).toEqual({ events: [row], warnings: [] });
+    expect(markUnreadFigures([bare], unread, "2026-12-19").events[0]).toMatchObject({ fu: 1 }); // without np, the existing rule
+  });
+});
