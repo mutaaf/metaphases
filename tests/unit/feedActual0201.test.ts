@@ -41,6 +41,7 @@ describe("0201 feedActual helpers", () => {
     for (const r of [{ ...row, o: undefined }, { ...row, eA: 1 }, { ...row, rA: 1 }, { ...row, c: "Christmas" }, { ...row, np: 1 as const }, { ...row, ec: "USD" }, { ...row, q: 0 }])
       expect(wantsFeedActual(r as any, "2026-12-19", usd), JSON.stringify(r)).toBe(false);
     expect(wantsFeedActual(row, "2026-12-19", () => false)).toBe(false); // non-dollar figures are never shown unvouched (0139)
+    expect(wantsFeedActual({ ...row, pr: "n" as const }, "2026-12-19", usd)).toBe(false); // Nasdaq's pair is never mixed with the feed's actual (0191)
   });
   it("matches the feed's quarter by label and a period that ended within 120 days before the report", () => {
     const q = (period: string, quarter = 2, year = 2027, actual: unknown = 1.06) => ({ period, quarter, year, actual, estimate: 0.95 });
@@ -50,12 +51,19 @@ describe("0201 feedActual helpers", () => {
     expect(feedQuarterFor(row, [q("2026-11-30", 2, 2027, null)])).toBeUndefined();
     expect(feedQuarterFor(row, [q("2026-12-31")])).toBeUndefined(); // ends after the report day
     expect(feedQuarterFor(row, null)).toBeUndefined();
+    // The feed hasn't posted this quarter yet: last quarter's actual never stands in, even under this quarter's label.
+    expect(feedQuarterFor(row, [q("2026-08-31")])).toBeUndefined();
+    expect(feedQuarterFor(row, [q("2026-11-30", 1), q("2026-08-31")])).toBeUndefined();
+    expect(feedQuarterFor(row, [q("2026-08-31", 1, 2027, 0.49), q("2026-11-30")])?.actual).toBe(1.06); // order doesn't matter
   });
-  it("fills the actual, keeps the row's estimate, marks the source and drops the didn't-load mark", () => {
-    const out = withFeedActual({ ...row, fu: 1 } as any, { period: "2026-11-30", quarter: 2, year: 2027, actual: 1.06, estimate: 0.95 });
-    expect(out).toMatchObject({ eA: 1.06, eE: 0.94, fa: 1 });
+  it("fills the actual, marks the source and drops the didn't-load mark; the bar is the snapshot, else the feed's own pair", () => {
+    const fq = { period: "2026-11-30", quarter: 2, year: 2027, actual: 1.06, estimate: 0.95 };
+    const out = withFeedActual({ ...row, fu: 1 } as any, fq);
+    expect(out).toMatchObject({ eA: 1.06, eE: 0.95, fa: 1 });
     expect((out as any).fu).toBeUndefined();
-    expect(withFeedActual({ ...row, eE: null }, { period: "2026-11-30", quarter: 2, year: 2027, actual: 1.06, estimate: 0.95 }).eE).toBe(0.95);
+    expect(withFeedActual({ ...row, pr: "s" as const }, fq).eE).toBe(0.94); // the pre-report snapshot stays the bar
+    expect(withFeedActual(row, { ...fq, estimate: null }).eE).toBe(0.94);
+    expect(withFeedActual(row, fq, (v) => v / 1500).eA).toBeCloseTo(1.06 / 1500, 8); // a share class (BRK.B)
   });
 });
 
@@ -74,11 +82,12 @@ const nkeQ = (period: string, quarter: number, year: number, actual: number, est
 let feed: any[] = [];
 let saved: any[] | undefined;
 let earningsCalls = 0;
-const urls: any[] = [];
+let urls: any[] = [];
+let failFeed = false;
 
 describe("0201 through the worker: Nasdaq has nothing for a company-dated report a trading day on", () => {
 beforeEach(() => {
-  waits = []; earningsCalls = 0;
+  waits = []; earningsCalls = 0; urls = []; failFeed = false;
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-18T19:00:00Z"));
   (globalThis as any).caches = { default: new MemCache() };
@@ -96,7 +105,7 @@ beforeEach(() => {
       if (from <= "2026-12-17" && "2026-12-17" <= to) return new Response(JSON.stringify({ earningsCalendar: [row] }));
       return new Response(JSON.stringify({ earningsCalendar: [] }));
     }
-    if (url.pathname.endsWith("/stock/earnings")) { earningsCalls++; urls.push(url.searchParams.get("symbol")); return new Response(JSON.stringify(feed)); }
+    if (url.pathname.endsWith("/stock/earnings")) { earningsCalls++; urls.push(url.searchParams.get("symbol")); if (failFeed) return new Response("{}", { status: 429 }); return new Response(JSON.stringify(feed)); }
     if (url.pathname.endsWith("/stock/profile2")) return new Response(JSON.stringify({ name: "NIKE, Inc.", currency: "USD", estimateCurrency: "USD", country: "US" }));
     return new Response("{}", { status: 404 });
   }));
@@ -116,8 +125,9 @@ const nke = (r: any) => (r.events as any[]).find((x) => x.s === "NKE" && x.d ===
         const r = await json(`/api/calendar?${q}`);
         expect(nke(r), q).toMatchObject({ o: expect.any(String), eA: 0.37, fa: 1 });
         expect(nke(r).fu).toBeUndefined();
-        // Other company-dated Dec 17 rows in the fixture have no feed quarter here; Nike is no longer among the bare ones.
+        // Other company-dated Dec 17 rows in the fixture have no feed quarter here (they still warn); Nike is not among them.
         expect((r.events as any[]).filter((x) => x.fu).map((x) => x.s)).not.toContain("NKE");
+        if (!(r.events as any[]).some((x) => x.fu && x.d === "2026-12-17")) expect((r.warnings as string[]).join(" ")).not.toMatch(/2026-12-17 didn't load/);
       }
     }
     // Cached: one feed call per bare company-dated symbol, however many reads (MU, ACN, CTAS, NKE, FDS, KMX here).
@@ -130,6 +140,18 @@ const nke = (r: any) => (r.events as any[]).find((x) => x.s === "NKE" && x.d ===
     const r = await json("/api/calendar?from=2026-12-17&to=2026-12-17");
     expect(nke(r)).toMatchObject({ eA: null, rA: null });
     expect(nke(r).fa).toBeUndefined();
+  });
+
+  it("a refused feed read (429) leaves the row as it was: still marked, its day still warned, nothing cached", async () => {
+    failFeed = true;
+    let r = await json("/api/calendar?from=2026-12-17&to=2026-12-17");
+    expect(nke(r)).toMatchObject({ eA: null, fu: 1 });
+    expect(nke(r).fa).toBeUndefined();
+    expect(r.warnings).toContain("Figures for 2026-12-17 didn't load — showing the rest.");
+    expect(urls.filter((s) => s === "NKE")).toHaveLength(1); // one try, no 429 retries
+    failFeed = false;
+    r = await json("/api/calendar?from=2026-12-17&to=2026-12-17");
+    expect(nke(r)).toMatchObject({ eA: 0.37, fa: 1 }); // the failure wasn't cached
   });
 
   it("on the report day itself the feed isn't read: Nasdaq still has time", async () => {
