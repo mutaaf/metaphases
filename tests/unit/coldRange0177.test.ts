@@ -86,19 +86,22 @@ describe("0177: a cold colo's two-week read inside 50 subrequests", () => {
     });
   }
 
-  it("caps the share sized within 6 h are not read again; older or empty shared caps leave this colo's own copy first", async () => {
+  it("caps the share sized are not read again (bounce 1: at any age); empty shared caps leave this colo's own copy first", async () => {
     seedShare(3);
     await read(RANGE);
     expect(capReads()).toEqual([]);
-    for (const [ageH, c] of [[7, { QQZZ: 12000 }], [3, {}]] as const) {
-      cache.store.clear(); // another cold colo (the first read folded the window index here)
-      matched = []; used = 0; fhAt = [];
-      seedShare(ageH, c);
-      await read(RANGE);
-      // Read once per day, not once per week (the per-invocation memo).
-      expect(capReads().length).toBeGreaterThan(0);
-      expect(new Set(capReads()).size).toBe(capReads().length);
-    }
+    // 0177 bounce 1: past the share's 6 h its caps stand too (45-day data): those reads put a cold week's range call and
+    // day writes past the budget.
+    cache.store.clear(); matched = []; used = 0; fhAt = [];
+    seedShare(7);
+    await read(RANGE);
+    expect(capReads()).toEqual([]);
+    cache.store.clear(); matched = []; used = 0; fhAt = [];
+    seedShare(3, {});
+    await read(RANGE);
+    // Read once per day, not once per week (the per-invocation memo).
+    expect(capReads().length).toBeGreaterThan(0);
+    expect(new Set(capReads()).size).toBe(capReads().length);
   });
 
   it("a day that truly failed (feed down, no copy, no company row) still says Couldn't load (0026)", async () => {

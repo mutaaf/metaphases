@@ -51,6 +51,7 @@ async function fetchCalendarRaw(path: string): Promise<CalendarResponse> {
     out.warnings.push(...(p.value.warnings ?? []));
     if (p.value.pending) out.pending = Math.max(out.pending ?? 0, p.value.pending); // one global count, repeated per chunk
     if (p.value.unchecked) out.unchecked = Math.max(out.unchecked ?? 0, p.value.unchecked); // 0015: same, for the Nasdaq cross-check
+    if (p.value.warming?.length) out.warming = [...new Set([...(out.warming ?? []), ...p.value.warming])].sort(); // 0177 bounce 1
     if (p.value.uncheckedDays?.length) out.uncheckedDays = [...new Set([...(out.uncheckedDays ?? []), ...p.value.uncheckedDays])].sort(); // 0061: per chunk
     // 0041: collapse a chunk's twins first, or the same-day key below could keep the "to come" one.
     for (const e of oneReportOneRow(p.value.events ?? [])) {
@@ -68,7 +69,7 @@ function get<T>(path: string): Promise<T> {
     p.catch(() => mem.delete(path));
     // 0061: a partial or not-yet-checked answer isn't kept for the tab's life, or a revisit would replay it.
     // 0083: nor is a sheet still comparing its date with Nasdaq's calendar (`next.status: "checking"`).
-    p.then((d) => { const v = d as { warnings?: unknown[]; uncheckedDays?: unknown[]; next?: { status?: string } | null } | null; if (needsRetry(v as { warnings?: string[] } | null) || v?.uncheckedDays?.length || v?.next?.status === "checking") mem.delete(path); }, () => {});
+    p.then((d) => { const v = d as { warnings?: unknown[]; uncheckedDays?: unknown[]; warming?: unknown[]; next?: { status?: string } | null } | null; if (needsRetry(v as { warnings?: string[] } | null) || v?.uncheckedDays?.length || v?.warming?.length || v?.next?.status === "checking") mem.delete(path); }, () => {});
     mem.set(path, p);
   }
   return mem.get(path) as Promise<T>;
@@ -95,7 +96,7 @@ export function useApi<T>(path: string | null, { recheck = false }: { recheck?: 
         (data) => {
           if (!live) return;
           // Partial result (some upstream calls were rate-limited, or days on screen not cross-checked yet): quietly ask again.
-          const wait = retryDelay(data as { warnings?: string[]; uncheckedDays?: string[]; next?: { unchecked?: true } | null }, attempt, recheck);
+          const wait = retryDelay(data as { warnings?: string[]; uncheckedDays?: string[]; warming?: string[]; next?: { unchecked?: true } | null }, attempt, recheck);
           setSt({ data, error: null, loading: false, retrying: wait != null });
           if (wait != null) timer = setTimeout(() => load(`${path}${path.includes("?") ? "&" : "?"}_r=${attempt + 1}`, attempt + 1), wait);
         },
