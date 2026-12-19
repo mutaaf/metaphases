@@ -19,7 +19,8 @@ describe("data/settled-figures.json: FCEL Jun 8 (0176)", () => {
     expect(jun().source).toMatch(/000110465926071181\/fcel-20260608xex99d1\.htm$/);
     expect(jun().note).toMatch(/\(0\.53\)/);
     expect(jun().note).toMatch(/\(1\.45\)/);
-    expect(validateFigures({ FCEL: FIGS.FCEL }, "2026-12-14")).toEqual([]);
+    // The entries known on Dec 14 (0201 added the Dec 17 report, validated in feedActual0201.test.ts).
+    expect(validateFigures({ FCEL: FIGS.FCEL.filter((f) => f.date <= "2026-12-14") }, "2026-12-14")).toEqual([]);
   });
 
   it("leaves 0175's Sep 2 entry as it was (-$0.64, no bar)", () => {

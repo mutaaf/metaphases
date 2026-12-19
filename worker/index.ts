@@ -62,6 +62,7 @@ import { INSIGHTS_TAG, isKidsPath } from "../shared/insights";
 import { borrowHistory, CALENDAR_NEXT, isDegraded, sheetTtl, staleUsable, standIn, SHEET_DEGRADED_TTL, SHEET_STALE_TTL, SHEET_TTL, type StaleSheet } from "../shared/sheetCache";
 import { feedGoneDays, goneWarning, isGoneWarning, mustHaveRows } from "../shared/feedHorizon";
 import { nasdaqFillRows, nasdaqListsDay } from "../shared/nasdaqFill";
+import { FEED_ACTUAL_MAX, feedQuarterFor, wantsFeedActual, withFeedActual } from "../shared/feedActual";
 import settledDaysFile from "../data/settled-days.json" with { type: "json" };
 import sameQuarterFile from "../data/same-quarter.json" with { type: "json" };
 import { earlyProjection, earlyRow, fileCurrent, nextPeriod, sameQuarterOf, withoutEarly, type SameQuarterFile } from "../shared/sameQuarter";
@@ -574,6 +575,27 @@ async function preReportMoved(events: EarningsEvent[], today: string, ctx: Execu
   for (const [d, v] of await Promise.all(eveDays.map(async (d) => [d, await readSnap(d)] as const))) snaps.set(d, v);
   return eve.reduce((out, x, i) => { const nq = prevGot[i]; return nq && nq.e ? fillMovedFigures(out, x.d, nq, dollarFigures, x.unlisted, snapOf, feedEst) : out; }, filled);
 }
+/**
+ * 0201: bare company-dated rows a trading day old (see `wantsFeedActual`) read Finnhub's `/stock/earnings` for their
+ * symbol: the sheet's own cached call, so a sheet view and a calendar read share it. At most FEED_ACTUAL_MAX symbols a
+ * request, biggest first; a failed read leaves the row as it was (still `fu` if its Nasdaq read failed).
+ */
+async function feedActuals(events: EarningsEvent[], today: string, env: Env, ctx: ExecutionContext): Promise<EarningsEvent[]> {
+  const syms = [...new Set(events.filter((e) => wantsFeedActual(e, today, feedDollars)).map((e) => e.s))]
+    .sort((x, y) => (U[y]?.mc ?? 0) - (U[x]?.mc ?? 0) || x.localeCompare(y)).slice(0, FEED_ACTUAL_MAX);
+  if (!syms.length || !env.FINNHUB_API_KEY) return events;
+  // One try each, no 429 retries and a short timeout (as the Nasdaq history reads): a fallback must never spend the
+  // request's subrequests or hold the response. A refused or failed read leaves the row as it was, and isn't cached.
+  const got = await pool(syms, 4, (s) => cached<any[]>(`fh:stock/earnings?symbol=${s}`, 21600, ctx, async () => {
+    const r = await fetch(`${FH}/stock/earnings?symbol=${s}&token=${env.FINNHUB_API_KEY}`, { signal: AbortSignal.timeout(2500) } as RequestInit);
+    if (!r.ok) throw new Error(`finnhub.io ${r.status}`);
+    return (await r.json()) as any[];
+  }));
+  const lists = new Map(syms.map((s, i) => [s, got[i].status === "fulfilled" ? (got[i] as PromiseFulfilledResult<any[]>).value : null]));
+  return events.map((e) => (lists.get(e.s) && wantsFeedActual(e, today, feedDollars) ? withFeedActual(e, feedQuarterFor(e, lists.get(e.s)), (v) => shareEps(e.s, v)) : e));
+}
+/** 0201: a company whose feed figures are known to be dollars: in the universe, with dollar estimates. */
+const feedDollars = (s: string) => s in U && isUsd(U[s].ec ?? "USD");
 /** 0129: Nasdaq itself answered with a failure (an error status, a body that isn't JSON), as opposed
  *  to a read that never reached it (the invocation's subrequests spent, a timeout): only the latter is worth a retry. */
 const nasdaqAnswered = (err: unknown) => err instanceof SyntaxError || /^api\.nasdaq\.com \d{3}$/.test(String((err as Error)?.message ?? ""));
@@ -1616,6 +1638,8 @@ async function calendar(url: URL, env: Env, ctx: ExecutionContext): Promise<Resp
   fixed = withoutEarly(fixed, SAME_Q, today);
   // 0139: and a report day whose EPS the company's release settled carries that figure, whatever this colo's feed said.
   fixed = applySettledFigures(fixed, FIGURES, today, estCur);
+  // 0201: a company-dated row still bare a trading day after its report takes the feed's actual for that quarter.
+  if (from < today) fixed = await feedActuals(fixed, today, env, ctx).catch(() => fixed);
   // 0140: a dollar row whose actuals came in another currency (VinFast's dong) says so (`ac`): never "$", never graded.
   fixed = tagActualCurrency(fixed, estCur);
   // 0129: after every step that could fill them: a company-dated row still bare because its figures couldn't be read
@@ -2036,7 +2060,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     // 0157: the day after a report Nasdaq hasn't listed yet. `symbol=` dates future reports only and 0141/0144's `latest`
     // needs Nasdaq's row, so THOR's sheet led with a March projection ("versus $0.78 last quarter") beside the $0.03 our
     // own calendar shows, and lululemon/GameStop showed no report at all. The calendar's cached row for that day says it.
-    recentReport = await recentCalendarReport(symbol, { today, lastE, nextE, newestNq: reportedDates[0] ?? null, prevNq: reportedDates[1] ?? null, fhNewest: listOf(surprises)[0] ?? null, currency, nqHist, ctx });
+    recentReport = await recentCalendarReport(symbol, { today, lastE, nextE, newestNq: reportedDates[0] ?? null, prevNq: reportedDates[1] ?? null, fhNewest: listOf(surprises)[0] ?? null, currency, nqHist, ctx, feedQuarters: listOf(surprises) });
     if (recentReport) outcome = { kind: "reported", row: recentReport.row };
   }
   // 0087: a reported row this colo hasn't judged against the pre-report bar (a cold day cache, so Finnhub's estimate as
@@ -2665,7 +2689,7 @@ const QUARTER_GAP_DAYS = 115;
  *  in yet. Without a company date, only a row with figures, for the quarter just before the feed's next, counts (a passed
  *  feed projection with no figures is 0038's overdue path, never a report). Cache only: at most a handful of reads,
  *  and only when Nasdaq's newest report is a quarter old. */
-async function recentCalendarReport(symbol: string, a: { today: string; lastE: any; nextE: any; newestNq: string | null; prevNq: string | null; fhNewest: { quarter?: unknown; year?: unknown } | null; currency: string; nqHist: NqReport[] | null; ctx: ExecutionContext }): Promise<{ row: DayRow; said: boolean } | null> {
+async function recentCalendarReport(symbol: string, a: { today: string; lastE: any; nextE: any; newestNq: string | null; prevNq: string | null; fhNewest: { quarter?: unknown; year?: unknown } | null; currency: string; nqHist: NqReport[] | null; ctx: ExecutionContext; feedQuarters?: unknown }): Promise<{ row: DayRow; said: boolean } | null> {
   const { today, lastE, nextE, newestNq } = a;
   // Not the report Nasdaq already lists (0141/0144's `latest` takes that one): a next report comes a quarter later.
   const unlisted = (d: string) => !newestNq || daysApart(newestNq, d) >= 30;
@@ -2681,6 +2705,14 @@ async function recentCalendarReport(symbol: string, a: { today: string; lastE: a
       const ev = { s: symbol, d: lastE.date, h: lastE.hour || "", q: lastE.quarter, y: lastE.year, eE: lastE.epsEstimate ?? null, eA: null, rE: lastE.revenueEstimate ?? null, rA: null, o: lastE.source, t: 0, ...(lastE.feedDate ? { sd: lastE.feedDate } : {}) } as unknown as EarningsEvent;
       const m = (await preReportMoved([ev], today, a.ctx, false))[0];
       if (m && m.eA != null && !(m.ec && m.ec !== a.currency)) fig = { eE: m.eE ?? null, eA: m.eA, rE: m.rE ?? null, rA: m.rA ?? null, ...(m.pr ? { pr: m.pr } : {}), ...(m.ob ? { ob: m.ob } : {}) };
+      // 0201: still bare a trading day on, the calendar's own fallback (the feed's actual for the quarter, `fa`), so the
+      // sheet quotes what the calendar row shows instead of "Figures not in yet".
+      // Same gate as the calendar (`feedDollars`), so the two surfaces always agree; the sheet's list is already on the
+      // row's share basis (`shareEps`).
+      else if (a.currency === "USD" && wantsFeedActual(ev, today, feedDollars)) {
+        const f = withFeedActual(ev, feedQuarterFor(ev, a.feedQuarters));
+        if (f.eA != null) fig = { eE: f.eE ?? null, eA: f.eA, rE: ev.rE ?? null, rA: null };
+      }
     }
     return {
       said: true,
