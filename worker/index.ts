@@ -1958,7 +1958,11 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   const pastDates = rows.map((r) => nqDate(r.dateReported)).filter((d): d is string => d != null);
   // 0183: the session the company's own 8-Ks settled for its recent reports. It outranks every reaction test below (USB:
   // four before-the-open filings, yet the biggest moves came the day after, which read as "after the close").
-  const filedHabit = settledHabit(SETTLED, symbol, pastDates, today);
+  // 0202: when Nasdaq's past dates don't load, the filings still answer: the habit read from the file alone, before the
+  // next report's day, as the calendar does (`filedHabitBefore`). Otherwise the feed's projected "after close" came back
+  // on the sheet for McCormick, Abbott and Fastenal while the grid drew them before the open.
+  const filedHabit = settledHabit(SETTLED, symbol, pastDates, today)
+    ?? (!pastDates.length ? filedHabitBefore(SETTLED, symbol, nextE?.date && nextE.date > today ? nextE.date : addDays(today, 1), today) : undefined);
   // 0184: a dated-looking feed time inside the confirm horizon (DAL's Jan 11 "after close" from Dec 21 on) is still the
   // feed's when the company never said it: its filings outrank it unless Nasdaq lists the same time that day. Bounce 1: a
   // projection onto a market holiday too (MMM's Jan 18, MLK Day, read "After close" under the holiday note), where
