@@ -1,7 +1,7 @@
 ---
 id: 0200
 title: Netflix announced Thursday Jan 21 after the close four days ago, but Metaphases draws it on MLK Day (Jan 18) and the sheet and ICS say "date not confirmed"
-status: ready
+status: in-progress
 priority: P0
 size: M
 lens: data-quality

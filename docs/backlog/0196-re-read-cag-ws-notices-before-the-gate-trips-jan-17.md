@@ -16,6 +16,7 @@ by: builder
 ## What
 - On or after 2026-12-21 (and by 2027-01-16), re-read both sources in `data/date-overrides.json` (CAG's PR Newswire copy, WS's Business Wire copy) and set `checked` to New York's date. If the date or session changed, fix the entry and its unit test.
 - 0199 (2026-12-18) added nine more entries checked 2026-12-18, whose gate also lapses on 2027-01-17: STZ, RPM, MSM, JEF, PSMT (Jan 5–6), LW, AYI, SNX (Jan 7), and CFG, STT (Jan 15, tails to Jan 29). Re-read all eleven in one PR **on or after 2026-12-30** (Jan 29 − 30 days) and by 2027-01-16. That single read covers CAG and WS too.
+- 0200 (2026-12-19) added 25 entries checked 2026-12-19, whose gate lapses on 2027-01-19: PNC (Jan 15), DHI (Jan 19), NFLX, NTRS, PLD (Jan 21), PG, RF (Jan 22), ARE (Jan 25), COF, HAL, JNJ, NOC, PKG, PPG (Jan 26), T, STLD, NUE (Jan 27), CMCSA, DOV, VLO, WY (Jan 28), AXP, CHTR, REGN (Jan 29), IP (Feb 2). One read covers an entry only when it falls on or after its date − 16 days, so the Jan 29 entries need a read on or after Jan 13, and IP needs one on Jan 17 or 18 (or a second read). A single PR on **Jan 13–16** covers everything here except IP; IP needs its own re-read on Jan 17–18, or drop it if the notice can't be re-read.
 - While there, list any other override whose date + 14 days runs past its `checked` + 30 and re-read it in the same PR.
 
 ## Acceptance criteria
