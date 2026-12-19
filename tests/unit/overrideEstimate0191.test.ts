@@ -121,6 +121,19 @@ describe("KB Home's Dec 22 report through the worker (0191)", () => {
     expect(r.next.estFrom).toBeUndefined();
   });
 
+  it("review: a company whose estimates aren't in dollars never takes Nasdaq's dollar consensus", async () => {
+    const base = (globalThis.fetch as any).getMockImplementation();
+    vi.stubGlobal("fetch", vi.fn(async (u: string) => {
+      const url = new URL(u);
+      if (url.pathname.endsWith("/stock/profile2")) return new Response(JSON.stringify({ name: "KB Home", estimateCurrency: "CAD", currency: "CAD", country: "CA" }));
+      return base(u);
+    }));
+    const r = await get("/api/ticker/KBH");
+    expect(r.next).toMatchObject({ date: "2026-12-22", epsE: null, currency: "CAD" });
+    expect(r.next.estFrom).toBeUndefined();
+    expect(dayCalls).not.toContain("2026-12-22");
+  });
+
   it("a company-dated report that has the feed's estimate reads no Nasdaq day for it (PAYX)", async () => {
     const r = await get("/api/ticker/PAYX");
     expect(r.next).toMatchObject({ date: "2026-12-22", epsE: 1.2992 });
