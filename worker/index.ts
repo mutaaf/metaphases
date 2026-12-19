@@ -39,7 +39,7 @@ import basisFile from "../data/eps-basis.json" with { type: "json" };
 import { BASIS_LABEL, estimateBasis, readBasis, type EpsBasisList } from "../shared/epsBasis";
 import { applySettledFigures, printedOf, settledDollarPair, settledEps, settledRow, unvouchedFeedFigures, type PrintedEps, type SettledFigure, type SettledFigures } from "../shared/settledFigures";
 import { admitUntracked, capsGrow, capUsd, foldCaps, mergeCapDocs, nasdaqDayCaps, type CapDoc, type NqCaps } from "../shared/untrackedGate";
-import { mergeShare, NQW_FRESH_MS, NQW_STALE_MS, shareBudgetLeft, shareDocOk, sharedDays, shareGrows, staleDays, type NqShareDay, type NqShareDoc } from "../shared/nqShare";
+import { mergeShare, NQW_STALE_MS, shareBudgetLeft, shareDocOk, sharedDays, shareGrows, staleDays, type NqShareDay, type NqShareDoc } from "../shared/nqShare";
 import { activeOverrides, applyToEvents, applyToRows, bareCompanyDated, carryEstimates, closedDay, fillFromSheets, flagClosed, hasOpenOverrideRow, nasdaqEstimateFor, newestEstimates, overrideSession, sheetEstimateOf, SHEET_ESTIMATE_KEEP_DAYS, withSheetEstimate, type DateOverrides, type SheetEstimates } from "../shared/dateOverrides";
 import { dayShareText } from "../shared/dayShare";
 import { parseWatchShare, WATCH_SHARE_LOOKUP, watchShareText, type ShareNext } from "../shared/watchShare";
@@ -454,7 +454,7 @@ const usdEstimates = (s: string) => s in U && isUsd(U[s].ec ?? "USD");
  * Snapshot unreported rows' estimates; judge reported rows against the snapshot, else Nasdaq's
  * pre-report consensus. Never fails the day: a Nasdaq error leaves Finnhub's figures as they were.
  */
-async function preReportDay(day: string, events: EarningsEvent[], today: string, ctx: ExecutionContext): Promise<EarningsEvent[]> {
+async function preReportDay(day: string, events: EarningsEvent[], today: string, ctx: ExecutionContext, gate?: Promise<void>): Promise<EarningsEvent[]> {
   const own = await readOwnSnap(day);
   const snap = withBundledSnap(own, EST_BUNDLE, day);
   // Also for a reported row whose EPS is on another basis from its estimate (0049): Nasdaq's figure may settle it.
@@ -473,6 +473,7 @@ async function preReportDay(day: string, events: EarningsEvent[], today: string,
   if (Object.keys(updates).length) {
     // Re-read just before writing and add only our entries: another request's newer snapshot survives (0047).
     ctx.waitUntil((async () => {
+      await gate; // 0177 bounce 1: after the calendar's day writes
       const latest = await readOwnSnap(day);
       await caches.default.put(EST(day), new Response(JSON.stringify({ ...latest, ...updates }), { headers: { "Cache-Control": `public, max-age=${EST_TTL}`, "Content-Type": "application/json" } }));
     })().catch(() => {}));
@@ -852,6 +853,9 @@ interface RangeReads {
   fail?: Promise<Record<string, number> | null>;
   capsShared?: Promise<CapDoc | null | undefined>;
   winShared?: Promise<NqShareDoc | null>;
+  /** 0177 bounce 1: opens once the range's weeks have settled. Background writes that don't warm the calendar (the bar
+   *  snapshots' re-read and write, the caps offer) wait for it, so a cold week's day writes come first in the budget. */
+  gate?: Promise<void>;
 }
 const newRangeReads = (): RangeReads => ({ caps: new Map() });
 const windowSharedOnce = (env: Env, reads?: RangeReads) => (reads ? (reads.winShared ??= readWindowShared(env)) : readWindowShared(env));
@@ -892,16 +896,19 @@ const fnv = (str: string) => { let h = 0x811c9dc5; for (let i = 0; i < str.lengt
 const XC_LOCAL = CAL("xc:local:v1");
 /** At most this many KV writes per colo per day (the namespace also holds the support inbox; KV's free tier is 1,000 writes a day). */
 const XC_WRITES_PER_DAY = 25;
-async function readMemos(env: Env): Promise<XMemos | null> {
-  if (!env.SUPPORT) return null;
+async function readMemos(env: Env): Promise<XMemos | null> { return (await readMemosOk(env)).m; }
+/** 0177 bounce 1: `ok` false when the KV read failed or was refused (no answer), not when there is no document. */
+async function readMemosOk(env: Env): Promise<{ m: XMemos | null; ok: boolean }> {
+  if (!env.SUPPORT) return { m: null, ok: true };
   const local = await readJson<{ m: XMemos | null }>(XC_LOCAL);
-  if (local) return local.m;
+  if (local) return { m: local.m, ok: true };
+  let m: XMemos | null;
   try {
     const v = await env.SUPPORT.get(XC_KEY, { cacheTtl: 60 });
-    const m = v ? (JSON.parse(v) as XMemos) : null;
-    await putJson(XC_LOCAL, { m }, 60);
-    return m;
-  } catch { return null; }
+    m = v ? (JSON.parse(v) as XMemos) : null;
+  } catch { return { m: null, ok: false }; }
+  await putJson(XC_LOCAL, { m }, 60).catch(() => {});
+  return { m, ok: true };
 }
 function rememberContests(env: Env, ctx: ExecutionContext, memos: XMemos | null, found: { s: string; d: string; c: Cross | null; clear?: boolean }[], today: string): void {
   const kv = env.SUPPORT;
@@ -932,16 +939,19 @@ const SL_KEY = "sl:v1";
 const SL_TTL = (LEAD_MEMO_DAYS + 1) * 86400;
 const SL_LOCAL = CAL("sl:local:v1");
 const SL_WRITES_PER_DAY = 10;
-async function readLeads(env: Env): Promise<SessionLeads | null> {
-  if (!env.SUPPORT) return null;
+async function readLeads(env: Env): Promise<SessionLeads | null> { return (await readLeadsOk(env)).m; }
+/** 0177 bounce 1: as `readMemosOk`. */
+async function readLeadsOk(env: Env): Promise<{ m: SessionLeads | null; ok: boolean }> {
+  if (!env.SUPPORT) return { m: null, ok: true };
   const local = await readJson<{ m: SessionLeads | null }>(SL_LOCAL);
-  if (local) return local.m;
+  if (local) return { m: local.m, ok: true };
+  let m: SessionLeads | null;
   try {
     const v = await env.SUPPORT.get(SL_KEY, { cacheTtl: 60 });
-    const m = v ? (JSON.parse(v) as SessionLeads) : null;
-    await putJson(SL_LOCAL, { m }, 60);
-    return m;
-  } catch { return null; }
+    m = v ? (JSON.parse(v) as SessionLeads) : null;
+  } catch { return { m: null, ok: false }; }
+  await putJson(SL_LOCAL, { m }, 60).catch(() => {});
+  return { m, ok: true };
 }
 function rememberLead(env: Env, ctx: ExecutionContext, memos: SessionLeads | null, s: string, d: string, lead: { h: "bmo" | "amc"; f: "bmo" | "amc"; u?: 1 } | null, today: string): void {
   const kv = env.SUPPORT;
@@ -994,11 +1004,12 @@ async function nasdaqCaps(days: string[], today: string, env?: Env, ctx?: Execut
   };
   const now = Date.now();
   const sharedCaps = (doc: NqShareDoc | null | undefined, d: string) => { const e = doc?.days?.[d]; return e && typeof e.at === "number" && e.at <= now && e.c && typeof e.c === "object" ? e.c : null; };
-  // 0177: a day the window share sized within its 6 h (when it's as good as this colo's own copy, shared/nqShare.ts)
-  // costs no cap read of its own, if the window already read the share for this range (not on the folded-index path).
-  // Older or empty shared caps only fill a day this colo's own copy lacks, as before (self-review: own copy first).
+  // 0177: a day the window share sized costs no cap read of its own, if the share was read for this range (the window
+  // read, or a cold read ahead of its week; not on the folded-index path). Empty shared caps leave this colo's copy.
   const pre = reads?.winShared ? await reads.winShared : null;
-  const sizedNow = (d: string) => { const c = sharedCaps(pre, d); return c && Object.keys(c).length && now - (pre?.days?.[d]?.at ?? 0) < NQW_FRESH_MS ? c : null; };
+  // 0177 bounce 1: at any age (caps are 45-day data; the share is rewritten with the newest a colo fetched): past the
+  // share's 6 h these were 15 cap reads, and they put a cold week's range call and day writes past the 50th subrequest.
+  const sizedNow = (d: string) => { const c = sharedCaps(pre, d); return c && Object.keys(c).length ? c : null; };
   const [got, failed, shared] = await Promise.all([
     Promise.all(want.map((d) => sizedNow(d) ?? capOf(d))),
     reads ? (reads.fail ??= readJson<Record<string, number>>(NQX_FAIL)) : readJson<Record<string, number>>(NQX_FAIL),
@@ -1016,7 +1027,7 @@ async function nasdaqCaps(days: string[], today: string, env?: Env, ctx?: Execut
   if (env && ctx && shared !== undefined) {
     const local: CapDoc = {};
     want.forEach((d, i) => { if (got[i]) local[d] = got[i]!; });
-    offerCaps(env, ctx, shared, local, today);
+    offerCaps(env, ctx, shared, local, today, reads?.gate);
   }
   return { caps: foldCaps([...got, ...want.map((d) => shared?.[d])]), complete };
 }
@@ -1058,12 +1069,13 @@ async function readCapsSharedUncached(env: Env): Promise<CapDoc | null | undefin
     return m;
   } catch { return undefined; }
 }
-function offerCaps(env: Env, ctx: ExecutionContext, shared: CapDoc | null, local: CapDoc, today: string): void {
+function offerCaps(env: Env, ctx: ExecutionContext, shared: CapDoc | null, local: CapDoc, today: string, gate?: Promise<void>): void {
   const kv = env.SUPPORT;
   const keepFrom = addDays(today, -NQC_KEEP_DAYS);
   if (!kv || nqcOffering || !capsGrow(shared, local, keepFrom)) return;
   nqcOffering = true;
   ctx.waitUntil((async () => {
+    await gate;
     if (await caches.default.match(NQC_WLOCK).catch(() => true)) return; // another isolate on this colo is writing
     await putJson(NQC_WLOCK, 1, 60);
     const countKey = CAL(`nqcap:n:v1:${today}`);
@@ -1082,22 +1094,40 @@ function offerCaps(env: Env, ctx: ExecutionContext, shared: CapDoc | null, local
   })().catch(() => {}).finally(() => { nqcOffering = false; }));
 }
 
+/** 0177 bounce 1: a day as the cache has it before any upstream call: the committed settled copy (0148 bounce 1: no
+ *  cache read, no upstream call), else this colo's day entry (`hit` undefined: a miss, or a read the invocation's
+ *  subrequest budget refused, which is the same thing to the read that follows). */
+type DayProbe = { settled: EarningsEvent[] } | { hit: Response | undefined };
+async function probeDay(d: string, fresh?: boolean): Promise<DayProbe> {
+  const settled = await settledDay(d, fresh);
+  if (settled) return { settled };
+  return { hit: await caches.default.match(CAL_DAY(d)).catch(() => undefined) };
+}
+const isCold = (p: DayProbe) => !("settled" in p) && !p.hit;
+/** 0177 bounce 1: what refused a day, in the response (`causes`), so a critique can tell a cause from a guess. */
+function failCause(reason: unknown): string {
+  if (reason instanceof Unconfirmed) return "unconfirmed";
+  if (overBudget(reason)) return "subrequests";
+  const m = /^finnhub\.io (\d+)/.exec(String((reason as Error)?.message ?? ""));
+  return m ? `feed ${m[1]}` : "error";
+}
+
 /**
  * One week's days. Cached days come straight from the cache; the rest come from ONE Finnhub range call
  * (not one per day), so paging months ahead stays far under the free tier's ~60 calls/min. That burst of
  * per-day calls is what left months past February empty. A truncated range falls back to per-day calls,
  * and any failure falls back to the last good copy (kept 7 days).
  */
-async function calendarWeek(days: string[], env: Env, ctx: ExecutionContext, health: { failed: boolean; fills?: number; fresh?: boolean; reads?: RangeReads } = { failed: false }): Promise<PromiseSettledResult<EarningsEvent[]>[]> {
+async function calendarWeek(days: string[], env: Env, ctx: ExecutionContext, health: { failed: boolean; fills?: number; fresh?: boolean; reads?: RangeReads } = { failed: false }, pre?: DayProbe[]): Promise<PromiseSettledResult<EarningsEvent[]>[]> {
   const today = iso(todayNY());
   const out: PromiseSettledResult<EarningsEvent[]>[] = new Array(days.length);
   const missing: number[] = [];
   const unasked: number[] = [];
   await Promise.all(days.map(async (d, i) => {
-    // 0148 bounce 1: a settled day is the committed copy on every colo: no cache read, no upstream call.
-    const settled = await settledDay(d, health.fresh);
-    if (settled) { out[i] = { status: "fulfilled", value: settled }; return; }
-    const hit = await caches.default.match(CAL_DAY(d));
+    // 0177 bounce 1: `calendar` already probed the day (one read, not two).
+    const p = pre?.[i] ?? (await probeDay(d, health.fresh));
+    if ("settled" in p) { out[i] = { status: "fulfilled", value: p.settled }; return; }
+    const hit = p.hit;
     if (hit?.headers.get(GONE_HEADER)) {
       // 0148: an older build's verdict never asked Nasdaq; this one goes through the fill (no Finnhub call).
       if (hit.headers.get(NQ_GONE_HEADER)) out[i] = { status: "rejected", reason: new FeedGone(d) };
@@ -1167,7 +1197,7 @@ async function calendarWeek(days: string[], env: Env, ctx: ExecutionContext, hea
           raw = await reread(d);
         }
       }
-      const ev = await preReportDay(d, raw, today, ctx);
+      const ev = await preReportDay(d, raw, today, ctx, health.reads?.gate);
       putDay(d, ev, today, ctx, ttl(d));
       out[i] = { status: "fulfilled", value: ev };
     } catch (reason) {
@@ -1544,18 +1574,51 @@ async function calendar(url: URL, env: Env, ctx: ExecutionContext): Promise<Resp
   // 0135: the sheets' estimates are read up front too (most reads in a report season have a company-dated row in range),
   // so the week reads can't spend the budget first; a range with no company date in it reads nothing.
   // Awaited before the week reads (self-review: a KV get issued after them could be refused and drop the fill silently).
+  // 0177 bounce 1: but only on a warm read. Every day is probed first (the read the week makes anyway). When a day isn't
+  // cached, the week goes first: its range call and its day writes are what warm this colo, and behind the shared reads
+  // (5 KV documents at 3 calls each whenever their 60 s copies lapse, 15 cap reads when the share is past 6 h) they came
+  // past the 50th subrequest. The writes were refused, so the colo never warmed, and every read went back to the feed;
+  // a read whose range call was refused too said "Couldn't load" for the whole week, with no copy to fall back on
+  // (production, Dec 19: Jan 11–15 read 15, 6, 15, 15, 6, 15 rows, the 6s on the reads whose memos had lapsed). The
+  // shared reads then come after, and the answer says `warming`, so the client reads again, warm, in a few seconds.
+  const probes = await Promise.all(days.map((d) => probeDay(d, health.fresh)));
+  const coldFirst = probes.some(isCold);
+  let openGate = () => {};
+  health.reads.gate = new Promise<void>((ok) => { openGate = ok; });
+  const runWeeks = () => pool(weeks, 3, (wk) => { const at = days.indexOf(wk[0]); return calendarWeek(wk, env, ctx, health, probes.slice(at, at + wk.length)); }).finally(() => openGate());
+  // The window share sizes the week's caps (0177): read once, ahead of the week, as the shared reads would have.
+  // The sheets' estimates and the past days' Nasdaq copies (a few reads, only when company-dated rows are in range) stay
+  // ahead of the week either way: read late, they leave those rows bare or "didn't load" (0135, 0143), and no re-read
+  // marks those as checking.
   const sestP = hasOverrideIn(from, to, today) ? sheetEstimates(env, ctx).catch(() => null) : Promise.resolve(null);
   // 0143: and the cached Nasdaq copies of the past days company-dated rows sit on, for the same reason.
   const movedP = readMovedDays(from, to, today).catch(() => new Map<string, NqDayCopy>());
-  const [w, memos, leads, sest, moved] = xRange
-    ? await Promise.all([nasdaqWindow(today, ctx, false, inRange, env, health.reads).catch(() => null), readMemos(env).catch(() => null), readLeads(env).catch(() => null), sestP, movedP])
-    : [null, null, null, await sestP, await movedP];
-  const perWeek = await pool(weeks, 3, (w) => calendarWeek(w, env, ctx, health));
+  // So are the contest memos and session leads (one read each while their 60 s copies hold): started with the week, not
+  // behind it. Only the window's own day reads wait, and a refusal there is the "still checking" path (0061).
+  const none = { m: null, ok: false };
+  const memosP = xRange ? readMemosOk(env).catch(() => none) : Promise.resolve(none);
+  const leadsP = xRange ? readLeadsOk(env).catch(() => none) : Promise.resolve(none);
+  if (coldFirst && env.SUPPORT) windowSharedOnce(env, health.reads).catch(() => null);
+  if (coldFirst) await Promise.all([sestP, movedP, memosP, leadsP]);
+  const weeksFirst = coldFirst ? await runWeeks() : null;
+  const [w, memosRead, leadsRead, sest, moved] = xRange
+    ? await Promise.all([nasdaqWindow(today, ctx, false, inRange, env, health.reads).catch(() => null), memosP, leadsP, sestP, movedP])
+    : [null, none, none, await sestP, await movedP];
+  const memos = memosRead.m, leads = leadsRead.m;
+  const perWeek = weeksFirst ?? (await runWeeks());
   const results = perWeek.flatMap((r, wi) => (r.status === "fulfilled" ? r.value : weeks[wi].map(() => ({ status: "rejected", reason: r.reason }) as PromiseSettledResult<EarningsEvent[]>)));
   const warnings: string[] = [];
+  const causes: Record<string, string> = {};
   let events: EarningsEvent[] = [];
   const loaded = new Set<string>();
-  results.forEach((r, i) => (r.status === "fulfilled" ? (events.push(...r.value), loaded.add(days[i])) : warnings.push(r.reason instanceof FeedGone ? goneWarning(days[i]) : `Couldn't load ${days[i]} — showing the rest.`)));
+  results.forEach((r, i) => {
+    if (r.status === "fulfilled") { events.push(...r.value); loaded.add(days[i]); return; }
+    if (r.reason instanceof FeedGone) { warnings.push(goneWarning(days[i])); return; }
+    warnings.push(`Couldn't load ${days[i]} — showing the rest.`);
+    causes[days[i]] = failCause(r.reason);
+  });
+  // The days this read found cold and loaded anyway: the client asks once more, quietly (`retryDelay`).
+  const warming = coldFirst ? days.filter((d, i) => isCold(probes[i]) && loaded.has(d)) : [];
   let pending = 0;
   let suppDoc: SuppDoc | null = null;
   const reach = suppReach(from, to, today);
@@ -1620,7 +1683,11 @@ async function calendar(url: URL, env: Env, ctx: ExecutionContext): Promise<Resp
     uncheckedDays = windowDays(today).filter((d) => inRange(d) && !done.has(d));
     // 0114 bounce 1: on a day that couldn't be checked, a feed session with no Nasdaq evidence (no contest, no
     // remembered one, no settled lead) isn't shown as fact: Time TBD until the re-read (30 s), feed's kept in `fh`.
-    if (uncheckedDays.length) fixed = holdUnchecked(fixed, new Set(uncheckedDays));
+    // 0177 bounce 1: on a read that put its week first, the contest memos and session leads come late and can be refused
+    // (`ok` false; no document is an answer): the days it warmed hold the feed's session the same way until the
+    // re-read (`warming`, a few seconds), so a session the memos would have contested is never shown as fact.
+    const held = new Set([...uncheckedDays, ...(memosRead.ok && leadsRead.ok ? [] : warming.filter(inRange))]);
+    if (held.size) fixed = holdUnchecked(fixed, held);
     // 0114 bounce 3: a window day missing or stale asks the reader's browser for the fill (`/api/xcheck/fill`), which
     // runs in an invocation of its own. Same gate as the in-request fill it replaces: ranges that overlap the window.
     fill = from <= windowEnd(today) && windowDays(today).some((d) => !done.has(d) || !!w?.stale?.includes(d));
@@ -1649,9 +1716,9 @@ async function calendar(url: URL, env: Env, ctx: ExecutionContext): Promise<Resp
   // (`h: ""`), the feed's kept in `fh`, never the feed's placeholder as the row's time (C's projected Jan 14 "amc").
   fixed = unreadMarks.events.map(settleContested);
   warnings.push(...unreadMarks.warnings);
-  const body: CalendarResponse = { from, to, events: fixed, asOf: new Date().toISOString(), warnings, ...(pending ? { pending } : {}), ...(unchecked ? { unchecked } : {}), ...(uncheckedDays.length ? { uncheckedDays } : {}), ...(fill ? { fill: 1 as const } : {}) };
+  const body: CalendarResponse = { from, to, events: fixed, asOf: new Date().toISOString(), warnings, ...(pending ? { pending } : {}), ...(unchecked ? { unchecked } : {}), ...(uncheckedDays.length ? { uncheckedDays } : {}), ...(fill ? { fill: 1 as const } : {}), ...(warming.length ? { warming } : {}), ...(Object.keys(causes).length ? { causes } : {}) };
   // An unchecked answer must not sit in the browser for 10 minutes: the next read is the checked one.
-  return json(body, uncheckedDays.length || warnings.length ? 30 : 600);
+  return json(body, uncheckedDays.length || warnings.length || warming.length ? 30 : 600);
 }
 
 // ── Yahoo candles ───────────────────────────────────────────────────────

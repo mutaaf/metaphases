@@ -41,6 +41,9 @@ export const needsRetry = (data: { warnings?: readonly string[] } | null | undef
 /** 0061: re-reads while the Nasdaq cross-check fills the days on screen (its builder takes 2 days per colo per minute,
  *  so a cold 10-day window takes about 5 minutes). */
 export const CHECK_TRIES = 8;
+/** 0177 bounce 1: re-reads of an answer marked `warming`. */
+export const WARM_TRIES = 2;
+const WARM_DELAY = 5000;
 const CHECK_DELAY = 40_000;
 
 /**
@@ -49,8 +52,11 @@ const CHECK_DELAY = 40_000;
  * cross-checked yet (`uncheckedDays`) is re-read every 40 s, a few times at most, so the flags and
  * Nasdaq-filled sessions arrive without a reload (0061).
  */
-export function retryDelay(data: { warnings?: readonly string[]; uncheckedDays?: readonly string[]; next?: { unchecked?: true } | null } | null | undefined, attempt: number, recheck = false): number | null {
+export function retryDelay(data: { warnings?: readonly string[]; uncheckedDays?: readonly string[]; warming?: readonly string[]; next?: { unchecked?: true } | null } | null | undefined, attempt: number, recheck = false): number | null {
   if (needsRetry(data)) return attempt < 2 ? 4000 * (attempt + 1) : null;
+  // 0177 bounce 1: a calendar read that found its days uncached read them first and the rest after; the next read is
+  // warm and complete. Twice at most (a two-week range can warm over two reads).
+  if ((data?.warming?.length ?? 0) > 0) return attempt < WARM_TRIES ? WARM_DELAY : null;
   // 0114: a sheet whose next report's time couldn't be checked against Nasdaq's day yet asks again too.
   if (recheck && ((data?.uncheckedDays?.length ?? 0) > 0 || !!data?.next?.unchecked)) return attempt < CHECK_TRIES ? CHECK_DELAY : null;
   return null;

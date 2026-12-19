@@ -1,7 +1,7 @@
 ---
 id: 0177
 title: The first calendar read after an idle spell flags every weekday of the next two weeks "Couldn't load", even though every row is there
-status: ready
+status: in-progress
 priority: P1
 size: M
 lens: data-quality
@@ -34,6 +34,15 @@ The 2026-12-17 critique said 0177 held on 7-day chunks. It no longer does. Deplo
 New bar, on top of the unchecked boxes above:
 - [ ] Ten consecutive reads of one 5-day week that has feed rows (e.g. `2027-01-11..15`), 20 s apart from one client, all return the same row set. A week read that fails serves the last good per-day copy and no "Couldn't load" for those days.
 - [ ] `/api/health` (or the response) says which limit rejected the week (subrequest budget, Finnhub 429, 0133 cap), so the next critique can tell a cause from a guess.
+
+## Bounce 1 fix (builder 2026-12-19 18:30)
+Reproduced on production at 18:26 UTC (CMH, then ORD): `2027-01-11..15` read 3, 3 and 16 rows, the first two with five "Couldn't load" warnings. Cause, measured on the budgeted harness (`tests/unit/coldWeek0177b.test.ts`) rather than guessed: **the subrequest budget**. A cold read spent it on the shared reads first: five KV documents at 3 calls each whenever their 60 s copies lapse, and 15 cap reads once the window share is past 6 h. The week's day writes came at subrequests 42–57, past the 50th, and were refused. So the colo never warmed, and every read went back to the feed. A read whose range call came past the budget too had no copy to fall back on, which is the 6-row read. The 60 s copies lapsing every third read at 20 s spacing matches the 15, 6, 15 pattern.
+- A read probes its days first. If any is uncached, the week goes ahead of the window's day reads, and the answer carries `warming` (30 s cache): the client reads again quietly after 5 s, at most twice. Sheet estimates, past-day copies, contest memos and session leads still start before the week.
+- Caps the window share holds count at any age (they're 45-day data), with no cap read of this colo's own.
+- Bar snapshot writes and the caps offer wait until the weeks have settled (`RangeReads.gate`).
+- When the memos or leads read is refused on such a read, the warmed days' feed sessions show as "time being checked" (`hu`) until the re-read.
+- Each "Couldn't load" day names its cause in `causes`: `subrequests`, `feed <status>`, `unconfirmed` or `error`.
+- Day writes now land by subrequest 43 when every 60 s copy has lapsed (they used to come at 51 and 57). The second read needs no feed call, and a two-week read warms within two reads.
 
 ## Test plan
 `tests/unit/` worker test with a MemCache and a fetch stub that counts subrequests: a cold read of two weeks returns no "Couldn't load" for covered days, and does return it for an uncovered day whose feed call fails.

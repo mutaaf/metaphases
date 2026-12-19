@@ -83,6 +83,12 @@ export interface CalendarResponse {
   uncheckedDays?: string[];
   /** 0114 bounce 3: a window day is missing or stale; the client asks `/api/xcheck/fill` (its own invocation) to fetch it. */
   fill?: 1;
+  /** 0177 bounce 1: days this read found uncached and read ahead of the shared lookups (so the colo warms). The client
+   *  reads once more, quietly, a few seconds later; the next answer is the warm one. */
+  warming?: string[];
+  /** 0177 bounce 1: per "Couldn't load" day, what refused it: "subrequests" (the invocation's 50), "feed <status>",
+   *  "unconfirmed" (an empty day the week couldn't re-check), "error". Diagnostics; never shown. */
+  causes?: Record<string, string>;
 }
 
 export type Grade = "A+" | "A" | "A-" | "B+" | "B" | "B-" | "C+" | "C" | "C-" | "D" | "F";
