@@ -109,6 +109,13 @@ describe("0202: the sheet keeps the filed habit when Nasdaq's past dates fail", 
     expect(t.next.session === "bmo" || t.next.nasdaq?.session === "bmo").toBe(true);
   });
 
+  it("review: a contested next session (feed after close, Nasdaq before the open) of a filed symbol settles to the filings with history down", async () => {
+    vi.unstubAllGlobals(); vi.useRealTimers(); at("2027-01-05");
+    NQ_DAY["2027-01-20"] = [{ symbol: "MKC", time: "time-pre-market", marketCap: "$20,000,000,000" }];
+    const t = await get(`/api/ticker/MKC`);
+    expect(shownSession(t.next)).toBe("bmo");
+  });
+
   it("inside the confirm horizon (Jan 5) the sheet still follows the filings with Nasdaq down", async () => {
     vi.unstubAllGlobals(); vi.useRealTimers(); at("2027-01-05");
     expect((await get(`/api/ticker/MKC`)).next.session).toBe("bmo");
