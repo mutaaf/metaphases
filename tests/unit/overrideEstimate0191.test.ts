@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import overridesFile from "../../data/date-overrides.json" with { type: "json" };
 import universe from "../../data/universe.json" with { type: "json" };
-import { nasdaqEstimateFor, type DateOverrides } from "../../shared/dateOverrides";
+import { fillFromSheets, nasdaqEstimateFor, type DateOverrides } from "../../shared/dateOverrides";
 import worker from "../../worker/index";
 
 // 0191 (critic 2026-12-17 19:00): KB Home announced its Q4 for Tue Dec 22 after the close (0187), and the grid lists it
@@ -125,5 +125,22 @@ describe("KB Home's Dec 22 report through the worker (0191)", () => {
     const r = await get("/api/ticker/PAYX");
     expect(r.next).toMatchObject({ date: "2026-12-22", epsE: 1.2992 });
     expect(r.next.estFrom).toBeUndefined();
+    expect(dayCalls).not.toContain("2026-12-22");
+  });
+
+  it("review: on the report evening (8:30 p.m. ET), no figures yet, results-pending keeps Nasdaq's $1.19 (and the calendar too)", async () => {
+    vi.setSystemTime(new Date("2026-12-23T01:30:00Z"));
+    const r = await get("/api/ticker/KBH");
+    expect(r.next).toMatchObject({ date: "2026-12-22", status: "results-pending", epsE: 1.19, estFrom: "nasdaq" });
+    const cal = await get("/api/calendar?from=2026-12-22&to=2026-12-22");
+    expect(cal.events.find((e: any) => e.s === "KBH")).toMatchObject({ eE: 1.19 });
+  });
+});
+
+describe("fillFromSheets with a Nasdaq-only entry (0191 review)", () => {
+  it("an entry with no revenue never blanks the row's revenue estimate", () => {
+    const row = { s: "KBH", d: "2026-12-22", h: "amc" as const, q: 4, y: 2026, eE: null, eA: null, rE: 1.6e9, rA: null, t: 0 as const, o: "https://example.com" };
+    const out = fillFromSheets([row], { KBH: { date: "2026-12-22", quarter: 4, year: 2026, epsE: 1.19, revE: null } });
+    expect(out[0]).toMatchObject({ eE: 1.19, rE: 1.6e9 });
   });
 });

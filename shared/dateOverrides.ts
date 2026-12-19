@@ -303,8 +303,9 @@ export function fillFromSheets(rows: EarningsEvent[], doc: SheetEstimates | null
     if ((m.cur ?? "USD") !== (e.ec ?? curOf(e.s))) return e;
     // A sheet reading with no EPS never blanks a real EPS the row has (a gap in one answer isn't "no estimate").
     if (m.epsE == null && e.eE != null) return e;
-    if (e.eE === m.epsE && e.rE === m.revE) return e;
-    return { ...e, eE: m.epsE ?? null, rE: m.revE ?? null };
+    if (e.eE === m.epsE && (e.rE === m.revE || m.revE == null)) return e;
+    // 0191 review: an entry with no revenue (Nasdaq's consensus gives none) never blanks a revenue estimate the row has.
+    return { ...e, eE: m.epsE ?? null, rE: m.revE ?? e.rE ?? null };
   });
 }
 

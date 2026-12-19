@@ -1993,6 +1993,16 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     ? earlyProjection(nextE.date, sameQ, today, nextE.date <= today) : null;
   const earlySkip = !earlyNext && skip && skipRow && !companyDated && !skipContested && !skipRow.o && skipRow.eA == null && skipRow.rA == null && !nqListed
     ? earlyProjection(skipRow.d, sameQ, today, true) : null;
+  // 0191: a company-dated report the feed has no row for (KBH's Dec 22 Q4: Finnhub skips the quarter) has no estimate;
+  // Nasdaq's day calendar for that day lists the consensus going in (one cached call, read only for such a row, dollars
+  // only). Nasdaq gives no revenue, so that stays "—". The sheet says the number is Nasdaq's (`estFrom`), and 0128's
+  // document carries it to the calendar row. Review: filled on `nextE` before the report-day state is built, so the bar
+  // stays through "results expected" on the day itself.
+  let nqEst: number | null = null;
+  if (nextE && isUsd(currency ?? "USD") && bareCompanyDated(nextE, today)) {
+    nqEst = nasdaqEstimateFor(symbol, nextE, (await nasdaqDay(nextE.date, today, ctx).catch(() => null))?.e, today);
+    if (nqEst != null) nextE.epsEstimate = nqEst;
+  }
   const nyNow = todayNY();
   const nowMin = nyNow.getHours() * 60 + nyNow.getMinutes();
   let outcome: Outcome = null;
@@ -2082,15 +2092,6 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     : skipContested && skipRow ? { date: skipRow.d, hour: skipRow.h ?? "", quarter: skip!.quarter, year: skip!.year, epsEstimate: skipRow.eE ?? null, revenueEstimate: skipRow.rE ?? null }
     : undated ? undefined
     : nextE;
-  // 0191: a company-dated report the feed has no row for (KBH's Dec 22 Q4: Finnhub skips the quarter) has no estimate;
-  // Nasdaq's day calendar for that day lists the consensus going in (one cached call, read only for such a row, dollars
-  // only). Nasdaq gives no revenue, so that stays "—". The sheet says the number is Nasdaq's (`estFrom`), and 0128's
-  // document carries it to the calendar row.
-  let nqEst: number | null = null;
-  if (upNext && upNext === nextE && isUsd(currency ?? "USD") && bareCompanyDated(upNext, today)) {
-    nqEst = nasdaqEstimateFor(symbol, upNext, (await nasdaqDay(upNext.date, today, ctx).catch(() => null))?.e, today);
-    if (nqEst != null) upNext.epsEstimate = nqEst;
-  }
   // 0185: an early projection's estimate is still that quarter's consensus (unlike 0182's skipped quarter, whose feed row is
   // the following quarter's), so the sheet keeps quoting it with no date.
   const estNext = upNext ?? earlyEst;
@@ -2564,13 +2565,13 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     profile: profile?.name ? { name: profile.name, logo: profile.logo, industry: profile.finnhubIndustry, country: profile.country, web: profile.weburl, ...profileCap(U[symbol], profile, chart), exchange: profile.exchange, ipo: profile.ipo } : null,
     quote: quote?.c ? { price: quote.c, change: quote.d, changePct: quote.dp, prevClose: quote.pc, asOf: quote.t } : null,
     next: checking ? { date: checking.date, session: checking.hour as Session, quarter: checking.quarter, year: checking.year, epsE: checking.eE, revE: checking.rE, currency, status: "checking" }
-      : duePending ? { date: duePending.date, session: duePending.hour as Session, quarter: duePending.quarter, year: duePending.year, epsE: duePending.eE, revE: duePending.rE, currency, status: "results-pending" }
+      : duePending ? { date: duePending.date, session: duePending.hour as Session, quarter: duePending.quarter, year: duePending.year, epsE: duePending.eE, revE: duePending.rE, currency, status: "results-pending", ...(nqEst != null && duePending.eE === nqEst ? { estFrom: "nasdaq" as const } : {}) }
       : pending ? { date: pending.passed, session: pending.hour, quarter: pending.quarter, year: pending.year, epsE: pending.eE, revE: pending.rE, currency, overdue: true }
       : undated?.late ? { date: "", session: "", quarter: undated.quarter, year: undated.year, epsE: null, revE: null, currency, overdue: true }
       : undated ? { date: "", session: "", quarter: undated.quarter, year: undated.year, epsE: undated.early ? estNext?.epsEstimate ?? null : null, revE: undated.early ? estNext?.revenueEstimate ?? null : null, currency, undated: true, ...(undated.lastYear ? { lastYear: undated.lastYear, around: undated.around } : {}), ...(undated.early ? { early: 1 as const } : {}) }
       : upNext && leadNq ? { date: leadNq.date, session: leadNq.session, quarter: upNext.quarter, year: upNext.year, epsE: upNext.epsEstimate, revE: upNext.revenueEstimate, currency, hs: "n", feedDay: upNext.date }
       : upNext && sessionLead ? { date: upNext.date, session: sessionLead.h, quarter: upNext.quarter, year: upNext.year, epsE: upNext.epsEstimate, revE: upNext.revenueEstimate, currency, hs: "n", feedSession: sessionLead.f, ...(leadFiled ? { leadFiled: 1 as const } : {}), ...(projected ? { projected: true as const } : {}) }
-      : upNext ? { date: upNext.date, session: (upNext.hour || "") as Session, quarter: upNext.quarter, year: upNext.year, epsE: upNext.epsEstimate, revE: upNext.revenueEstimate, currency, ...(upNext.source ? { confirmed: upNext.source } : {}), ...(nqEst != null ? { estFrom: "nasdaq" as const } : {}), ...((upNext.hs === "n" || (upNext.hs === "h" && !upNext.source)) && upNext.hour ? { hs: upNext.hs as "n" | "h" } : {}), ...(closed ? { closed } : {}), ...(nqNext ? { nasdaq: nqNext } : {}), ...(projected ? { projected: true as const } : {}), ...(timeUnchecked ? { unchecked: true as const } : {}), ...(usual ? { usual } : {}), ...(call ? { call } : {}) } : null,
+      : upNext ? { date: upNext.date, session: (upNext.hour || "") as Session, quarter: upNext.quarter, year: upNext.year, epsE: upNext.epsEstimate, revE: upNext.revenueEstimate, currency, ...(upNext.source ? { confirmed: upNext.source } : {}), ...(nqEst != null && upNext === nextE && upNext.epsEstimate === nqEst ? { estFrom: "nasdaq" as const } : {}), ...((upNext.hs === "n" || (upNext.hs === "h" && !upNext.source)) && upNext.hour ? { hs: upNext.hs as "n" | "h" } : {}), ...(closed ? { closed } : {}), ...(nqNext ? { nasdaq: nqNext } : {}), ...(projected ? { projected: true as const } : {}), ...(timeUnchecked ? { unchecked: true as const } : {}), ...(usual ? { usual } : {}), ...(call ? { call } : {}) } : null,
     ...(latest ? { justReported: { date: latest.date, session: latest.session, quarter: latest.quarter, year: latest.year, epsE: latest.eE, epsA: latest.eA, currency, ...(reit ? { reit: true as const } : {}), ...(latest.same ? { same: latest.same } : {}), ...(latest.ob ? { ob: latest.ob } : {}), ...(printedNow ? { printed: printedNow.printed, excludes: printedNow.excludes } : {}) } } : {}),
     ...(reported && tradingDaysSince(reported.date, today) <= JUST_DAYS ? { justReported: { date: reported.date, session: (settledOn(reported.date) ?? reported.hour) as Session, quarter: reported.quarter, year: reported.year, epsE: reported.eE, epsA: reported.eA, currency, ...(outAc !== undefined ? { ac: outAc } : {}), ...(reportedUsd && reported.nE != null ? { nE: reported.nE } : {}), ...(reportedUsd && reported.nA !== undefined ? { nA: reported.nA } : {}), ...(reportedUsd && reported.ob ? { ob: 1 as const } : {}), ...(reportedSame ? { same: "nasdaq" as const } : {}), ...(reit ? { reit: true as const } : {}), ...(printedNow && reported.eA != null ? { printed: printedNow.printed, excludes: printedNow.excludes } : {}) } } : {}),
     compass, setup, history, expectedMove, beatRate, street,
@@ -2585,7 +2586,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   { const eb = ffo ? undefined : estimateBasis(EPS_BASIS, symbol); if (eb && body.next && body.next.epsE != null) body.next.estBasis = { est: eb.estimate, headline: eb.headline }; if (eb && body.justReported && body.justReported.epsE != null && !body.justReported.ac) body.justReported.estBasis = { est: eb.estimate, headline: eb.headline }; }
   if (reportCur && body.next) body.next.reportCurrency = reportCur; // 0140
   // 0136: last quarter's actual on the estimate's basis, when the history row names another, so the AI preview sees both.
-  if (body.next && !ffo && isUsd(currency) && history[0] && !history[0].cur) { const fa = fhActual.get(history[0]) ?? null; if (actualsSplit(fa, history[0].epsA)) body.next.lastA = fa!; }
+  if (body.next && !ffo && !body.next.estFrom && isUsd(currency) && history[0] && !history[0].cur) { const fa = fhActual.get(history[0]) ?? null; if (actualsSplit(fa, history[0].epsA)) body.next.lastA = fa!; }
   // 0053: the months each quarter covers, so the sheet never names it by the feed's fiscal year.
   if (body.next && undated?.early && sameQ && !body.next.date) body.next.periodEnd = nextPeriod(sameQ); // exact: the same quarter a year on
   else if (body.next) { const pe = endOf(body.next.feedDay ?? (body.next.date || (undated?.expected ?? "")), body.next); if (pe) body.next.periodEnd = pe; }
