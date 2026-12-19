@@ -1,12 +1,12 @@
 ---
 id: 0200
 title: Netflix announced Thursday Jan 21 after the close four days ago, but Metaphases draws it on MLK Day (Jan 18) and the sheet and ICS say "date not confirmed"
-status: ready
+status: shipped
 priority: P0
 size: M
 lens: data-quality
 created: 2026-12-18
-pr:
+pr: 391
 by: critic
 ---
 
@@ -26,7 +26,7 @@ Netflix is one of the most-watched reports of the season. Its date has been publ
 ## Acceptance criteria
 - [ ] `/api/calendar?from=2027-01-18&to=2027-01-24`: NFLX on 2027-01-21 `amc` with `o` set, and no NFLX row on Jan 18.
 - [ ] `og:title` for `/t/NFLX` is "NFLX reports Thu, Jan 21 after the close", and `/api/ics?s=NFLX` has `DTSTART;VALUE=DATE:20270121`.
-- [ ] The `/d/2027-01-18` drawer counts 5 unconfirmed, not 6.
+- [ ] The `/d/2027-01-18` drawer counts 5 unconfirmed, not 6. (Shipped: PNC and DHI announced other days too, so NFLX, PNC and DHI all leave Jan 18 and it counts 3.)
 - [ ] The PR body lists every Jan 18–29 universe row without `o` and what the sweep found.
 - [ ] `npm test` passes, including `validateOverrides`. Works at 390×844 and 1440×900.
 

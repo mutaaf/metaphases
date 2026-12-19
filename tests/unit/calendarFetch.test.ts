@@ -13,7 +13,8 @@ class MemCache {
 
 // 0041: one company reports at most once a week, so a test that needs a row on every day uses a different
 // tracked company per day of the month (the calendar collapses one symbol's rows within a week into one report).
-const DAILY = ["AAPL", "MSFT", "NVDA", "AMZN", "GOOGL", "META", "TSLA", "JPM", "V", "MA", "WMT", "PG", "KO", "PEP", "COST", "HD", "DIS", "NFLX", "ADBE", "CRM", "ORCL", "INTC", "AMD", "QCOM", "CSCO", "IBM", "NKE", "MCD", "SBUX", "BA", "CAT"];
+// None may carry a `data/date-overrides.json` entry live in a tested range, or it moves the synthetic row (0200: JPM, PG, NFLX → WDAY, HPQ, TJX, which report in late February).
+const DAILY = ["AAPL", "MSFT", "NVDA", "AMZN", "GOOGL", "META", "TSLA", "WDAY", "V", "MA", "WMT", "HPQ", "KO", "PEP", "COST", "HD", "DIS", "TJX", "ADBE", "CRM", "ORCL", "INTC", "AMD", "QCOM", "CSCO", "IBM", "NKE", "MCD", "SBUX", "BA", "CAT"];
 const daily = (date: string) => DAILY[Number(date.slice(8, 10)) - 1];
 const row = (symbol: string, date: string) => ({ symbol, date, hour: "amc", quarter: 1, year: 2027, epsEstimate: 1, epsActual: null, revenueEstimate: 5e9, revenueActual: null });
 const env = { FINNHUB_API_KEY: "k", FRED_API_KEY: "k", ASSETS: { fetch: async () => new Response("") } } as any;
