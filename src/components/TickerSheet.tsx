@@ -258,7 +258,7 @@ export function TickerSheet({ symbol, onClose }: { symbol: string; onClose: () =
                   {data.next.confirmed && <span className="nc-confirmed small"><Term k="companydate">Confirmed by the company</Term> · <a href={data.next.confirmed} target="_blank" rel="noopener noreferrer">source</a></span>}
                 </div>
                 <dl className="nc-stats">
-                  <div><dt><Term k="consensus">EPS est</Term>{data.next.estBasis && !data.next.epsBasis && <> <Term k="gaapeps">({data.next.estBasis.est === "gaap" ? "GAAP" : "adjusted"})</Term></>}</dt><dd>{data.next.epsBasis ? "—" : epsIn(data.next.epsE, estCur)}</dd></div>
+                  <div><dt><Term k="consensus">{data.next.estFrom === "nasdaq" ? "EPS est (Nasdaq)" : "EPS est"}</Term>{data.next.estBasis && !data.next.epsBasis && <> <Term k="gaapeps">({data.next.estBasis.est === "gaap" ? "GAAP" : "adjusted"})</Term></>}</dt><dd>{data.next.epsBasis ? "—" : epsIn(data.next.epsE, estCur)}</dd></div>
                   <div><dt><Term k="revenue">Revenue est</Term></dt><dd>{moneyIn(data.next.revE, estCur)}</dd></div>
                   <div><dt><Term k="expectedmove">Typical move</Term></dt><dd>{data.expectedMove != null ? `±${data.expectedMove.toFixed(1)}%` : "—"}</dd></div>
                 </dl>

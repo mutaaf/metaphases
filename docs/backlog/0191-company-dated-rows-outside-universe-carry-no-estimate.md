@@ -1,7 +1,7 @@
 ---
 id: 0191
 title: Company-dated reports added from outside the universe show no EPS or revenue estimate (KB Home "—" five days out, WGO tomorrow)
-status: ready
+status: shipped
 priority: P1
 size: M
 lens: data-quality
