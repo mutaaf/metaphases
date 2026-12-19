@@ -50,10 +50,10 @@ describe("0200 company-announced dates, Jan 15 – Feb 2 2027", () => {
   for (const c of CASES) {
     it(`${c.s}: the entry passes the gate, ${c.date} ${c.h || "no session"}`, () => {
       expect(c.s in U, c.s).toBe(true);
-      expect(FILE[c.s]).toMatchObject({ date: c.date, quarter: c.q, year: c.y, checked: today });
+      expect(FILE[c.s]).toMatchObject({ date: c.date, quarter: c.q, year: c.y });
       expect(overrideSession(FILE[c.s])).toBe(c.h);
       expect(FILE[c.s].source).toMatch(/^https:\/\/finviz\.com\/news\/\d+\/[a-z0-9-]+$/);
-      expect(validateOverrides({ [c.s]: FILE[c.s] }, today)).toEqual([]);
+      expect(validateOverrides({ [c.s]: FILE[c.s] }, FILE[c.s].checked > today ? FILE[c.s].checked : today)).toEqual([]);
     });
 
     it(`${c.s}: the sheet's row is the company's${c.title ? "; the share title is firm" : ""}`, () => {
@@ -76,7 +76,11 @@ describe("0200 company-announced dates, Jan 15 – Feb 2 2027", () => {
 
   it("every entry here holds the 30-day gate through Jan 18 (0196 re-reads them; IP needs its read on Jan 17 or 18)", () => {
     const sub = Object.fromEntries(CASES.map((c) => [c.s, FILE[c.s]]));
-    for (const d of ["2026-12-19", "2026-12-31", "2027-01-10", "2027-01-18"]) expect(validateOverrides(sub, d), d).toEqual([]);
+    // Days before a later re-read's `checked` would read "in the future"; 0196 moves the stamps forward.
+    for (const d of ["2026-12-19", "2026-12-31", "2027-01-10", "2027-01-18"]) {
+      const due = Object.fromEntries(Object.entries(sub).filter(([, v]) => v.checked <= d));
+      expect(validateOverrides(due, d), d).toEqual([]);
+    }
   });
 });
 
