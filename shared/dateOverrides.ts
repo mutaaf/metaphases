@@ -303,8 +303,9 @@ export function fillFromSheets(rows: EarningsEvent[], doc: SheetEstimates | null
     if ((m.cur ?? "USD") !== (e.ec ?? curOf(e.s))) return e;
     // A sheet reading with no EPS never blanks a real EPS the row has (a gap in one answer isn't "no estimate").
     if (m.epsE == null && e.eE != null) return e;
-    if (e.eE === m.epsE && e.rE === m.revE) return e;
-    return { ...e, eE: m.epsE ?? null, rE: m.revE ?? null };
+    if (e.eE === m.epsE && (e.rE === m.revE || m.revE == null)) return e;
+    // 0191 review: an entry with no revenue (Nasdaq's consensus gives none) never blanks a revenue estimate the row has.
+    return { ...e, eE: m.epsE ?? null, rE: m.revE ?? e.rE ?? null };
   });
 }
 
@@ -315,3 +316,20 @@ const bare = (e: EarningsEvent) => open(e) && e.eE == null && e.rE == null;
 export const hasBareOverrideRow = (rows: EarningsEvent[]): boolean => rows.some(bare);
 /** 0135: whether any row is one `fillFromSheets` could fill (so the calendar reads the document only then). */
 export const hasOpenOverrideRow = (rows: EarningsEvent[]): boolean => rows.some(open);
+
+/**
+ * 0191: Nasdaq's day-calendar consensus for a company-dated report that has no estimate of its own. Finnhub can skip
+ * the quarter altogether (KB Home's Dec 22 Q4: its next KBH row is March's Q1), so the override row is built bare and
+ * no feed estimate exists to carry over. Nasdaq's calendar for the report day (`dayEps`: symbol → `epsForecast`) still
+ * lists the consensus going in. Only a company's own date (`source`), today or ahead, no figures yet, and neither
+ * estimate known: never over an estimate the row has. null = nothing to fill (the sheet says "—").
+ */
+interface FeedRowLike { date: string; source?: unknown; epsEstimate?: number | null; revenueEstimate?: number | null; epsActual?: number | null; revenueActual?: number | null }
+/** 0191: a company-dated `symbol=` row, today or ahead, with no figures and no estimate at all (the only kind Nasdaq's consensus fills). */
+export const bareCompanyDated = (row: FeedRowLike | null | undefined, today: string): boolean =>
+  !!row && !!row.source && typeof row.date === "string" && row.date >= today && row.epsEstimate == null && row.revenueEstimate == null && row.epsActual == null && row.revenueActual == null;
+export function nasdaqEstimateFor(symbol: string, row: FeedRowLike, dayEps: Record<string, number> | null | undefined, today: string): number | null {
+  if (!bareCompanyDated(row, today)) return null;
+  const v = dayEps?.[symbol];
+  return typeof v === "number" && Number.isFinite(v) ? v : null;
+}
