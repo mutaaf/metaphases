@@ -64,6 +64,8 @@ import { feedGoneDays, goneWarning, isGoneWarning, mustHaveRows } from "../share
 import { nasdaqFillRows, nasdaqListsDay } from "../shared/nasdaqFill";
 import { FEED_ACTUAL_MAX, feedQuarterFor, wantsFeedActual, withFeedActual } from "../shared/feedActual";
 import settledDaysFile from "../data/settled-days.json" with { type: "json" };
+import reportDatesFile from "../data/report-dates.json" with { type: "json" };
+import { dateForQuarter, type ReportDatesFile } from "../shared/pastDates";
 import sameQuarterFile from "../data/same-quarter.json" with { type: "json" };
 import { earlyProjection, earlyRow, fileCurrent, nextPeriod, sameQuarterOf, withoutEarly, type SameQuarterFile } from "../shared/sameQuarter";
 import estSnapshotsFile from "../data/est-snapshots.json" with { type: "json" };
@@ -100,6 +102,7 @@ const OFF_BASIS_FEED = new WeakSet<object>();
 const UNPRINTED_FEED = new WeakMap<object, string>();
 /** 0148 bounce 1: settled past days, the same on every colo (read at call time: tests swap the rows in). */
 const SETTLED_DAYS = settledDaysFile as unknown as SettledDaysFile;
+const REPORT_DATES = reportDatesFile as unknown as ReportDatesFile;
 /** 0185: the day each company reported the same quarter last year (`npm run sameq`), for rows the calendar can't check live. */
 const SAME_Q = sameQuarterFile as unknown as SameQuarterFile;
 /** 0149: estimates on another basis from the company's headline EPS (`data/eps-basis.json`). */
@@ -1801,6 +1804,9 @@ async function ticker(symbol: string, env: Env, ctx: ExecutionContext): Promise<
   return json(data, ttl);
 }
 
+/** The sheet's note when Nasdaq's past report dates fail (0206 narrows it to the quarters no other source dates). */
+const PAST_DATES_DOWN = "Past report dates unavailable — reaction history skipped.";
+
 async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Promise<TickerResponse> {
   const k = env.FINNHUB_API_KEY;
   const warnings: string[] = [];
@@ -1819,7 +1825,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     settle("Earnings history unavailable.", fh<any[]>(`stock/earnings?symbol=${symbol}`, 21600)),
     // 0128 bounce 1: the reading carries when it was fetched, so an older copy at another colo never wins the shared estimate.
     settle("Upcoming date unavailable.", cached<{ at: number; v: any }>(`fh:at:v1:calendar/earnings?symbol=${symbol}&from=${addDays(today, -40)}&to=${addDays(today, 120)}`, 3600, ctx, async () => ({ at: Date.now(), v: await getJson<any>(`${FH}/calendar/earnings?symbol=${symbol}&from=${addDays(today, -40)}&to=${addDays(today, 120)}&token=${k}`) })).then((r) => { calReadAt = r.at; return r.v; })),
-    settle("Past report dates unavailable — reaction history skipped.", cached<any>(`nq:surprise:${symbol}`, 43200, ctx, () => getJson(`https://api.nasdaq.com/api/company/${symbol}/earnings-surprise`, UA))),
+    settle(PAST_DATES_DOWN, cached<any>(`nq:surprise:${symbol}`, 43200, ctx, () => getJson(`https://api.nasdaq.com/api/company/${symbol}/earnings-surprise`, UA))),
     settle("Price history unavailable — setup grade skipped.", candles(symbol, "2y", ctx)),
   ]);
 
@@ -2338,15 +2344,33 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   // Fall back to Finnhub's four quarters if Nasdaq was unreachable.
   if (!history.length && surprises?.length && usd) {
     // Finnhub gives the quarter, not the day it was reported (0046): never show a quarter-end as a report date.
-    // The quarter the calendar dated comes in just below, with its date; the rest are labelled by quarter only.
+    // The quarter the calendar dated comes in just below, with its date.
+    // 0206: the rest are dated from the company's filings and our settled days (shared/pastDates.ts), so the moves
+    // survive a Nasdaq outage; a quarter no source dates (or two candidates leave ambiguous) is labelled by quarter only.
+    const lastIn = !!lastE && lastE.epsActual != null;
+    const dateSrc = { settled: SETTLED, days: SETTLED_DAYS, filed: REPORT_DATES, extra: cal.filter((e) => e.date < today && (e.epsActual != null || e.revenueActual != null)).map((e) => e.date as string) };
+    const undated: string[] = [];
     for (const f of surprises.slice(0, 4)) {
-      if (lastE && lastE.epsActual != null && lastE.quarter === f.quarter && lastE.year === f.year) continue;
+      if (lastIn && lastE.quarter === f.quarter && lastE.year === f.year) continue;
       // 0053: never the feed's fiscal year ("Q3 2027" for a quarter HD calls fiscal 2026), and Finnhub's `period` is a
       // calendar quarter-end for offset fiscal years, so with Nasdaq unreachable a row is named by its number alone.
       const label = f.quarter ? `Q${f.quarter}` : `Quarter to ${String(f.period).slice(0, 7)}`; // never a bare YYYY-MM-DD
-      const row = keep(judgeReaction({ date: label, session: "", period: label, epsE: f.estimate, epsA: f.actual, surprisePct: f.surprisePercent, move: null, ...(UNPRINTED_FEED.has(f) ? { unprinted: UNPRINTED_FEED.get(f) } : {}) } as Reaction, null, reit), f.actual);
+      // Review: the day the calendar's last row (added just below) already holds is that report's, never an older quarter's.
+      let pd = dateForQuarter(symbol, f.period, dateSrc, today);
+      if (pd && lastIn && Math.abs(daysApart(pd.date, lastE.date)) <= 3) pd = null;
+      if (pd && history.some((h) => h.date.length === 10 && Math.abs(daysApart(h.date, pd!.date)) <= 3)) pd = null;
+      if (!pd) undated.push(label);
+      // That day's settled session, else the 8-K's pre-open acceptance (0127), else the habit, as for Nasdaq's days.
+      const session: Session = !pd ? "" : settledOn(pd.date) ?? (pd.bmo ? "bmo" : lastE && lastE.date === pd.date ? ownSession(lastE) : habit);
+      const row = keep(judgeReaction({ date: pd ? pd.date : label, session, period: label, epsE: f.estimate, epsA: f.actual, surprisePct: f.surprisePercent, move: pd ? reactionMove(session, pd.date, closeOn) : null, ...(UNPRINTED_FEED.has(f) ? { unprinted: UNPRINTED_FEED.get(f) } : {}) } as Reaction, null, reit), f.actual);
       if (OFF_BASIS_FEED.has(f)) offBasisLast.add(row);
       history.push(row);
+    }
+    // 0206: the partial note names only the quarters still undated (none: no note).
+    const at = warnings.indexOf(PAST_DATES_DOWN);
+    if (at >= 0) {
+      if (!undated.length) warnings.splice(at, 1);
+      else warnings.splice(at, 1, `Report ${undated.length > 1 ? "dates" : "date"} for ${undated.join(", ")} unavailable — ${undated.length > 1 ? "their moves" : "its move"} skipped.`);
     }
   }
   // A print reported in the last ~40 days might be on Finnhub's calendar before Nasdaq's table catches up.
