@@ -2352,7 +2352,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     const undated: string[] = [], untimed: string[] = [], periods: string[] = [];
     // Bounce 1: aligned by order from the calendar's last report (or the newest known day), never by the feed's `period`.
     const feedRows = surprises.slice(0, 4);
-    const pds = dateQuarters(symbol, feedRows, dateSrc, today, lastIn ? { date: lastE.date, quarter: lastE.quarter, year: lastE.year, epsActual: lastE.epsActual } : null);
+    const pds = dateQuarters(symbol, feedRows, dateSrc, today, { last: lastIn ? { date: lastE.date, quarter: lastE.quarter, year: lastE.year, epsActual: lastE.epsActual } : null, next: nextE ? { date: nextE.date, quarter: nextE.quarter, year: nextE.year } : null });
     for (const [fi, f] of feedRows.entries()) {
       if (lastIn && lastE.quarter === f.quarter && lastE.year === f.year) continue;
       // 0053: never the feed's fiscal year ("Q3 2027" for a quarter HD calls fiscal 2026), and Finnhub's `period` is a
@@ -2364,7 +2364,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
       periods.push(String(f.period ?? "").slice(0, 7));
       if (!pd) undated.push(label + "\u0000" + periods[periods.length - 1]);
       // That day's settled session, else the 8-K's pre-open acceptance (0127), else the habit, as for Nasdaq's days.
-      const session: Session = !pd ? "" : settledOn(pd.date) ?? (pd.bmo ? "bmo" : lastE && lastE.date === pd.date ? ownSession(lastE) : habit);
+      const session: Session = !pd ? "" : settledOn(pd.date) ?? (pd.session ?? (lastE && lastE.date === pd.date ? ownSession(lastE) : habit));
       const row = keep(judgeReaction({ date: pd ? pd.date : label, session, period: label, epsE: f.estimate, epsA: f.actual, surprisePct: f.surprisePercent, move: pd ? reactionMove(session, pd.date, closeOn) : null, ...(UNPRINTED_FEED.has(f) ? { unprinted: UNPRINTED_FEED.get(f) } : {}) } as Reaction, null, reit), f.actual);
       // Review: a dated report whose session nothing settles has no move either, and the note says so.
       if (pd && !session) untimed.push(label + "\u0000" + periods[periods.length - 1]);
