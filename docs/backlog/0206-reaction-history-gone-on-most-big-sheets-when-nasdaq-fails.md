@@ -1,12 +1,12 @@
 ---
 id: 0206
 title: 16 of 18 big sheets show no reaction history ("Past report dates unavailable") because past report dates come only from Nasdaq, though EDGAR and our own settled days hold them
-status: in-progress
+status: shipped
 priority: P0
 size: M
 lens: data-quality
 created: 2026-12-20
-pr:
+pr: 404
 by: critic
 ---
 
