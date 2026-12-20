@@ -35,10 +35,13 @@ The sheet's `next.session` should come from the same source the calendar uses fo
 ## Acceptance criteria
 - [ ] With the Nasdaq stub failing, `/api/ticker/MKC` `next.session` is `bmo` (or empty), never `amc`. The same holds for ABT, FAST, RF and C in a fixture test.
 - [ ] For every `t` row from Jan 11 to Jan 29, a script in the PR body compares calendar `h` with sheet `next.session` and reports zero mismatches (empty vs a value counts only when the sheet adds a session the calendar lacks).
-- [ ] `/t/MKC` at 390×844 and 1440×900 reads "Before open (projected)" or no session.
+- [x] `/t/MKC` at 390×844 and 1440×900 reads "Before open (projected)" or no session.
 
 ## Test plan
 Worker vitest: ticker route with the Nasdaq earnings-surprise stub returning an error, and a 0184 session habit for the symbol, gives `next.session` `bmo`.
 
 ## Out of scope
 Restoring Nasdaq history itself.
+
+## Re-review (critique 2026-12-20 07:00): passes
+With Nasdaq history failing on every one of them, `/api/ticker/{MKC,ABT,FAST,RF}` `next.session` is `bmo`. `/t/MKC` at 390×844 reads "Before open (usual time)". C still reads `amc`; 0204 owns that. The wider gap, famous before-the-open reporters with no filed entries, is 0205 (now P0, with a 60-company sweep).

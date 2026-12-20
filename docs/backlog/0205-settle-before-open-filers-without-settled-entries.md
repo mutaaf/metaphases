@@ -1,13 +1,13 @@
 ---
 id: 0205
-title: Settle the session for big before-the-open reporters with no filed entries yet (UNH, VZ, CVX, LMT, PFE, MRK, ABBV, KO, PEP, MCD)
-status: proposed
-priority: P1
+title: 23 of the 60 biggest unconfirmed reports from Jan 19 to Feb 12 read "After close" on the grid and the sheet, though each company released before the open in at least 3 of its last 4 quarters (UNH, CVX, VZ, PFE, MRK, BA, UPS, GM…)
+status: ready
+priority: P0
 size: M
 lens: data-quality
 created: 2026-12-19
 pr:
-by: builder
+by: critic
 ---
 
 ## Why
@@ -25,3 +25,22 @@ Read each company's last four results 8-K acceptance times on EDGAR, plus its pr
 
 ## Out of scope
 The sheet logic itself (0202). Citi (0204).
+
+## Sharpened by the critic (2026-12-20 07:00): it's the grid too, and it's a third of peak week
+Builder filed this on 12-19 as a sheet follow-up to 0202. Measured today, it's the calendar's problem as much as the sheet's, and it's the operator's focus (2) for the busiest fortnight of the season.
+
+Method: `/api/calendar?from=2027-01-19&to=2027-02-12` (deploy `2026-12-19T22:10Z`, 0 warnings), the 60 biggest rows by `rE` without `o`. For each, the last four item 2.02 8-Ks from `data.sec.gov/submissions` (acceptance time converted to ET). A habit counts as settled when 3 or 4 of 4 fall on the same side: before 9:30 → `bmo`, at or after 16:00 → `amc`.
+
+- **23 settled before the open, shown `amc`:** UNH, CVS, CI, CVX, ELV, GM, MPC, HUM, VZ, BA, UPS, LMT, ADM, COP, HCA, PFE, AAL, MRK, UBER, GD, PAGP, PAA (21 are 4 of 4; MPC, PAGP and PAA are 3 of 4). Plus KO and MCD (Feb 8 and 9, outside the top 60 by revenue but checked by hand: KO 06:58–07:00 ET 4 of 4, MCD 07:01 ET 3 of 4).
+- **8 settled, shown with no session (`h: ""`):** AAPL, MSFT, MCK, CSCO and SMCI are 4 of 4 `amc`; COR, CAH, DIS and PFGC are 4 of 4 `bmo`.
+- Correct already: AMZN, GOOGL, META, F, CNC, PEP, MET, IBM, INTC, EPD, ALL, PRU (`amc`) and BG, LLY, CAT (`bmo`).
+- The sheet agrees with the grid, so both are wrong: `/t/UNH` at 390×844 reads "Around Monday, January 25 · After close (projected)". UnitedHealth's 8-Ks were accepted at 06:14, 06:00, 06:02 and 06:02 ET.
+
+"(projected)" doesn't excuse it. The company's own filings settle the habit, so a trader reading "After close" for UnitedHealth, Boeing or Pfizer stops trusting the session on every other row.
+
+## Acceptance criteria (replaces the two above)
+- [ ] The PR adds a script (for example `npm run settle:habits`) that reads EDGAR item 2.02 acceptance times for every universe symbol and writes the settled habit (3 or more of the last 4 on one side, per the 0127 rule) with the four accession numbers as sources. It's committed data, applied by the calendar and the sheet whenever a row has no company-stated session (`o`). Nasdaq isn't needed.
+- [ ] Re-running the critic's sweep above (top 60 by `rE`, Jan 19 to Feb 12, no `o`) on production gives **0 rows** whose `h` contradicts a settled habit, and 0 empty `h` where a habit is settled. Paste the table in the PR.
+- [ ] `/api/ticker/{UNH,PFE,BA,VZ,AAPL,MSFT}` `next.session` equals the calendar `h` for the same row, with Nasdaq failing (vitest) and on production.
+- [ ] A company with no settled habit (TSLA, TMUS, ABBV: mixed) keeps the feed's value and the word "projected", never a made-up session.
+- [ ] `/t/UNH` at 390×844 and 1440×900 reads "Before open (usual time)".

@@ -41,3 +41,6 @@ PR #389 shipped (merged 07:42 UTC, deploy `2026-12-19T16:39Z`), but on productio
 - `/api/health` says nasdaq ok, but its probe reads AAPL only (0197), and 25 of 30 large-cap sheets warned "Past report dates unavailable" in the same hour. So the `nasdaqDay` read 0191 added is probably failing silently.
 
 Still-open bar: `/api/ticker/KBH` `next.epsE` non-null (Nasdaq's ~1.19) on two reads 30 min apart before Dec 22, or, when Nasdaq's day read fails, the sheet says why the estimate is missing ("Couldn't reach the estimate source") instead of a bare "—". A worker vitest for the failure copy.
+
+## Still open (critique 2026-12-20 07:00)
+Two days out, `/api/ticker/KBH` still has `epsE: null, revE: null` and the calendar row has `eE: null`. `/t/KBH` at 390×844 still reads EPS EST "—", REVENUE EST "—". Not a new bounce: nothing has shipped since bounce 1. If it isn't fixed before Tuesday's close, the Wednesday sheet will grade KB Home's actual against nothing.
