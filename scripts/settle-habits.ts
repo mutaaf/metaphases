@@ -5,14 +5,22 @@
 // settle a habit (3 or more of the 4 on one side); a mixed company (TSLA, ABBV) gets nothing and keeps the feed's
 // "projected". Hand-curated entries (a different source or a release route, 0204) are never overwritten.
 //
-// Run: npm run settle:habits [-- --only UNH,PFE] [-- --dry] [-- --limit 50]
+// 0206: the same pass writes `data/report-dates.json`: each company's last REPORT_DATE_FILINGS results 8-K days (day,
+// accession, acceptance minute ET), which date the sheet's reaction history when Nasdaq's past dates fail. `--dates-only`
+// rewrites that file alone (no release reads, no settled-sessions changes).
+//
+// Run: npm run settle:habits [-- --only UNH,PFE] [-- --dry] [-- --limit 50] [-- --dates-only]
 // SEC asks automated clients for a User-Agent with a contact: set SEC_UA="name contact@domain" (a generic default is used).
 import { readFileSync, writeFileSync } from "node:fs";
-import { filingsHabit, eveningFiling, formatSettled, plainText, releaseCallTime, releaseDocument, resultsFilings, settledEntry } from "../shared/edgarHabits";
+import { HABIT_FILINGS, filingsHabit, eveningFiling, formatSettled, plainText, releaseCallTime, releaseDocument, resultsFilings, settledEntry } from "../shared/edgarHabits";
 import { validateSettled, type SettledSession, type SettledSessions } from "../shared/settledSessions";
+import { validateReportDates, type FiledReport, type ReportDatesFile } from "../shared/pastDates";
 
 const FILE = new URL("../data/settled-sessions.json", import.meta.url);
 const UNIVERSE = new URL("../data/universe.json", import.meta.url);
+const DATES = new URL("../data/report-dates.json", import.meta.url);
+/** Results 8-Ks kept per company: four quarters plus room for a non-results 2.02 filing (Tesla's deliveries). */
+const REPORT_DATE_FILINGS = 6;
 const arg = (k: string) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : undefined; };
 const flag = (k: string) => process.argv.includes(`--${k}`);
 const UA = process.env.SEC_UA ?? "metaphases-settle-habits admin@example.com";
@@ -51,12 +59,19 @@ const cikOf = new Map(Object.values(tickers).map((t) => [t.ticker.toUpperCase(),
 const file = JSON.parse(readFileSync(FILE, "utf8")) as SettledSessions & { _readme?: string };
 const report: string[] = [];
 let added = 0, settledCos = 0;
+const datesOnly = flag("dates-only");
+const datesFile: ReportDatesFile = (() => { try { return JSON.parse(readFileSync(DATES, "utf8")); } catch { return { dates: {} }; } })();
+const dates: Record<string, FiledReport[]> = { ...datesFile.dates };
 
 for (const sym of symbols) {
   const cik = cikOf.get(sym) ?? cikOf.get(sym.replace(".", "-"));
   if (!cik) { report.push(`${sym}\t—\tno SEC CIK (foreign filer or renamed)`); continue; }
   const sub = await sec(`https://data.sec.gov/submissions/CIK${String(cik).padStart(10, "0")}.json`);
-  const filings = sub ? resultsFilings(await sub.json().catch(() => { failed++; return null; }), today) : [];
+  const subJson = sub ? await sub.json().catch(() => { failed++; return null; }) : null;
+  const recent = subJson ? resultsFilings(subJson, today, REPORT_DATE_FILINGS) : [];
+  if (recent.length) dates[sym] = recent.map((f) => [f.day, f.filing, f.min]);
+  if (datesOnly) { report.push(`${sym}\t${recent.map((f) => f.day).join(", ")}`); continue; }
+  const filings = recent.slice(0, HABIT_FILINGS);
   if (filings.length < 3) { report.push(`${sym}\t—\t${filings.length} results 8-Ks (6-K filer or new listing)`); continue; }
   const entries: (SettledSession | undefined)[] = [];
   for (const f of filings) {
@@ -88,6 +103,18 @@ const errs = validateSettled(file);
 if (errs.length) { console.error(`settle-habits: the result fails validateSettled:\n${errs.join("\n")}`); process.exit(1); }
 console.log(report.join("\n"));
 console.log(`settle-habits: ${settledCos} of ${symbols.length} companies settle a habit; ${added} entries added`);
-if (!flag("dry") && added) {
+if (!flag("dry") && added && !datesOnly) {
   writeFileSync(FILE, formatSettled(file));
+}
+const sortedDates = Object.fromEntries(Object.keys(dates).sort().map((k) => [k, dates[k]]));
+const outDates: ReportDatesFile = {
+  _readme: "0206: each universe company's last results 8-Ks (form 8-K, item 2.02), newest first, as [New York day, accession number, acceptance minute past New York midnight]. Written by `npm run settle:habits` (scripts/settle-habits.ts) from EDGAR offline; EDGAR is never a runtime host. The sheet dates its reaction history from these only when Nasdaq's past dates fail and our own settled data (settled-sessions, settled-days) has nothing for that quarter (shared/pastDates.ts). Not every 2.02 filing is a results release (Tesla's deliveries): a quarter with two candidates stays undated.",
+  asOf: today,
+  dates: sortedDates,
+};
+const dErrs = validateReportDates(outDates);
+if (dErrs.length) { console.error(`settle-habits: report dates fail validateReportDates:\n${dErrs.join("\n")}`); process.exit(1); }
+if (!flag("dry")) {
+  const body = Object.entries(sortedDates).map(([k, v]) => `    ${JSON.stringify(k)}: [${v.map((x) => JSON.stringify(x)).join(", ")}]`).join(",\n");
+  writeFileSync(DATES, `{\n  "_readme": ${JSON.stringify(outDates._readme)},\n  "asOf": ${JSON.stringify(today)},\n  "dates": {\n${body}\n  }\n}\n`);
 }

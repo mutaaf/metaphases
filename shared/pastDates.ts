@@ -1,0 +1,164 @@
+// 0206: the sheet's reaction history took its past report dates only from Nasdaq's `earnings-surprise` table, so when
+// that one upstream failed (16 of 18 big sheets on 2026-12-20) every sheet lost its moves ("TYPICAL MOVE —"). The dates
+// don't need Nasdaq: the company's own filings and our committed days already hold them. This file dates a feed quarter
+// (Finnhub's `stock/earnings` row, which has a quarter-end but no report day) by order (dateQuarters, bounce 1) from:
+//   1. what we settled ourselves: `data/settled-sessions.json` (the company's results 8-K), the committed calendar days
+//      (`data/settled-days.json`, rows with figures in) and the calendar's last row with an actual;
+//   2. `data/report-dates.json`: the last results 8-Ks (item 2.02) per universe symbol, from EDGAR, written offline by
+//      `npm run settle:habits` (EDGAR is never a runtime host).
+// An EDGAR date never overrides a tier-1 date for the same quarter: it's only read when tier 1 has nothing there.
+import type { SettledDaysFile } from "./settledDays";
+import type { SettledSessions } from "./settledSessions";
+
+/** One results 8-K: [New York day, accession number, minutes past New York midnight of its acceptance]. */
+export type FiledReport = [string, string, number];
+export interface ReportDatesFile {
+  _readme?: string;
+  /** The day the script last ran (New York). */
+  asOf?: string;
+  dates: Record<string, FiledReport[]>;
+}
+
+export interface PastDate {
+  date: string;
+  /** "settled": our own settled data (filing, committed day, calendar row); "edgar": data/report-dates.json. */
+  from: "settled" | "edgar";
+  /** The 0127 rule: a results 8-K accepted before 9:30 a.m. ET settles "before the open", at or after 4:00 p.m. "after the
+   *  close"; one in market hours settles nothing. */
+  session?: "bmo" | "amc";
+}
+
+/** Two sources' days within this many days of each other are the same report (a feed's day after the filing's). */
+const SAME_REPORT_DAYS = 3;
+/** An EDGAR day this close to one of ours is that report (a disagreement: ours wins, 0206) or a side filing near it
+ *  (Tesla's deliveries 8-K 19 days before its results); a report a quarter apart is 60+ days off, and counts. */
+const SAME_REPORT_ACROSS_DAYS = 30;
+
+const dayNum = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 86_400_000;
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+
+interface Sources {
+  settled: SettledSessions;
+  days: SettledDaysFile | null | undefined;
+  filed: ReportDatesFile | null | undefined;
+  /** Calendar rows already known to be reports (a past date with an actual), e.g. the sheet's last row. */
+  extra?: string[];
+}
+
+/** Our own report days for `sym` before `today`, newest first: filings first, then committed days with figures, then `extra`. */
+export function settledReportDays(sym: string, src: Sources, today: string): string[] {
+  const out: string[] = [];
+  const add = (d: unknown) => { if (typeof d === "string" && ISO.test(d) && d < today && !out.some((x) => Math.abs(dayNum(x) - dayNum(d)) <= SAME_REPORT_DAYS)) out.push(d); };
+  for (const e of src.settled[sym] ?? []) add(e.date);
+  for (const [day, rows] of Object.entries(src.days?.days ?? {})) {
+    if (rows?.some((r) => r.s === sym && (r.eA != null || r.rA != null))) add(day);
+  }
+  for (const d of src.extra ?? []) add(d);
+  return out.sort((a, b) => b.localeCompare(a));
+}
+
+/** Feed quarter-ends one quarter apart (the feed skipping a quarter breaks an order join). */
+const FEED_STEP = { min: 75, max: 105 } as const;
+/** Report days one quarter apart. Any two known days closer than `REPORT_STEP.min` (Tesla's deliveries 8-K 19 days
+ *  before its results, a second 2.02 a week after Nike's) leave both ambiguous: the chain stops before them. */
+export const REPORT_STEP = { min: 56, max: 120 } as const;
+export interface FeedQuarter { period?: unknown; quarter?: unknown; year?: unknown; actual?: unknown }
+/** The calendar's last past row with an actual in, when there is one (it dates its own report). */
+export interface CalendarAnchor { date: string; quarter?: unknown; year?: unknown; epsActual?: unknown }
+/** The calendar's next report (quarter and year as the same feed labels them). */
+export interface NextReport { date: string; quarter?: unknown; year?: unknown }
+
+type KnownDay = PastDate;
+
+/** Every known report day for `sym` before `today`, newest first: ours, then EDGAR's not within
+ *  SAME_REPORT_ACROSS_DAYS of one of ours (that's the same report or a side filing: ours wins, 0206). */
+export function knownReportDays(sym: string, src: Sources, today: string): KnownDay[] {
+  const own = settledReportDays(sym, src, today);
+  const filedAll = (src.filed?.dates?.[sym] ?? []).filter((x): x is FiledReport => Array.isArray(x) && typeof x[0] === "string" && ISO.test(x[0]) && typeof x[2] === "number" && x[0] < today);
+  const pre = (f: FiledReport | undefined) => (!f ? {} : f[2] < 9 * 60 + 30 ? { session: "bmo" as const } : f[2] >= 16 * 60 ? { session: "amc" as const } : {});
+  const out: KnownDay[] = own.map((d) => ({ date: d, from: "settled" as const, ...pre(filedAll.find((x) => x[0] === d)) }));
+  for (const f of filedAll) {
+    if (own.some((d) => Math.abs(dayNum(d) - dayNum(f[0])) <= SAME_REPORT_ACROSS_DAYS)) continue;
+    if (out.some((k) => k.date === f[0])) continue;
+    out.push({ date: f[0], from: "edgar", ...pre(f) });
+  }
+  return out.sort((a, b) => b.date.localeCompare(a.date));
+}
+
+const num = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? x : null);
+/** True when `next` is the quarter right after feed row `f` (Q4 → Q1 of the next year). */
+const followsOn = (next: NextReport, f: FeedQuarter) => {
+  const q = num(f.quarter), y = num(f.year), nq = num(next.quarter), ny = num(next.year);
+  if (q == null || y == null || nq == null || ny == null) return false;
+  return q === 4 ? nq === 1 && ny === y + 1 : nq === q + 1 && ny === y;
+};
+const sameReport = (a: CalendarAnchor, f: FeedQuarter) => {
+  // Review: two known quarters decide it; an equal EPS (flat quarter on quarter) never overrides them.
+  if (a.quarter != null && f.quarter != null) return a.quarter === f.quarter && a.year === f.year;
+  const x = num(a.epsActual), y = num(f.actual);
+  return x != null && y != null && Math.abs(x - y) < 0.006;
+};
+
+/**
+ * 0206 bounce 1: the report day of each feed quarter (`rows`, newest first, as Finnhub's `stock/earnings` lists them),
+ * aligned by ORDER, never by the feed's `period` (an offset fiscal year's `period` sits a quarter late: a window match
+ * paired NVDA's every quarter with the next one's report). The newest feed quarter is the calendar's last report when
+ * that row is the same quarter (`last`). With no last report, the calendar's next report anchors it: when that is the
+ * quarter right after the feed's newest, and the newest known day is about a quarter before it, no report is missing in
+ * between (review: a period window let a missing newest 8-K or a feed a report behind shift every row). Each older
+ * quarter takes the next older known day. The chain stops (that row and every
+ * older one undated) as soon as the feed skips a quarter, two known days aren't about a quarter apart, or the days run
+ * out: a shifted history would pair every EPS figure with another quarter's move, so an unknown reads "—".
+ */
+export function dateQuarters(sym: string, rows: FeedQuarter[], src: Sources, today: string, anchors: { last?: CalendarAnchor | null; next?: NextReport | null } = {}): (PastDate | null)[] {
+  const out: (PastDate | null)[] = rows.map(() => null);
+  if (!rows.length) return out;
+  const days = knownReportDays(sym, src, today);
+  let k: number;
+  const anchor = anchors.last, next = anchors.next;
+  if (anchor) {
+    // The calendar's last report is the feed's newest quarter, or the feed may be a report behind: nothing is dated.
+    if (!sameReport(anchor, rows[0])) return out;
+    k = days.findIndex((d) => Math.abs(dayNum(d.date) - dayNum(anchor.date)) <= SAME_REPORT_DAYS);
+    if (k < 0) return out;
+  } else {
+    if (!next || !ISO.test(String(next.date)) || !days.length || !followsOn(next, rows[0])) return out;
+    const step = dayNum(next.date) - dayNum(days[0].date);
+    if (step < REPORT_STEP.min || step > REPORT_STEP.max) return out;
+    k = 0;
+  }
+  // A day with a neighbour closer than a quarter is ambiguous (which of the two was the results?).
+  const lone = (j: number) => (j === 0 || dayNum(days[j - 1].date) - dayNum(days[j].date) >= REPORT_STEP.min) && (j === days.length - 1 || dayNum(days[j].date) - dayNum(days[j + 1].date) >= REPORT_STEP.min);
+  for (let i = 0; i < rows.length; i++) {
+    const j = k + i;
+    if (j >= days.length || !lone(j)) break;
+    if (i > 0) {
+      const step = dayNum(days[j - 1].date) - dayNum(days[j].date);
+      if (step < REPORT_STEP.min || step > REPORT_STEP.max) break;
+      const pa = String(rows[i - 1].period ?? "").slice(0, 10), pb = String(rows[i].period ?? "").slice(0, 10);
+      if (!ISO.test(pa) || !ISO.test(pb)) break;
+      const fstep = dayNum(pa) - dayNum(pb);
+      if (fstep < FEED_STEP.min || fstep > FEED_STEP.max) break;
+    }
+    const d = days[j];
+    out[i] = { ...d };
+  }
+  return out;
+}
+
+/** Gate for the committed file: problems as "SYM: message". */
+export function validateReportDates(raw: unknown): string[] {
+  const errs: string[] = [];
+  const f = raw as ReportDatesFile;
+  if (!f || typeof f !== "object" || !f.dates || typeof f.dates !== "object") return ["report-dates: no `dates` object"];
+  for (const [sym, list] of Object.entries(f.dates)) {
+    if (!Array.isArray(list)) { errs.push(`${sym}: not a list`); continue; }
+    let prev = "9999-12-31";
+    for (const x of list) {
+      if (!Array.isArray(x) || x.length !== 3 || !ISO.test(String(x[0])) || !/^\d{10}-\d{2}-\d{6}$/.test(String(x[1])) || !Number.isInteger(x[2]) || x[2] < 0 || x[2] >= 1440) { errs.push(`${sym}: bad entry ${JSON.stringify(x)}`); continue; }
+      if (x[0] >= prev) errs.push(`${sym}: ${x[0]} not newest first`);
+      prev = x[0];
+    }
+  }
+  return errs;
+}
