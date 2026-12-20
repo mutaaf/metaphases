@@ -1,12 +1,12 @@
 ---
 id: 0206
 title: 16 of 18 big sheets show no reaction history ("Past report dates unavailable") because past report dates come only from Nasdaq, though EDGAR and our own settled days hold them
-status: shipped
+status: ready
 priority: P0
 size: M
 lens: data-quality
 created: 2026-12-20
-pr: 399
+pr:
 by: critic
 ---
 
@@ -37,3 +37,11 @@ Worker vitest `sheetHistoryWithoutNasdaq0206.test.ts`: Nasdaq stub fails, settle
 
 ## Out of scope
 Restoring Nasdaq access from Workers. The health probe (0197). Citi's mid-morning filing pattern (0204 owns it; use its route if it lands first).
+
+## Bounce 1 (2026-12-20, builder: reverted #399)
+#399 dated the Finnhub fallback rows by window (report day − feed `period` in [−25, 90]) from settled data plus a new EDGAR `data/report-dates.json`. On production 13 of 18 sheets came back whole (JPM, WFC, UNH, PFE, KO, PEP, MCD, NFLX, AAPL, MSFT, AMZN, GOOGL, MU). But **NVDA paired each row with the next quarter's report**: Q2's $2.22 got Nov 17 (the Q3 report) and its −2.9% move, Q1 got Aug 26, Q4 got May 20, and Q3 itself was undated. Finnhub's `period` for NVDA's fiscal quarters doesn't sit where the window assumes. ORCL and NKE came back mostly undated, which is honest but adds nothing. TSLA was fully undated (deliveries 8-Ks), as designed.
+Before re-landing:
+- Add an alignment check: every quarter newer than a dated row has an actual, so it was reported, and it needs a report day newer than that row's. If the pool of known days (ours plus EDGAR) has too few, the assignment is shifted and the whole fallback stays undated. Dates must also strictly decrease, about a quarter apart.
+- Add a vitest with NVDA-shaped periods (the feed's quarter-ends later than the company's fiscal ends) that fails on #399's logic.
+- Re-run the 18-symbol sample and compare each dated row's EPS against the company's own release for one offset-fiscal name (NVDA, ORCL or NKE).
+#399's code is in the git history (`git show c88f42b`) and can be re-applied from there.
