@@ -85,7 +85,7 @@ describe("0164: /api/health reports the bars' age", () => {
     // Review: bars harvested ahead don't keep an unrefreshed file fresh as their days arrive. Harvested Dec 4, the
     // Dec 16 entry has passed by Dec 17, yet nobody has run snap:est for 9 trading days.
     expect(estSnapshotsAge({ ...f, harvested: "2026-12-04" }, "2026-12-17")).toMatchObject({ asOf: "2026-12-04", stale: true });
-    expect(estSnapshotsAge(real, "2026-12-16")).toMatchObject({ asOf: real.harvested, stale: true }); // Fri → Wed: 3 trading days
+    expect(estSnapshotsAge(real, "2026-12-23")).toMatchObject({ asOf: real.harvested, stale: true }); // Sun → Wed: 3 trading days (Dec 21-23)
     expect(estSnapshotsAge({ days: {} }, "2026-12-11")).toEqual({ name: "est_snapshots", asOf: null, ageDays: null, stale: true });
     expect(validateEstSnapshots({ days: {}, harvested: "Dec 11" })).toEqual(["harvested: not a YYYY-MM-DD day"]);
   });
