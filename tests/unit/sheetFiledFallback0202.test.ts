@@ -102,11 +102,11 @@ describe("0202: the sheet keeps the filed habit when Nasdaq's past dates fail", 
     expect((await sessions("2027-01-21", "2027-01-21")).NFLX).toBe("amc");
   });
 
-  it("Citi (no settled filings: its 8-Ks land after 9:30) with Nasdaq listing before the open shows no session, never after close", async () => {
+  it("Citi (its 8-Ks land after 9:30; 0204 settles it from its 8:00 a.m. wire releases) with Nasdaq listing before the open reads before the open, never after close", async () => {
     NQ_DAY["2027-01-14"] = [{ symbol: "C", time: "time-pre-market", marketCap: "$150,000,000,000" }];
     const t = await get(`/api/ticker/C`);
-    expect(shownSession(t.next)).toBe(""); // 0180: contested reads Time TBD on every surface
-    expect(t.next.session === "bmo" || t.next.nasdaq?.session === "bmo").toBe(true);
+    expect(shownSession(t.next)).toBe("bmo"); // 0180 read Time TBD while nothing settled it; 0204's release entries do
+    expect(t.next.session).toBe("bmo");
   });
 
   it("review: a contested next session (feed after close, Nasdaq before the open) of a filed symbol settles to the filings with history down", async () => {
