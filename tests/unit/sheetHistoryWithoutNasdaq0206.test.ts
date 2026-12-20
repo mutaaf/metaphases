@@ -101,6 +101,12 @@ describe("0206: the reaction history survives a Nasdaq outage", () => {
     expect(t.warnings).toContain("Report date for Q3 unavailable — its move skipped.");
     expect(t.warnings.join(" ")).not.toMatch(/reaction history skipped/);
   });
+
+  it("review: two undated quarters with the same number are named by their quarter-end month", async () => {
+    EARNINGS.JPM = quarters(["2026-09-30", "2026-06-30", "2025-09-30", "2024-09-30"]).map((q, i) => (i >= 2 ? { ...q, quarter: 3 } : q));
+    const t = await get(`/api/ticker/JPM`);
+    expect(t.warnings).toContain("Report dates for the quarter to 2025-09, the quarter to 2024-09 unavailable — their moves skipped.");
+  });
 });
 
 describe("0206: dateForQuarter", () => {
@@ -123,6 +129,18 @@ describe("0206: dateForQuarter", () => {
     expect(dateForQuarter("XYZ", "2026-09-30", src({}, days), TODAY)?.from).toBe("edgar");
     expect(dateForQuarter("XYZ", "2026-03-31", src(), TODAY)).toBeNull();
     expect(dateForQuarter("XYZ", "Q3", src(), TODAY)).toBeNull();
+  });
+  it("review: our one day doesn't hide a second report EDGAR sees in the window (an offset quarter-end): undated", () => {
+    const days = { days: { "2026-12-14": [{ s: "XYZ", d: "2026-12-14", h: "amc", eE: 1, eA: 1.1 }] } };
+    const f: ReportDatesFile = { dates: { XYZ: [["2026-12-14", "0000000001-26-000009", 970], ["2026-09-10", "0000000001-26-000008", 970]] } };
+    expect(dateForQuarter("XYZ", "2026-09-30", { settled: {}, days, filed: f }, TODAY)).toBeNull();
+    // The same report a day apart in the two sources is one candidate, and ours wins.
+    const g: ReportDatesFile = { dates: { XYZ: [["2026-12-13", "0000000001-26-000009", 970]] } };
+    expect(dateForQuarter("XYZ", "2026-11-30", { settled: {}, days, filed: g }, TODAY)).toEqual({ date: "2026-12-14", from: "settled" });
+  });
+  it("review: a malformed file entry is skipped, never thrown on", () => {
+    const f = { dates: { XYZ: ["2026-10-22", null, ["2026-10-22", "0000000001-26-000004", 380]] } } as any;
+    expect(dateForQuarter("XYZ", "2026-09-30", { settled: {}, days: { days: {} }, filed: f }, TODAY)?.date).toBe("2026-10-22");
   });
   it("the committed EDGAR file passes its validator", () => {
     expect(validateReportDates(reportDates)).toEqual([]);

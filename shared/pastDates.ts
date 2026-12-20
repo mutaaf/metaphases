@@ -33,6 +33,9 @@ export interface PastDate {
 export const PERIOD_TO_REPORT = { min: -25, max: 90 } as const;
 /** Two sources' days within this many days of each other are the same report (a feed's day after the filing's). */
 const SAME_REPORT_DAYS = 3;
+/** An EDGAR day this close to one of ours is that report (a disagreement: ours wins, 0206) or a side filing near it
+ *  (Tesla's deliveries 8-K 19 days before its results); a report a quarter apart is 60+ days off, and counts. */
+const SAME_REPORT_ACROSS_DAYS = 30;
 
 const dayNum = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 86_400_000;
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -71,13 +74,15 @@ export function dateForQuarter(sym: string, period: unknown, src: Sources, today
   if (typeof period !== "string" || !ISO.test(period.slice(0, 10))) return null;
   const p = period.slice(0, 10);
   const own = settledReportDays(sym, src, today).filter((d) => inWindow(p, d));
-  if (own.length === 1) {
-    const f = (src.filed?.dates?.[sym] ?? []).find((x) => x[0] === own[0]);
+  const filedAll = (src.filed?.dates?.[sym] ?? []).filter((x): x is FiledReport => Array.isArray(x) && typeof x[0] === "string" && typeof x[2] === "number" && x[0] < today);
+  // Review: both tiers are counted together, so our one day never hides a second report EDGAR sees in the window (an
+  // offset quarter-end, a late reporter): EDGAR days within SAME_REPORT_ACROSS_DAYS of ours are that report, ours wins.
+  const filed = filedAll.filter((x) => inWindow(p, x[0]) && !own.some((d) => Math.abs(dayNum(d) - dayNum(x[0])) <= SAME_REPORT_ACROSS_DAYS));
+  if (own.length + filed.length !== 1) return null;
+  if (own.length) {
+    const f = filedAll.find((x) => x[0] === own[0]);
     return { date: own[0], from: "settled", ...(f && f[2] < 9 * 60 + 30 ? { bmo: true as const } : {}) };
   }
-  if (own.length > 1) return null;
-  const filed = (src.filed?.dates?.[sym] ?? []).filter((x) => Array.isArray(x) && typeof x[0] === "string" && x[0] < today && inWindow(p, x[0]));
-  if (filed.length !== 1) return null;
   return { date: filed[0][0], from: "edgar", ...(filed[0][2] < 9 * 60 + 30 ? { bmo: true as const } : {}) };
 }
 

@@ -2349,7 +2349,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     // survive a Nasdaq outage; a quarter no source dates (or two candidates leave ambiguous) is labelled by quarter only.
     const lastIn = !!lastE && lastE.epsActual != null;
     const dateSrc = { settled: SETTLED, days: SETTLED_DAYS, filed: REPORT_DATES, extra: cal.filter((e) => e.date < today && (e.epsActual != null || e.revenueActual != null)).map((e) => e.date as string) };
-    const undated: string[] = [];
+    const undated: string[] = [], untimed: string[] = [], periods: string[] = [];
     for (const f of surprises.slice(0, 4)) {
       if (lastIn && lastE.quarter === f.quarter && lastE.year === f.year) continue;
       // 0053: never the feed's fiscal year ("Q3 2027" for a quarter HD calls fiscal 2026), and Finnhub's `period` is a
@@ -2359,18 +2359,27 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
       let pd = dateForQuarter(symbol, f.period, dateSrc, today);
       if (pd && lastIn && Math.abs(daysApart(pd.date, lastE.date)) <= 3) pd = null;
       if (pd && history.some((h) => h.date.length === 10 && Math.abs(daysApart(h.date, pd!.date)) <= 3)) pd = null;
-      if (!pd) undated.push(label);
+      periods.push(String(f.period ?? "").slice(0, 7));
+      if (!pd) undated.push(label + "\u0000" + periods[periods.length - 1]);
       // That day's settled session, else the 8-K's pre-open acceptance (0127), else the habit, as for Nasdaq's days.
       const session: Session = !pd ? "" : settledOn(pd.date) ?? (pd.bmo ? "bmo" : lastE && lastE.date === pd.date ? ownSession(lastE) : habit);
       const row = keep(judgeReaction({ date: pd ? pd.date : label, session, period: label, epsE: f.estimate, epsA: f.actual, surprisePct: f.surprisePercent, move: pd ? reactionMove(session, pd.date, closeOn) : null, ...(UNPRINTED_FEED.has(f) ? { unprinted: UNPRINTED_FEED.get(f) } : {}) } as Reaction, null, reit), f.actual);
+      // Review: a dated report whose session nothing settles has no move either, and the note says so.
+      if (pd && !session) untimed.push(label + "\u0000" + periods[periods.length - 1]);
       if (OFF_BASIS_FEED.has(f)) offBasisLast.add(row);
       history.push(row);
     }
-    // 0206: the partial note names only the quarters still undated (none: no note).
+    // 0206: the partial note names only the quarters still undated (none: no note). Review: labels carry no year (0053),
+    // so a repeated "Q3" is named by its quarter-end month instead.
+    const labels = [...undated, ...untimed].map((x) => x.split("\u0000")[0]);
+    const name = (xs: string[]) => xs.map((x) => { const [l, pm] = x.split("\u0000"); return labels.filter((y) => y === l).length > 1 && pm ? `the quarter to ${pm}` : l; }).join(", ");
     const at = warnings.indexOf(PAST_DATES_DOWN);
     if (at >= 0) {
-      if (!undated.length) warnings.splice(at, 1);
-      else warnings.splice(at, 1, `Report ${undated.length > 1 ? "dates" : "date"} for ${undated.join(", ")} unavailable — ${undated.length > 1 ? "their moves" : "its move"} skipped.`);
+      const notes = [
+        ...(undated.length ? [`Report ${undated.length > 1 ? "dates" : "date"} for ${name(undated)} unavailable — ${undated.length > 1 ? "their moves" : "its move"} skipped.`] : []),
+        ...(untimed.length ? [`Report ${untimed.length > 1 ? "times" : "time"} for ${name(untimed)} unknown — ${untimed.length > 1 ? "their moves" : "its move"} skipped.`] : []),
+      ];
+      warnings.splice(at, 1, ...notes);
     }
   }
   // A print reported in the last ~40 days might be on Finnhub's calendar before Nasdaq's table catches up.
