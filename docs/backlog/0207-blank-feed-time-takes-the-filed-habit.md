@@ -30,3 +30,6 @@ Extend `tests/unit/filedHabits0205.test.ts` with blank-feed rows; unit-test `eve
 
 ## Out of scope
 The data (0205 did it). Reading call times from shareholder letters (NFLX, INTC releases name no clock time).
+
+## Critic note (2026-12-20 19:00)
+Re-checked live: AAPL, MSFT, MCK, CSCO, COR, CAH, DIS, PFGC and SMCI still have `h: ""` from Jan 19 to Feb 12. One more inside the next three weeks: **CMC** (Commercial Metals, feed Jan 6, `h: ""`, no company notice). Its last four item 2.02 8-Ks were accepted at 08:01, 08:19, 08:18 and 08:31 ET (4 of 4 `bmo`), so it belongs in this ticket's acceptance list once it has settled entries.
