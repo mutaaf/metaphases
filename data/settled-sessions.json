@@ -248,12 +248,6 @@
     { "date": "2026-05-14", "hour": "amc", "filing": "0001628280-26-035071", "accepted": "2026-05-14T20:03:53Z", "source": "https://www.sec.gov/Archives/edgar/data/6951/000162828026035071/", "call": "1:30 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:03 ET, release call 1:30 p.m. PT" },
     { "date": "2026-02-12", "hour": "amc", "filing": "0001628280-26-007661", "accepted": "2026-02-12T21:03:26Z", "source": "https://www.sec.gov/Archives/edgar/data/6951/000162828026007661/", "call": "1:30 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:03 ET, release call 1:30 p.m. PT" }
   ],
-  "AMD": [
-    { "date": "2026-11-03", "hour": "amc", "filing": "0000002488-26-000188", "accepted": "2026-11-03T21:16:27Z", "source": "https://www.sec.gov/Archives/edgar/data/2488/000000248826000188/", "call": "2:00 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:16 ET, release call 2:00 p.m. PT" },
-    { "date": "2026-08-04", "hour": "amc", "filing": "0000002488-26-000121", "accepted": "2026-08-04T20:16:24Z", "source": "https://www.sec.gov/Archives/edgar/data/2488/000000248826000121/", "call": "2:00 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:16 ET, release call 2:00 p.m. PT" },
-    { "date": "2026-05-05", "hour": "amc", "filing": "0000002488-26-000072", "accepted": "2026-05-05T20:16:06Z", "source": "https://www.sec.gov/Archives/edgar/data/2488/000000248826000072/", "call": "2:00 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:16 ET, release call 2:00 p.m. PT" },
-    { "date": "2026-02-03", "hour": "amc", "filing": "0000002488-26-000014", "accepted": "2026-02-03T21:16:18Z", "source": "https://www.sec.gov/Archives/edgar/data/2488/000000248826000014/", "call": "2:00 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:16 ET, release call 2:00 p.m. PT" }
-  ],
   "AMP": [
     { "date": "2026-10-29", "hour": "bmo", "filing": "0000820027-26-000050", "accepted": "2026-10-29T12:17:21Z", "source": "https://www.sec.gov/Archives/edgar/data/820027/000082002726000050/", "note": "settle:habits (0205): item 2.02 8-K accepted 08:17 ET" },
     { "date": "2026-07-23", "hour": "bmo", "filing": "0000820027-26-000038", "accepted": "2026-07-23T11:46:31Z", "source": "https://www.sec.gov/Archives/edgar/data/820027/000082002726000038/", "note": "settle:habits (0205): item 2.02 8-K accepted 07:46 ET" },
@@ -412,12 +406,6 @@
     { "date": "2026-07-29", "hour": "bmo", "filing": "0000875045-26-000073", "accepted": "2026-07-29T10:10:24Z", "source": "https://www.sec.gov/Archives/edgar/data/875045/000087504526000073/", "note": "settle:habits (0205): item 2.02 8-K accepted 06:10 ET" },
     { "date": "2026-04-29", "hour": "bmo", "filing": "0000875045-26-000042", "accepted": "2026-04-29T10:05:42Z", "source": "https://www.sec.gov/Archives/edgar/data/875045/000087504526000042/", "note": "settle:habits (0205): item 2.02 8-K accepted 06:05 ET" }
   ],
-  "BILL": [
-    { "date": "2026-11-05", "hour": "amc", "filing": "0001628280-26-070994", "accepted": "2026-11-05T21:02:34Z", "source": "https://www.sec.gov/Archives/edgar/data/1786352/000162828026070994/", "call": "1:30 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:02 ET, release call 1:30 p.m. PT" },
-    { "date": "2026-08-19", "hour": "amc", "filing": "0001628280-26-057932", "accepted": "2026-08-19T20:02:15Z", "source": "https://www.sec.gov/Archives/edgar/data/1786352/000162828026057932/", "call": "1:30 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:02 ET, release call 1:30 p.m. PT" },
-    { "date": "2026-05-07", "hour": "amc", "filing": "0001628280-26-032064", "accepted": "2026-05-07T20:02:02Z", "source": "https://www.sec.gov/Archives/edgar/data/1786352/000162828026032064/", "call": "1:30 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:02 ET, release call 1:30 p.m. PT" },
-    { "date": "2026-02-05", "hour": "amc", "filing": "0001628280-26-005753", "accepted": "2026-02-05T21:02:18Z", "source": "https://www.sec.gov/Archives/edgar/data/1786352/000162828026005753/", "call": "1:30 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:02 ET, release call 1:30 p.m. PT" }
-  ],
   "BLK": [
     { "date": "2026-10-14", "hour": "bmo", "filing": "0001193125-26-420979", "accepted": "2026-10-14T10:39:21Z", "source": "https://www.sec.gov/Archives/edgar/data/2012383/000119312526420979/", "note": "settle:habits (0205): item 2.02 8-K accepted 06:39 ET" },
     { "date": "2026-07-15", "hour": "bmo", "filing": "0001193125-26-304013", "accepted": "2026-07-15T10:33:30Z", "source": "https://www.sec.gov/Archives/edgar/data/2012383/000119312526304013/", "note": "settle:habits (0205): item 2.02 8-K accepted 06:33 ET" },
@@ -526,11 +514,10 @@
     { "date": "2026-05-01", "hour": "bmo", "filing": "0001193125-26-199066", "accepted": "2026-05-01T11:08:26Z", "source": "https://www.sec.gov/Archives/edgar/data/313927/000119312526199066/", "note": "settle:habits (0205): item 2.02 8-K accepted 07:08 ET" },
     { "date": "2026-01-30", "hour": "bmo", "filing": "0001193125-26-030474", "accepted": "2026-01-30T12:07:20Z", "source": "https://www.sec.gov/Archives/edgar/data/313927/000119312526030474/", "note": "settle:habits (0205): item 2.02 8-K accepted 07:07 ET" }
   ],
-  "CHPT": [
-    { "date": "2026-12-03", "hour": "amc", "filing": "0001628280-26-077081", "accepted": "2026-12-03T21:07:30Z", "source": "https://www.sec.gov/Archives/edgar/data/1777393/000162828026077081/", "call": "1:30 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:07 ET, release call 1:30 p.m. PT" },
-    { "date": "2026-09-02", "hour": "amc", "filing": "0001777393-26-000061", "accepted": "2026-09-02T20:07:41Z", "source": "https://www.sec.gov/Archives/edgar/data/1777393/000177739326000061/", "call": "1:30 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:07 ET, release call 1:30 p.m. PT" },
-    { "date": "2026-06-03", "hour": "amc", "filing": "0001777393-26-000040", "accepted": "2026-06-03T20:09:01Z", "source": "https://www.sec.gov/Archives/edgar/data/1777393/000177739326000040/", "call": "1:30 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:09 ET, release call 1:30 p.m. PT" },
-    { "date": "2026-03-04", "hour": "amc", "filing": "0001777393-26-000004", "accepted": "2026-03-04T21:07:18Z", "source": "https://www.sec.gov/Archives/edgar/data/1777393/000177739326000004/", "call": "1:30 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:07 ET, release call 1:30 p.m. PT" }
+  "CHRW": [
+    { "date": "2026-07-29", "hour": "amc", "filing": "0001043277-26-000027", "accepted": "2026-07-29T20:36:02Z", "source": "https://www.sec.gov/Archives/edgar/data/1043277/000104327726000027/", "call": "5:30 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:36 ET, release call 5:30 p.m. ET" },
+    { "date": "2026-04-29", "hour": "amc", "filing": "0001043277-26-000014", "accepted": "2026-04-29T20:11:46Z", "source": "https://www.sec.gov/Archives/edgar/data/1043277/000104327726000014/", "call": "5:30 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:11 ET, release call 5:30 p.m. ET" },
+    { "date": "2026-01-28", "hour": "amc", "filing": "0001043277-26-000005", "accepted": "2026-01-28T21:16:58Z", "source": "https://www.sec.gov/Archives/edgar/data/1043277/000104327726000005/", "call": "5:30 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:16 ET, release call 5:30 p.m. ET" }
   ],
   "CHTR": [
     { "date": "2026-11-06", "hour": "bmo", "filing": "0001091667-26-000072", "accepted": "2026-11-06T12:00:54Z", "source": "https://www.sec.gov/Archives/edgar/data/1091667/000109166726000072/", "note": "settle:habits (0205): item 2.02 8-K accepted 07:00 ET" },
@@ -571,8 +558,7 @@
   "CLSK": [
     { "date": "2026-11-24", "hour": "amc", "filing": "0001193125-26-475677", "accepted": "2026-11-24T21:10:14Z", "source": "https://www.sec.gov/Archives/edgar/data/827876/000119312526475677/", "call": "4:30 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:10 ET, release call 4:30 p.m. ET" },
     { "date": "2026-08-06", "hour": "amc", "filing": "0001193125-26-337999", "accepted": "2026-08-06T20:10:16Z", "source": "https://www.sec.gov/Archives/edgar/data/827876/000119312526337999/", "call": "4:30 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:10 ET, release call 4:30 p.m. ET" },
-    { "date": "2026-05-11", "hour": "amc", "filing": "0001193125-26-216866", "accepted": "2026-05-11T20:24:23Z", "source": "https://www.sec.gov/Archives/edgar/data/827876/000119312526216866/", "call": "4:30 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:24 ET, release call 4:30 p.m. ET" },
-    { "date": "2026-02-05", "hour": "amc", "filing": "0001193125-26-039382", "accepted": "2026-02-05T21:08:23Z", "source": "https://www.sec.gov/Archives/edgar/data/827876/000119312526039382/", "call": "4:30 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:08 ET, release call 4:30 p.m. ET" }
+    { "date": "2026-05-11", "hour": "amc", "filing": "0001193125-26-216866", "accepted": "2026-05-11T20:24:23Z", "source": "https://www.sec.gov/Archives/edgar/data/827876/000119312526216866/", "call": "4:30 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:24 ET, release call 4:30 p.m. ET" }
   ],
   "CLX": [
     { "date": "2026-11-02", "hour": "amc", "filing": "0000021076-26-000044", "accepted": "2026-11-02T21:11:53Z", "source": "https://www.sec.gov/Archives/edgar/data/21076/000002107626000044/", "call": "4:15 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:11 ET, release call 4:15 p.m. ET" },
@@ -675,11 +661,6 @@
     { "date": "2026-05-07", "hour": "bmo", "filing": "0001100682-26-000036", "accepted": "2026-05-07T11:14:58Z", "source": "https://www.sec.gov/Archives/edgar/data/1100682/000110068226000036/", "note": "settle:habits (0205): item 2.02 8-K accepted 07:14 ET" },
     { "date": "2026-02-18", "hour": "bmo", "filing": "0001100682-26-000020", "accepted": "2026-02-18T12:13:34Z", "source": "https://www.sec.gov/Archives/edgar/data/1100682/000110068226000020/", "note": "settle:habits (0205): item 2.02 8-K accepted 07:13 ET" }
   ],
-  "CRM": [
-    { "date": "2026-12-02", "hour": "amc", "filing": "0001108524-26-000258", "accepted": "2026-12-02T21:06:37Z", "source": "https://www.sec.gov/Archives/edgar/data/1108524/000110852426000258/", "call": "2:00 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:06 ET, release call 2:00 p.m. PT" },
-    { "date": "2026-08-26", "hour": "amc", "filing": "0001108524-26-000187", "accepted": "2026-08-26T20:03:53Z", "source": "https://www.sec.gov/Archives/edgar/data/1108524/000110852426000187/", "call": "2:00 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:03 ET, release call 2:00 p.m. PT" },
-    { "date": "2026-05-27", "hour": "amc", "filing": "0001108524-26-000125", "accepted": "2026-05-27T20:18:26Z", "source": "https://www.sec.gov/Archives/edgar/data/1108524/000110852426000125/", "call": "2:00 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:18 ET, release call 2:00 p.m. PT" }
-  ],
   "CROX": [
     { "date": "2026-10-29", "hour": "bmo", "filing": "0001334036-26-000058", "accepted": "2026-10-29T11:02:04Z", "source": "https://www.sec.gov/Archives/edgar/data/1334036/000133403626000058/", "note": "settle:habits (0205): item 2.02 8-K accepted 07:02 ET" },
     { "date": "2026-07-30", "hour": "bmo", "filing": "0001334036-26-000050", "accepted": "2026-07-30T11:02:49Z", "source": "https://www.sec.gov/Archives/edgar/data/1334036/000133403626000050/", "note": "settle:habits (0205): item 2.02 8-K accepted 07:02 ET" },
@@ -701,8 +682,7 @@
   "CVNA": [
     { "date": "2026-10-28", "hour": "amc", "filing": "0001690820-26-000066", "accepted": "2026-10-28T20:05:55Z", "source": "https://www.sec.gov/Archives/edgar/data/1690820/000169082026000066/", "call": "5:30 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:05 ET, release call 5:30 p.m. ET" },
     { "date": "2026-07-29", "hour": "amc", "filing": "0001690820-26-000054", "accepted": "2026-07-29T20:05:47Z", "source": "https://www.sec.gov/Archives/edgar/data/1690820/000169082026000054/", "call": "5:30 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:05 ET, release call 5:30 p.m. ET" },
-    { "date": "2026-04-29", "hour": "amc", "filing": "0001690820-26-000034", "accepted": "2026-04-29T20:05:54Z", "source": "https://www.sec.gov/Archives/edgar/data/1690820/000169082026000034/", "call": "5:30 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:05 ET, release call 5:30 p.m. ET" },
-    { "date": "2026-02-18", "hour": "amc", "filing": "0001690820-26-000008", "accepted": "2026-02-18T21:05:46Z", "source": "https://www.sec.gov/Archives/edgar/data/1690820/000169082026000008/", "call": "5:30 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:05 ET, release call 5:30 p.m. ET" }
+    { "date": "2026-04-29", "hour": "amc", "filing": "0001690820-26-000034", "accepted": "2026-04-29T20:05:54Z", "source": "https://www.sec.gov/Archives/edgar/data/1690820/000169082026000034/", "call": "5:30 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:05 ET, release call 5:30 p.m. ET" }
   ],
   "CVS": [
     { "date": "2026-11-04", "hour": "bmo", "filing": "0000064803-26-000107", "accepted": "2026-11-04T11:31:50Z", "source": "https://www.sec.gov/Archives/edgar/data/64803/000006480326000107/", "note": "settle:habits (0205): item 2.02 8-K accepted 06:31 ET" },
@@ -812,12 +792,6 @@
     { "date": "2026-06-25", "hour": "bmo", "filing": "0000940944-26-000016", "accepted": "2026-06-25T11:04:45Z", "source": "https://www.sec.gov/Archives/edgar/data/940944/000094094426000016/", "note": "settle:habits (0205): item 2.02 8-K accepted 07:04 ET" },
     { "date": "2026-03-19", "hour": "bmo", "filing": "0000940944-26-000005", "accepted": "2026-03-19T11:06:37Z", "source": "https://www.sec.gov/Archives/edgar/data/940944/000094094426000005/", "note": "settle:habits (0205): item 2.02 8-K accepted 07:06 ET" }
   ],
-  "DVA": [
-    { "date": "2026-10-29", "hour": "amc", "filing": "0000927066-26-000132", "accepted": "2026-10-29T20:06:43Z", "source": "https://www.sec.gov/Archives/edgar/data/927066/000092706626000132/", "call": "5:00 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:06 ET, release call 5:00 p.m. ET" },
-    { "date": "2026-08-04", "hour": "amc", "filing": "0000927066-26-000105", "accepted": "2026-08-04T20:08:24Z", "source": "https://www.sec.gov/Archives/edgar/data/927066/000092706626000105/", "call": "5:00 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:08 ET, release call 5:00 p.m. ET" },
-    { "date": "2026-05-05", "hour": "amc", "filing": "0000927066-26-000060", "accepted": "2026-05-05T20:09:12Z", "source": "https://www.sec.gov/Archives/edgar/data/927066/000092706626000060/", "call": "5:00 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:09 ET, release call 5:00 p.m. ET" },
-    { "date": "2026-02-02", "hour": "amc", "filing": "0000927066-26-000004", "accepted": "2026-02-02T21:07:00Z", "source": "https://www.sec.gov/Archives/edgar/data/927066/000092706626000004/", "call": "5:00 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:07 ET, release call 5:00 p.m. ET" }
-  ],
   "DXCM": [
     { "date": "2026-10-29", "hour": "amc", "filing": "0001093557-26-000193", "accepted": "2026-10-29T20:03:50Z", "source": "https://www.sec.gov/Archives/edgar/data/1093557/000109355726000193/", "call": "4:30 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:03 ET, release call 4:30 p.m. ET" },
     { "date": "2026-07-30", "hour": "amc", "filing": "0001093557-26-000142", "accepted": "2026-07-30T20:03:41Z", "source": "https://www.sec.gov/Archives/edgar/data/1093557/000109355726000142/", "call": "4:30 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:03 ET, release call 4:30 p.m. ET" },
@@ -841,23 +815,11 @@
     { "date": "2026-04-21", "hour": "bmo", "filing": "0000033185-26-000016", "accepted": "2026-04-21T10:32:01Z", "source": "https://www.sec.gov/Archives/edgar/data/33185/000003318526000016/", "note": "settle:habits (0205): item 2.02 8-K accepted 06:32 ET" },
     { "date": "2026-02-04", "hour": "bmo", "filing": "0000033185-26-000004", "accepted": "2026-02-04T11:32:57Z", "source": "https://www.sec.gov/Archives/edgar/data/33185/000003318526000004/", "note": "settle:habits (0205): item 2.02 8-K accepted 06:32 ET" }
   ],
-  "EIX": [
-    { "date": "2026-10-29", "hour": "amc", "filing": "0000827052-26-000072", "accepted": "2026-10-29T20:06:59Z", "source": "https://www.sec.gov/Archives/edgar/data/827052/000082705226000072/", "call": "2:30 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:06 ET, release call 2:30 p.m. PT" },
-    { "date": "2026-07-30", "hour": "amc", "filing": "0000827052-26-000058", "accepted": "2026-07-30T20:07:33Z", "source": "https://www.sec.gov/Archives/edgar/data/827052/000082705226000058/", "call": "2:30 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:07 ET, release call 2:30 p.m. PT" },
-    { "date": "2026-04-28", "hour": "amc", "filing": "0000827052-26-000041", "accepted": "2026-04-28T20:08:47Z", "source": "https://www.sec.gov/Archives/edgar/data/827052/000082705226000041/", "call": "2:30 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:08 ET, release call 2:30 p.m. PT" },
-    { "date": "2026-02-18", "hour": "amc", "filing": "0000827052-26-000010", "accepted": "2026-02-18T21:08:08Z", "source": "https://www.sec.gov/Archives/edgar/data/827052/000082705226000010/", "call": "2:30 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:08 ET, release call 2:30 p.m. PT" }
-  ],
   "EL": [
     { "date": "2026-11-02", "hour": "bmo", "filing": "0001001250-26-000057", "accepted": "2026-11-02T13:01:35Z", "source": "https://www.sec.gov/Archives/edgar/data/1001250/000100125026000057/", "note": "settle:habits (0205): item 2.02 8-K accepted 08:01 ET" },
     { "date": "2026-08-19", "hour": "bmo", "filing": "0001001250-26-000038", "accepted": "2026-08-19T12:02:43Z", "source": "https://www.sec.gov/Archives/edgar/data/1001250/000100125026000038/", "note": "settle:habits (0205): item 2.02 8-K accepted 08:02 ET" },
     { "date": "2026-05-01", "hour": "bmo", "filing": "0001001250-26-000017", "accepted": "2026-05-01T12:08:12Z", "source": "https://www.sec.gov/Archives/edgar/data/1001250/000100125026000017/", "note": "settle:habits (0205): item 2.02 8-K accepted 08:08 ET" },
     { "date": "2026-02-05", "hour": "bmo", "filing": "0001001250-26-000004", "accepted": "2026-02-05T13:05:08Z", "source": "https://www.sec.gov/Archives/edgar/data/1001250/000100125026000004/", "note": "settle:habits (0205): item 2.02 8-K accepted 08:05 ET" }
-  ],
-  "ELF": [
-    { "date": "2026-11-04", "hour": "amc", "filing": "0001600033-26-000048", "accepted": "2026-11-04T21:11:57Z", "source": "https://www.sec.gov/Archives/edgar/data/1600033/000160003326000048/", "call": "4:30 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:11 ET, release call 4:30 p.m. ET" },
-    { "date": "2026-08-05", "hour": "amc", "filing": "0001600033-26-000036", "accepted": "2026-08-05T20:14:25Z", "source": "https://www.sec.gov/Archives/edgar/data/1600033/000160003326000036/", "call": "4:30 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:14 ET, release call 4:30 p.m. ET" },
-    { "date": "2026-05-20", "hour": "amc", "filing": "0001600033-26-000018", "accepted": "2026-05-20T20:14:17Z", "source": "https://www.sec.gov/Archives/edgar/data/1600033/000160003326000018/", "call": "4:30 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:14 ET, release call 4:30 p.m. ET" },
-    { "date": "2026-02-04", "hour": "amc", "filing": "0001600033-26-000005", "accepted": "2026-02-04T21:15:04Z", "source": "https://www.sec.gov/Archives/edgar/data/1600033/000160003326000005/", "call": "4:30 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:15 ET, release call 4:30 p.m. ET" }
   ],
   "ELV": [
     { "date": "2026-10-21", "hour": "bmo", "filing": "0001156039-26-000068", "accepted": "2026-10-21T10:01:36Z", "source": "https://www.sec.gov/Archives/edgar/data/1156039/000115603926000068/", "note": "settle:habits (0205): item 2.02 8-K accepted 06:01 ET" },
@@ -911,12 +873,6 @@
     { "date": "2026-05-06", "hour": "bmo", "filing": "0001109357-26-000061", "accepted": "2026-05-06T10:56:54Z", "source": "https://www.sec.gov/Archives/edgar/data/1109357/000110935726000061/", "note": "settle:habits (0205): item 2.02 8-K accepted 06:56 ET" },
     { "date": "2026-02-12", "hour": "bmo", "filing": "0001109357-26-000014", "accepted": "2026-02-12T12:00:29Z", "source": "https://www.sec.gov/Archives/edgar/data/1109357/000110935726000014/", "note": "settle:habits (0205): item 2.02 8-K accepted 07:00 ET" }
   ],
-  "F": [
-    { "date": "2026-10-28", "hour": "amc", "filing": "0000037996-26-000190", "accepted": "2026-10-28T20:07:18Z", "source": "https://www.sec.gov/Archives/edgar/data/37996/000003799626000190/", "call": "5:00 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:07 ET, release call 5:00 p.m. ET" },
-    { "date": "2026-07-28", "hour": "amc", "filing": "0000037996-26-000155", "accepted": "2026-07-28T20:07:30Z", "source": "https://www.sec.gov/Archives/edgar/data/37996/000003799626000155/", "call": "5 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:07 ET, release call 5 p.m. ET" },
-    { "date": "2026-04-29", "hour": "amc", "filing": "0000037996-26-000084", "accepted": "2026-04-29T20:12:33Z", "source": "https://www.sec.gov/Archives/edgar/data/37996/000003799626000084/", "call": "5:00 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:12 ET, release call 5:00 p.m. ET" },
-    { "date": "2026-02-10", "hour": "amc", "filing": "0000037996-26-000014", "accepted": "2026-02-10T21:08:19Z", "source": "https://www.sec.gov/Archives/edgar/data/37996/000003799626000014/", "call": "5:00 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:08 ET, release call 5:00 p.m. ET" }
-  ],
   "FCEL": [
     { "date": "2026-12-17", "hour": "bmo", "filing": "0001104659-26-138076", "accepted": "2026-12-17T12:35:16Z", "source": "https://www.sec.gov/Archives/edgar/data/886128/000110465926138076/", "note": "settle:habits (0205): item 2.02 8-K accepted 07:35 ET" },
     { "date": "2026-09-02", "hour": "bmo", "filing": "0001104659-26-104498", "accepted": "2026-09-02T11:35:14Z", "source": "https://www.sec.gov/Archives/edgar/data/886128/000110465926104498/", "note": "settle:habits (0205): item 2.02 8-K accepted 07:35 ET" },
@@ -951,7 +907,7 @@
     { "date": "2026-11-04", "hour": "bmo", "filing": "0001136893-26-000061", "accepted": "2026-11-04T12:34:43Z", "source": "https://www.sec.gov/Archives/edgar/data/1136893/000113689326000061/", "note": "settle:habits (0205): item 2.02 8-K accepted 07:34 ET" },
     { "date": "2026-08-04", "hour": "bmo", "filing": "0001136893-26-000046", "accepted": "2026-08-04T11:36:37Z", "source": "https://www.sec.gov/Archives/edgar/data/1136893/000113689326000046/", "note": "settle:habits (0205): item 2.02 8-K accepted 07:36 ET" },
     { "date": "2026-05-08", "hour": "bmo", "filing": "0001136893-26-000038", "accepted": "2026-05-08T11:37:35Z", "source": "https://www.sec.gov/Archives/edgar/data/1136893/000113689326000038/", "note": "settle:habits (0205): item 2.02 8-K accepted 07:37 ET" },
-    { "date": "2026-02-24", "hour": "bmo", "filing": "0001193125-26-065257", "accepted": "2026-02-24T12:37:48Z", "source": "https://www.sec.gov/Archives/edgar/data/1136893/000119312526065257/", "note": "settle:habits (0205): item 2.02 8-K accepted 07:37 ET" }
+    { "date": "2026-02-24", "hour": "bmo", "filing": "0001136893-26-000009", "accepted": "2026-02-24T12:30:50Z", "source": "https://www.sec.gov/Archives/edgar/data/1136893/000113689326000009/", "note": "settle:habits (0205): item 2.02 8-K accepted 07:30 ET" }
   ],
   "FISV": [
     { "date": "2026-11-03", "hour": "bmo", "filing": "0000798354-26-000039", "accepted": "2026-11-03T13:11:51Z", "source": "https://www.sec.gov/Archives/edgar/data/798354/000079835426000039/", "note": "settle:habits (0205): item 2.02 8-K accepted 08:11 ET" },
@@ -1155,14 +1111,8 @@
   "HON": [
     { "date": "2026-10-22", "hour": "bmo", "filing": "0000773840-26-000141", "accepted": "2026-10-22T10:02:13Z", "source": "https://www.sec.gov/Archives/edgar/data/773840/000077384026000141/", "note": "settle:habits (0205): item 2.02 8-K accepted 06:02 ET" },
     { "date": "2026-07-23", "hour": "bmo", "filing": "0000773840-26-000120", "accepted": "2026-07-23T10:01:36Z", "source": "https://www.sec.gov/Archives/edgar/data/773840/000077384026000120/", "note": "settle:habits (0205): item 2.02 8-K accepted 06:01 ET" },
-    { "date": "2026-06-29", "hour": "bmo", "filing": "0000773840-26-000084", "accepted": "2026-06-29T10:41:22Z", "source": "https://www.sec.gov/Archives/edgar/data/773840/000077384026000084/", "note": "settle:habits (0205): item 2.02 8-K accepted 06:41 ET" },
-    { "date": "2026-04-23", "hour": "bmo", "filing": "0000773840-26-000055", "accepted": "2026-04-23T10:03:02Z", "source": "https://www.sec.gov/Archives/edgar/data/773840/000077384026000055/", "note": "settle:habits (0205): item 2.02 8-K accepted 06:03 ET" }
-  ],
-  "HOOD": [
-    { "date": "2026-10-27", "hour": "amc", "filing": "0001783879-26-000164", "accepted": "2026-10-27T20:06:05Z", "source": "https://www.sec.gov/Archives/edgar/data/1783879/000178387926000164/", "call": "2 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:06 ET, release call 2 p.m. PT" },
-    { "date": "2026-07-29", "hour": "amc", "filing": "0001783879-26-000113", "accepted": "2026-07-29T20:05:14Z", "source": "https://www.sec.gov/Archives/edgar/data/1783879/000178387926000113/", "call": "2 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:05 ET, release call 2 p.m. PT" },
-    { "date": "2026-04-28", "hour": "amc", "filing": "0001783879-26-000061", "accepted": "2026-04-28T20:05:17Z", "source": "https://www.sec.gov/Archives/edgar/data/1783879/000178387926000061/", "call": "2 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:05 ET, release call 2 p.m. PT" },
-    { "date": "2026-02-10", "hour": "amc", "filing": "0001783879-26-000013", "accepted": "2026-02-10T21:05:13Z", "source": "https://www.sec.gov/Archives/edgar/data/1783879/000178387926000013/", "call": "2 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:05 ET, release call 2 p.m. PT" }
+    { "date": "2026-04-23", "hour": "bmo", "filing": "0000773840-26-000055", "accepted": "2026-04-23T10:03:02Z", "source": "https://www.sec.gov/Archives/edgar/data/773840/000077384026000055/", "note": "settle:habits (0205): item 2.02 8-K accepted 06:03 ET" },
+    { "date": "2026-01-29", "hour": "bmo", "filing": "0000773840-26-000006", "accepted": "2026-01-29T11:04:46Z", "source": "https://www.sec.gov/Archives/edgar/data/773840/000077384026000006/", "note": "settle:habits (0205): item 2.02 8-K accepted 06:04 ET" }
   ],
   "HSIC": [
     { "date": "2026-11-03", "hour": "bmo", "filing": "0001000228-26-000059", "accepted": "2026-11-03T13:07:57Z", "source": "https://www.sec.gov/Archives/edgar/data/1000228/000100022826000059/", "note": "settle:habits (0205): item 2.02 8-K accepted 08:07 ET" },
@@ -1239,12 +1189,6 @@
     { "date": "2026-04-28", "hour": "bmo", "filing": "0000879169-26-000023", "accepted": "2026-04-28T11:03:17Z", "source": "https://www.sec.gov/Archives/edgar/data/879169/000087916926000023/", "note": "settle:habits (0205): item 2.02 8-K accepted 07:03 ET" },
     { "date": "2026-02-10", "hour": "bmo", "filing": "0000879169-26-000006", "accepted": "2026-02-10T12:06:32Z", "source": "https://www.sec.gov/Archives/edgar/data/879169/000087916926000006/", "note": "settle:habits (0205): item 2.02 8-K accepted 07:06 ET" }
   ],
-  "IONQ": [
-    { "date": "2026-11-05", "hour": "amc", "filing": "0001193125-26-449779", "accepted": "2026-11-05T21:07:04Z", "source": "https://www.sec.gov/Archives/edgar/data/1824920/000119312526449779/", "call": "4:30 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:07 ET, release call 4:30 p.m. ET" },
-    { "date": "2026-08-05", "hour": "amc", "filing": "0001193125-26-335040", "accepted": "2026-08-05T20:05:33Z", "source": "https://www.sec.gov/Archives/edgar/data/1824920/000119312526335040/", "call": "4:30 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:05 ET, release call 4:30 p.m. ET" },
-    { "date": "2026-05-06", "hour": "amc", "filing": "0001193125-26-208923", "accepted": "2026-05-06T20:05:20Z", "source": "https://www.sec.gov/Archives/edgar/data/1824920/000119312526208923/", "call": "4:30 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:05 ET, release call 4:30 p.m. ET" },
-    { "date": "2026-02-25", "hour": "amc", "filing": "0001193125-26-071520", "accepted": "2026-02-25T21:05:29Z", "source": "https://www.sec.gov/Archives/edgar/data/1824920/000119312526071520/", "call": "4:30 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:05 ET, release call 4:30 p.m. ET" }
-  ],
   "IP": [
     { "date": "2026-10-28", "hour": "bmo", "filing": "0000051434-26-000147", "accepted": "2026-10-28T11:19:03Z", "source": "https://www.sec.gov/Archives/edgar/data/51434/000005143426000147/", "note": "settle:habits (0205): item 2.02 8-K accepted 07:19 ET" },
     { "date": "2026-07-30", "hour": "bmo", "filing": "0000051434-26-000115", "accepted": "2026-07-30T11:19:18Z", "source": "https://www.sec.gov/Archives/edgar/data/51434/000005143426000115/", "note": "settle:habits (0205): item 2.02 8-K accepted 07:19 ET" },
@@ -1303,12 +1247,6 @@
     { "date": "2026-07-15", "hour": "bmo", "filing": "0000200406-26-000146", "accepted": "2026-07-15T11:49:04Z", "source": "https://www.sec.gov/Archives/edgar/data/200406/000020040626000146/", "note": "settle:habits (0205): item 2.02 8-K accepted 07:49 ET" },
     { "date": "2026-04-14", "hour": "bmo", "filing": "0000200406-26-000076", "accepted": "2026-04-14T11:35:25Z", "source": "https://www.sec.gov/Archives/edgar/data/200406/000020040626000076/", "note": "settle:habits (0205): item 2.02 8-K accepted 07:35 ET" },
     { "date": "2026-01-21", "hour": "bmo", "filing": "0000200406-26-000002", "accepted": "2026-01-21T12:46:18Z", "source": "https://www.sec.gov/Archives/edgar/data/200406/000020040626000002/", "note": "settle:habits (0205): item 2.02 8-K accepted 07:46 ET" }
-  ],
-  "JOBY": [
-    { "date": "2026-11-04", "hour": "amc", "filing": "0001819848-26-000531", "accepted": "2026-11-04T21:05:38Z", "source": "https://www.sec.gov/Archives/edgar/data/1819848/000181984826000531/", "call": "2:00 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:05 ET, release call 2:00 p.m. PT" },
-    { "date": "2026-08-05", "hour": "amc", "filing": "0001819848-26-000432", "accepted": "2026-08-05T20:03:39Z", "source": "https://www.sec.gov/Archives/edgar/data/1819848/000181984826000432/", "call": "2:00 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:03 ET, release call 2:00 p.m. PT" },
-    { "date": "2026-05-05", "hour": "amc", "filing": "0001819848-26-000321", "accepted": "2026-05-05T20:09:47Z", "source": "https://www.sec.gov/Archives/edgar/data/1819848/000181984826000321/", "call": "2:00 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:09 ET, release call 2:00 p.m. PT" },
-    { "date": "2026-02-25", "hour": "amc", "filing": "0001819848-26-000154", "accepted": "2026-02-25T21:06:43Z", "source": "https://www.sec.gov/Archives/edgar/data/1819848/000181984826000154/", "call": "5:00 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:06 ET, release call 5:00 p.m. ET" }
   ],
   "KDP": [
     { "date": "2026-11-03", "hour": "bmo", "filing": "0001418135-26-000064", "accepted": "2026-11-03T13:10:50Z", "source": "https://www.sec.gov/Archives/edgar/data/1418135/000141813526000064/", "note": "settle:habits (0205): item 2.02 8-K accepted 08:10 ET" },
@@ -1369,11 +1307,6 @@
     { "date": "2026-08-03", "hour": "bmo", "filing": "0000060086-26-000045", "accepted": "2026-08-03T10:06:10Z", "source": "https://www.sec.gov/Archives/edgar/data/60086/000006008626000045/", "note": "settle:habits (0205): item 2.02 8-K accepted 06:06 ET" },
     { "date": "2026-05-04", "hour": "bmo", "filing": "0000060086-26-000029", "accepted": "2026-05-04T10:04:48Z", "source": "https://www.sec.gov/Archives/edgar/data/60086/000006008626000029/", "note": "settle:habits (0205): item 2.02 8-K accepted 06:04 ET" },
     { "date": "2026-02-09", "hour": "bmo", "filing": "0000060086-26-000005", "accepted": "2026-02-09T11:05:19Z", "source": "https://www.sec.gov/Archives/edgar/data/60086/000006008626000005/", "note": "settle:habits (0205): item 2.02 8-K accepted 06:05 ET" }
-  ],
-  "LCID": [
-    { "date": "2026-11-09", "hour": "amc", "filing": "0001628280-26-072158", "accepted": "2026-11-09T21:08:17Z", "source": "https://www.sec.gov/Archives/edgar/data/1811210/000162828026072158/", "call": "2:30 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:08 ET, release call 2:30 p.m. PT" },
-    { "date": "2026-10-05", "hour": "amc", "filing": "0001628280-26-064910", "accepted": "2026-10-05T20:06:06Z", "source": "https://www.sec.gov/Archives/edgar/data/1811210/000162828026064910/", "call": "2:30 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:06 ET, release call 2:30 p.m. PT" },
-    { "date": "2026-08-04", "hour": "amc", "filing": "0001628280-26-052548", "accepted": "2026-08-04T20:07:05Z", "source": "https://www.sec.gov/Archives/edgar/data/1811210/000162828026052548/", "call": "2:30 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:07 ET, release call 2:30 p.m. PT" }
   ],
   "LH": [
     { "date": "2026-10-28", "hour": "bmo", "filing": "0000920148-26-000213", "accepted": "2026-10-28T10:57:40Z", "source": "https://www.sec.gov/Archives/edgar/data/920148/000092014826000213/", "note": "settle:habits (0205): item 2.02 8-K accepted 06:57 ET" },
@@ -1500,16 +1433,9 @@
     { "date": "2026-02-24", "hour": "amc", "filing": "0001099590-26-000003", "accepted": "2026-02-24T21:00:44Z", "source": "https://www.sec.gov/Archives/edgar/data/1099590/000109959026000003/", "call": "5:00 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:00 ET, release call 5:00 p.m. ET" }
   ],
   "META": [
-    { "date": "2026-10-21", "hour": "amc", "filing": "0001628280-26-066700", "accepted": "2026-10-21T20:03:35Z", "source": "https://www.sec.gov/Archives/edgar/data/1326801/000162828026066700/", "call": "1:30 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:03 ET, release call 1:30 p.m. PT" },
     { "date": "2026-07-29", "hour": "amc", "filing": "0001628280-26-050596", "accepted": "2026-07-29T20:03:23Z", "source": "https://www.sec.gov/Archives/edgar/data/1326801/000162828026050596/", "call": "1:30 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:03 ET, release call 1:30 p.m. PT" },
     { "date": "2026-04-29", "hour": "amc", "filing": "0001628280-26-028364", "accepted": "2026-04-29T20:05:41Z", "source": "https://www.sec.gov/Archives/edgar/data/1326801/000162828026028364/", "call": "2:30 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:05 ET, release call 2:30 p.m. PT" },
     { "date": "2026-01-28", "hour": "amc", "filing": "0001628280-26-003832", "accepted": "2026-01-28T21:04:20Z", "source": "https://www.sec.gov/Archives/edgar/data/1326801/000162828026003832/", "call": "1:30 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:04 ET, release call 1:30 p.m. PT" }
-  ],
-  "MGM": [
-    { "date": "2026-10-28", "hour": "amc", "filing": "0000789570-26-000106", "accepted": "2026-10-28T20:15:44Z", "source": "https://www.sec.gov/Archives/edgar/data/789570/000078957026000106/", "call": "5:00 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:15 ET, release call 5:00 p.m. ET" },
-    { "date": "2026-07-29", "hour": "amc", "filing": "0000789570-26-000075", "accepted": "2026-07-29T20:15:31Z", "source": "https://www.sec.gov/Archives/edgar/data/789570/000078957026000075/", "call": "5:00 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:15 ET, release call 5:00 p.m. ET" },
-    { "date": "2026-04-29", "hour": "amc", "filing": "0000789570-26-000034", "accepted": "2026-04-29T20:15:19Z", "source": "https://www.sec.gov/Archives/edgar/data/789570/000078957026000034/", "call": "5:00 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:15 ET, release call 5:00 p.m. ET" },
-    { "date": "2026-02-05", "hour": "amc", "filing": "0000789570-26-000013", "accepted": "2026-02-05T21:14:57Z", "source": "https://www.sec.gov/Archives/edgar/data/789570/000078957026000013/", "call": "5:00 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:14 ET, release call 5:00 p.m. ET" }
   ],
   "MLM": [
     { "date": "2026-11-04", "hour": "bmo", "filing": "0001193125-26-446178", "accepted": "2026-11-04T12:01:04Z", "source": "https://www.sec.gov/Archives/edgar/data/916076/000119312526446178/", "note": "settle:habits (0205): item 2.02 8-K accepted 07:01 ET" },
@@ -1532,7 +1458,8 @@
   "MPC": [
     { "date": "2026-11-03", "hour": "bmo", "filing": "0001510295-26-000069", "accepted": "2026-11-03T13:07:30Z", "source": "https://www.sec.gov/Archives/edgar/data/1510295/000151029526000069/", "note": "settle:habits (0205): item 2.02 8-K accepted 08:07 ET" },
     { "date": "2026-08-04", "hour": "bmo", "filing": "0001510295-26-000060", "accepted": "2026-08-04T10:49:20Z", "source": "https://www.sec.gov/Archives/edgar/data/1510295/000151029526000060/", "note": "settle:habits (0205): item 2.02 8-K accepted 06:49 ET" },
-    { "date": "2026-05-05", "hour": "bmo", "filing": "0001510295-26-000039", "accepted": "2026-05-05T10:48:50Z", "source": "https://www.sec.gov/Archives/edgar/data/1510295/000151029526000039/", "note": "settle:habits (0205): item 2.02 8-K accepted 06:48 ET" }
+    { "date": "2026-05-05", "hour": "bmo", "filing": "0001510295-26-000039", "accepted": "2026-05-05T10:48:50Z", "source": "https://www.sec.gov/Archives/edgar/data/1510295/000151029526000039/", "note": "settle:habits (0205): item 2.02 8-K accepted 06:48 ET" },
+    { "date": "2026-02-03", "hour": "bmo", "filing": "0001510295-26-000003", "accepted": "2026-02-03T11:33:58Z", "source": "https://www.sec.gov/Archives/edgar/data/1510295/000151029526000003/", "note": "settle:habits (0205): item 2.02 8-K accepted 06:33 ET" }
   ],
   "MRK": [
     { "date": "2026-10-29", "hour": "bmo", "filing": "0001104659-26-119825", "accepted": "2026-10-29T10:43:01Z", "source": "https://www.sec.gov/Archives/edgar/data/310158/000110465926119825/", "note": "settle:habits (0205): item 2.02 8-K accepted 06:43 ET" },
@@ -1605,12 +1532,6 @@
     { "date": "2026-04-23", "hour": "bmo", "filing": "0000753308-26-000028", "accepted": "2026-04-23T11:36:29Z", "source": "https://www.sec.gov/Archives/edgar/data/753308/000075330826000028/", "note": "settle:habits (0205): item 2.02 8-K accepted 07:36 ET" },
     { "date": "2026-01-27", "hour": "bmo", "filing": "0000753308-26-000007", "accepted": "2026-01-27T12:39:36Z", "source": "https://www.sec.gov/Archives/edgar/data/753308/000075330826000007/", "note": "settle:habits (0205): item 2.02 8-K accepted 07:39 ET" }
   ],
-  "NET": [
-    { "date": "2026-11-05", "hour": "amc", "filing": "0001477333-26-000060", "accepted": "2026-11-05T21:18:21Z", "source": "https://www.sec.gov/Archives/edgar/data/1477333/000147733326000060/", "call": "2:00 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:18 ET, release call 2:00 p.m. PT" },
-    { "date": "2026-08-06", "hour": "amc", "filing": "0001477333-26-000053", "accepted": "2026-08-06T20:20:52Z", "source": "https://www.sec.gov/Archives/edgar/data/1477333/000147733326000053/", "call": "2:00 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:20 ET, release call 2:00 p.m. PT" },
-    { "date": "2026-05-07", "hour": "amc", "filing": "0001477333-26-000033", "accepted": "2026-05-07T20:21:23Z", "source": "https://www.sec.gov/Archives/edgar/data/1477333/000147733326000033/", "call": "2:00 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:21 ET, release call 2:00 p.m. PT" },
-    { "date": "2026-02-10", "hour": "amc", "filing": "0001477333-26-000008", "accepted": "2026-02-10T21:15:47Z", "source": "https://www.sec.gov/Archives/edgar/data/1477333/000147733326000008/", "call": "2:00 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:15 ET, release call 2:00 p.m. PT" }
-  ],
   "NI": [
     { "date": "2026-10-28", "hour": "bmo", "filing": "0001111711-26-000099", "accepted": "2026-10-28T10:35:16Z", "source": "https://www.sec.gov/Archives/edgar/data/1111711/000111171126000099/", "note": "settle:habits (0205): item 2.02 8-K accepted 06:35 ET" },
     { "date": "2026-08-05", "hour": "bmo", "filing": "0001111711-26-000087", "accepted": "2026-08-05T10:35:43Z", "source": "https://www.sec.gov/Archives/edgar/data/1111711/000111171126000087/", "note": "settle:habits (0205): item 2.02 8-K accepted 06:35 ET" },
@@ -1652,12 +1573,6 @@
     { "date": "2026-05-05", "hour": "amc", "filing": "0001104659-26-055620", "accepted": "2026-05-05T20:05:48Z", "source": "https://www.sec.gov/Archives/edgar/data/1821769/000110465926055620/", "call": "2:00 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:05 ET, release call 2:00 p.m. PT" },
     { "date": "2026-02-24", "hour": "amc", "filing": "0001821769-26-000003", "accepted": "2026-02-24T21:10:14Z", "source": "https://www.sec.gov/Archives/edgar/data/1821769/000182176926000003/", "call": "2:00 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:10 ET, release call 2:00 p.m. PT" }
   ],
-  "O": [
-    { "date": "2026-11-02", "hour": "amc", "filing": "0000726728-26-000056", "accepted": "2026-11-02T21:07:03Z", "source": "https://www.sec.gov/Archives/edgar/data/726728/000072672826000056/", "call": "2:00 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:07 ET, release call 2:00 p.m. PT" },
-    { "date": "2026-08-05", "hour": "amc", "filing": "0000726728-26-000044", "accepted": "2026-08-05T20:07:57Z", "source": "https://www.sec.gov/Archives/edgar/data/726728/000072672826000044/", "call": "2:00 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:07 ET, release call 2:00 p.m. PT" },
-    { "date": "2026-05-06", "hour": "amc", "filing": "0000726728-26-000028", "accepted": "2026-05-06T20:08:39Z", "source": "https://www.sec.gov/Archives/edgar/data/726728/000072672826000028/", "call": "2:00 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:08 ET, release call 2:00 p.m. PT" },
-    { "date": "2026-02-24", "hour": "amc", "filing": "0000726728-26-000009", "accepted": "2026-02-24T21:08:00Z", "source": "https://www.sec.gov/Archives/edgar/data/726728/000072672826000009/", "call": "2:00 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:08 ET, release call 2:00 p.m. PT" }
-  ],
   "ODFL": [
     { "date": "2026-10-28", "hour": "bmo", "filing": "0000878927-26-000031", "accepted": "2026-10-28T12:57:35Z", "source": "https://www.sec.gov/Archives/edgar/data/878927/000087892726000031/", "note": "settle:habits (0205): item 2.02 8-K accepted 08:57 ET" },
     { "date": "2026-07-29", "hour": "bmo", "filing": "0000878927-26-000021", "accepted": "2026-07-29T13:14:03Z", "source": "https://www.sec.gov/Archives/edgar/data/878927/000087892726000021/", "note": "settle:habits (0205): item 2.02 8-K accepted 09:14 ET" },
@@ -1691,8 +1606,7 @@
   "OSCR": [
     { "date": "2026-11-05", "hour": "bmo", "filing": "0001568651-26-000082", "accepted": "2026-11-05T11:09:15Z", "source": "https://www.sec.gov/Archives/edgar/data/1568651/000156865126000082/", "note": "settle:habits (0205): item 2.02 8-K accepted 06:09 ET" },
     { "date": "2026-08-06", "hour": "bmo", "filing": "0001568651-26-000066", "accepted": "2026-08-06T10:08:21Z", "source": "https://www.sec.gov/Archives/edgar/data/1568651/000156865126000066/", "note": "settle:habits (0205): item 2.02 8-K accepted 06:08 ET" },
-    { "date": "2026-05-06", "hour": "bmo", "filing": "0001568651-26-000036", "accepted": "2026-05-06T10:19:03Z", "source": "https://www.sec.gov/Archives/edgar/data/1568651/000156865126000036/", "note": "settle:habits (0205): item 2.02 8-K accepted 06:19 ET" },
-    { "date": "2026-02-10", "hour": "bmo", "filing": "0001568651-26-000008", "accepted": "2026-02-10T11:25:47Z", "source": "https://www.sec.gov/Archives/edgar/data/1568651/000156865126000008/", "note": "settle:habits (0205): item 2.02 8-K accepted 06:25 ET" }
+    { "date": "2026-05-06", "hour": "bmo", "filing": "0001568651-26-000036", "accepted": "2026-05-06T10:19:03Z", "source": "https://www.sec.gov/Archives/edgar/data/1568651/000156865126000036/", "note": "settle:habits (0205): item 2.02 8-K accepted 06:19 ET" }
   ],
   "OTIS": [
     { "date": "2026-10-28", "hour": "bmo", "filing": "0001781335-26-000124", "accepted": "2026-10-28T10:04:26Z", "source": "https://www.sec.gov/Archives/edgar/data/1781335/000178133526000124/", "note": "settle:habits (0205): item 2.02 8-K accepted 06:04 ET" },
@@ -1760,11 +1674,10 @@
     { "date": "2026-04-23", "hour": "bmo", "filing": "0000822416-26-000021", "accepted": "2026-04-23T11:18:47Z", "source": "https://www.sec.gov/Archives/edgar/data/822416/000082241626000021/", "note": "settle:habits (0205): item 2.02 8-K accepted 07:18 ET" },
     { "date": "2026-01-29", "hour": "bmo", "filing": "0000822416-26-000003", "accepted": "2026-01-29T12:21:01Z", "source": "https://www.sec.gov/Archives/edgar/data/822416/000082241626000003/", "note": "settle:habits (0205): item 2.02 8-K accepted 07:21 ET" }
   ],
-  "PLTR": [
-    { "date": "2026-11-02", "hour": "amc", "filing": "0001321655-26-000045", "accepted": "2026-11-02T21:06:48Z", "source": "https://www.sec.gov/Archives/edgar/data/1321655/000132165526000045/", "call": "5:00 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:06 ET, release call 5:00 p.m. ET" },
-    { "date": "2026-08-03", "hour": "amc", "filing": "0001321655-26-000039", "accepted": "2026-08-03T20:06:14Z", "source": "https://www.sec.gov/Archives/edgar/data/1321655/000132165526000039/", "call": "5:00 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:06 ET, release call 5:00 p.m. ET" },
-    { "date": "2026-05-04", "hour": "amc", "filing": "0001321655-26-000026", "accepted": "2026-05-04T20:06:32Z", "source": "https://www.sec.gov/Archives/edgar/data/1321655/000132165526000026/", "call": "5:00 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:06 ET, release call 5:00 p.m. ET" },
-    { "date": "2026-02-02", "hour": "amc", "filing": "0001321655-26-000004", "accepted": "2026-02-02T21:06:08Z", "source": "https://www.sec.gov/Archives/edgar/data/1321655/000132165526000004/", "call": "3:00 p.m. MT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:06 ET, release call 3:00 p.m. MT" }
+  "PLUG": [
+    { "date": "2026-11-09", "hour": "amc", "filing": "0001104659-26-124487", "accepted": "2026-11-09T21:07:21Z", "source": "https://www.sec.gov/Archives/edgar/data/1093691/000110465926124487/", "call": "4:30 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:07 ET, release call 4:30 p.m. ET" },
+    { "date": "2026-08-10", "hour": "amc", "filing": "0001104659-26-093339", "accepted": "2026-08-10T20:01:21Z", "source": "https://www.sec.gov/Archives/edgar/data/1093691/000110465926093339/", "call": "4:30 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:01 ET, release call 4:30 p.m. ET" },
+    { "date": "2026-05-11", "hour": "amc", "filing": "0001104659-26-058615", "accepted": "2026-05-11T20:01:39Z", "source": "https://www.sec.gov/Archives/edgar/data/1093691/000110465926058615/", "call": "4:30 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:01 ET, release call 4:30 p.m. ET" }
   ],
   "PM": [
     { "date": "2026-10-21", "hour": "bmo", "filing": "0001628280-26-066596", "accepted": "2026-10-21T11:04:41Z", "source": "https://www.sec.gov/Archives/edgar/data/1413329/000162828026066596/", "note": "settle:habits (0205): item 2.02 8-K accepted 07:04 ET" },
@@ -1849,17 +1762,11 @@
     { "date": "2026-04-30", "hour": "bmo", "filing": "0000884887-26-000024", "accepted": "2026-04-30T10:31:30Z", "source": "https://www.sec.gov/Archives/edgar/data/884887/000088488726000024/", "note": "settle:habits (0205): item 2.02 8-K accepted 06:31 ET" },
     { "date": "2026-01-29", "hour": "bmo", "filing": "0000884887-26-000003", "accepted": "2026-01-29T11:32:06Z", "source": "https://www.sec.gov/Archives/edgar/data/884887/000088488726000003/", "note": "settle:habits (0205): item 2.02 8-K accepted 06:32 ET" }
   ],
-  "RDDT": [
-    { "date": "2026-10-29", "hour": "amc", "filing": "0001713445-26-000114", "accepted": "2026-10-29T20:08:57Z", "source": "https://www.sec.gov/Archives/edgar/data/1713445/000171344526000114/", "call": "1:30 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:08 ET, release call 1:30 p.m. PT" },
-    { "date": "2026-07-30", "hour": "amc", "filing": "0001713445-26-000098", "accepted": "2026-07-30T20:09:38Z", "source": "https://www.sec.gov/Archives/edgar/data/1713445/000171344526000098/", "call": "1:30 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:09 ET, release call 1:30 p.m. PT" },
-    { "date": "2026-04-30", "hour": "amc", "filing": "0001713445-26-000067", "accepted": "2026-04-30T20:08:35Z", "source": "https://www.sec.gov/Archives/edgar/data/1713445/000171344526000067/", "call": "1:30 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:08 ET, release call 1:30 p.m. PT" },
-    { "date": "2026-02-05", "hour": "amc", "filing": "0001713445-26-000020", "accepted": "2026-02-05T21:10:03Z", "source": "https://www.sec.gov/Archives/edgar/data/1713445/000171344526000020/", "call": "1:30 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:10 ET, release call 1:30 p.m. PT" }
-  ],
   "REGN": [
     { "date": "2026-10-30", "hour": "bmo", "filing": "0000872589-26-000032", "accepted": "2026-10-30T10:50:20Z", "source": "https://www.sec.gov/Archives/edgar/data/872589/000087258926000032/", "note": "settle:habits (0205): item 2.02 8-K accepted 06:50 ET" },
-    { "date": "2026-10-06", "hour": "bmo", "filing": "0001104659-26-113895", "accepted": "2026-10-06T11:51:50Z", "source": "https://www.sec.gov/Archives/edgar/data/872589/000110465926113895/", "note": "settle:habits (0205): item 2.02 8-K accepted 07:51 ET" },
     { "date": "2026-07-30", "hour": "bmo", "filing": "0000872589-26-000023", "accepted": "2026-07-30T10:48:32Z", "source": "https://www.sec.gov/Archives/edgar/data/872589/000087258926000023/", "note": "settle:habits (0205): item 2.02 8-K accepted 06:48 ET" },
-    { "date": "2026-07-06", "hour": "bmo", "filing": "0001104659-26-080562", "accepted": "2026-07-06T11:00:40Z", "source": "https://www.sec.gov/Archives/edgar/data/872589/000110465926080562/", "note": "settle:habits (0205): item 2.02 8-K accepted 07:00 ET" }
+    { "date": "2026-07-06", "hour": "bmo", "filing": "0001104659-26-080562", "accepted": "2026-07-06T11:00:40Z", "source": "https://www.sec.gov/Archives/edgar/data/872589/000110465926080562/", "note": "settle:habits (0205): item 2.02 8-K accepted 07:00 ET" },
+    { "date": "2026-04-29", "hour": "bmo", "filing": "0000872589-26-000014", "accepted": "2026-04-29T10:50:22Z", "source": "https://www.sec.gov/Archives/edgar/data/872589/000087258926000014/", "note": "settle:habits (0205): item 2.02 8-K accepted 06:50 ET" }
   ],
   "RGTI": [
     { "date": "2026-11-10", "hour": "amc", "filing": "0001104659-26-125152", "accepted": "2026-11-10T21:05:21Z", "source": "https://www.sec.gov/Archives/edgar/data/1838359/000110465926125152/", "call": "5:00 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:05 ET, release call 5:00 p.m. ET" },
@@ -1883,11 +1790,6 @@
     { "date": "2026-08-06", "hour": "bmo", "filing": "0001628280-26-053896", "accepted": "2026-08-06T12:07:13Z", "source": "https://www.sec.gov/Archives/edgar/data/1037038/000162828026053896/", "note": "settle:habits (0205): item 2.02 8-K accepted 08:07 ET" },
     { "date": "2026-05-21", "hour": "bmo", "filing": "0001628280-26-037053", "accepted": "2026-05-21T12:07:24Z", "source": "https://www.sec.gov/Archives/edgar/data/1037038/000162828026037053/", "note": "settle:habits (0205): item 2.02 8-K accepted 08:07 ET" },
     { "date": "2026-02-05", "hour": "bmo", "filing": "0001628280-26-005615", "accepted": "2026-02-05T13:11:04Z", "source": "https://www.sec.gov/Archives/edgar/data/1037038/000162828026005615/", "note": "settle:habits (0205): item 2.02 8-K accepted 08:11 ET" }
-  ],
-  "RMD": [
-    { "date": "2026-10-29", "hour": "amc", "filing": "0001193125-26-437783", "accepted": "2026-10-29T20:05:45Z", "source": "https://www.sec.gov/Archives/edgar/data/943819/000119312526437783/", "call": "4:30 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:05 ET, release call 4:30 p.m. ET" },
-    { "date": "2026-08-06", "hour": "amc", "filing": "0001193125-26-337962", "accepted": "2026-08-06T20:05:37Z", "source": "https://www.sec.gov/Archives/edgar/data/943819/000119312526337962/", "call": "4:30 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:05 ET, release call 4:30 p.m. ET" },
-    { "date": "2026-04-30", "hour": "amc", "filing": "0001193125-26-197192", "accepted": "2026-04-30T20:06:30Z", "source": "https://www.sec.gov/Archives/edgar/data/943819/000119312526197192/", "call": "4:30 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:06 ET, release call 4:30 p.m. ET" }
   ],
   "ROK": [
     { "date": "2026-11-05", "hour": "bmo", "filing": "0001024478-26-000045", "accepted": "2026-11-05T12:02:20Z", "source": "https://www.sec.gov/Archives/edgar/data/1024478/000102447826000045/", "note": "settle:habits (0205): item 2.02 8-K accepted 07:02 ET" },
@@ -1937,11 +1839,6 @@
     { "date": "2026-04-29", "hour": "amc", "filing": "0001193125-26-191545", "accepted": "2026-04-29T20:09:58Z", "source": "https://www.sec.gov/Archives/edgar/data/1034054/000119312526191545/", "call": "5:00 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:09 ET, release call 5:00 p.m. ET" },
     { "date": "2026-02-26", "hour": "amc", "filing": "0001193125-26-076767", "accepted": "2026-02-26T21:17:22Z", "source": "https://www.sec.gov/Archives/edgar/data/1034054/000119312526076767/", "call": "5:00 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:17 ET, release call 5:00 p.m. ET" }
   ],
-  "SERV": [
-    { "date": "2026-11-05", "hour": "amc", "filing": "0001832483-26-000048", "accepted": "2026-11-05T21:10:07Z", "source": "https://www.sec.gov/Archives/edgar/data/1832483/000183248326000048/", "call": "2:00 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:10 ET, release call 2:00 p.m. PT" },
-    { "date": "2026-08-06", "hour": "amc", "filing": "0001832483-26-000034", "accepted": "2026-08-06T20:44:36Z", "source": "https://www.sec.gov/Archives/edgar/data/1832483/000183248326000034/", "call": "2:00 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:44 ET, release call 2:00 p.m. PT" },
-    { "date": "2026-05-07", "hour": "amc", "filing": "0001832483-26-000017", "accepted": "2026-05-07T20:10:30Z", "source": "https://www.sec.gov/Archives/edgar/data/1832483/000183248326000017/", "call": "2:00 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:10 ET, release call 2:00 p.m. PT" }
-  ],
   "SHOP": [
     { "date": "2026-11-03", "hour": "bmo", "filing": "0001594805-26-000067", "accepted": "2026-11-03T13:08:14Z", "source": "https://www.sec.gov/Archives/edgar/data/1594805/000159480526000067/", "note": "settle:habits (0205): item 2.02 8-K accepted 08:08 ET" },
     { "date": "2026-08-05", "hour": "bmo", "filing": "0001594805-26-000046", "accepted": "2026-08-05T11:01:47Z", "source": "https://www.sec.gov/Archives/edgar/data/1594805/000159480526000046/", "note": "settle:habits (0205): item 2.02 8-K accepted 07:01 ET" },
@@ -1966,11 +1863,6 @@
     { "date": "2026-04-23", "hour": "bmo", "filing": "0000091440-26-000106", "accepted": "2026-04-23T10:31:55Z", "source": "https://www.sec.gov/Archives/edgar/data/91440/000009144026000106/", "note": "settle:habits (0205): item 2.02 8-K accepted 06:31 ET" },
     { "date": "2026-02-05", "hour": "bmo", "filing": "0000091440-26-000008", "accepted": "2026-02-05T11:30:56Z", "source": "https://www.sec.gov/Archives/edgar/data/91440/000009144026000008/", "note": "settle:habits (0205): item 2.02 8-K accepted 06:30 ET" }
   ],
-  "SNAP": [
-    { "date": "2026-11-04", "hour": "amc", "filing": "0001564408-26-000063", "accepted": "2026-11-04T21:11:55Z", "source": "https://www.sec.gov/Archives/edgar/data/1564408/000156440826000063/", "call": "2:00 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:11 ET, release call 2:00 p.m. PT" },
-    { "date": "2026-08-03", "hour": "amc", "filing": "0001564408-26-000047", "accepted": "2026-08-03T20:13:07Z", "source": "https://www.sec.gov/Archives/edgar/data/1564408/000156440826000047/", "call": "2:00 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:13 ET, release call 2:00 p.m. PT" },
-    { "date": "2026-05-06", "hour": "amc", "filing": "0001564408-26-000024", "accepted": "2026-05-06T20:11:40Z", "source": "https://www.sec.gov/Archives/edgar/data/1564408/000156440826000024/", "call": "2:00 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:11 ET, release call 2:00 p.m. PT" }
-  ],
   "SNDK": [
     { "date": "2026-10-29", "hour": "amc", "filing": "0001628280-26-068243", "accepted": "2026-10-29T20:13:53Z", "source": "https://www.sec.gov/Archives/edgar/data/2023554/000162828026068243/", "call": "1:30 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:13 ET, release call 1:30 p.m. PT" },
     { "date": "2026-08-05", "hour": "amc", "filing": "0001628280-26-053346", "accepted": "2026-08-05T20:09:06Z", "source": "https://www.sec.gov/Archives/edgar/data/2023554/000162828026053346/", "call": "1:30 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:09 ET, release call 1:30 p.m. PT" },
@@ -1994,12 +1886,6 @@
     { "date": "2026-07-29", "hour": "bmo", "filing": "0001818874-26-000050", "accepted": "2026-07-29T11:06:09Z", "source": "https://www.sec.gov/Archives/edgar/data/1818874/000181887426000050/", "note": "settle:habits (0205): item 2.02 8-K accepted 07:06 ET" },
     { "date": "2026-04-29", "hour": "bmo", "filing": "0001818874-26-000020", "accepted": "2026-04-29T11:09:05Z", "source": "https://www.sec.gov/Archives/edgar/data/1818874/000181887426000020/", "note": "settle:habits (0205): item 2.02 8-K accepted 07:09 ET" },
     { "date": "2026-01-30", "hour": "bmo", "filing": "0001818874-26-000008", "accepted": "2026-01-30T12:07:34Z", "source": "https://www.sec.gov/Archives/edgar/data/1818874/000181887426000008/", "note": "settle:habits (0205): item 2.02 8-K accepted 07:07 ET" }
-  ],
-  "SOLV": [
-    { "date": "2026-11-05", "hour": "amc", "filing": "0001964738-26-000055", "accepted": "2026-11-05T21:07:29Z", "source": "https://www.sec.gov/Archives/edgar/data/1964738/000196473826000055/", "call": "4:30 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:07 ET, release call 4:30 p.m. ET" },
-    { "date": "2026-08-05", "hour": "amc", "filing": "0001964738-26-000045", "accepted": "2026-08-05T20:17:48Z", "source": "https://www.sec.gov/Archives/edgar/data/1964738/000196473826000045/", "call": "4:30 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:17 ET, release call 4:30 p.m. ET" },
-    { "date": "2026-05-05", "hour": "amc", "filing": "0001964738-26-000022", "accepted": "2026-05-05T20:08:36Z", "source": "https://www.sec.gov/Archives/edgar/data/1964738/000196473826000022/", "call": "4:30 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:08 ET, release call 4:30 p.m. ET" },
-    { "date": "2026-02-26", "hour": "amc", "filing": "0001964738-26-000005", "accepted": "2026-02-26T21:08:05Z", "source": "https://www.sec.gov/Archives/edgar/data/1964738/000196473826000005/", "call": "4:30 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:08 ET, release call 4:30 p.m. ET" }
   ],
   "SOUN": [
     { "date": "2026-11-05", "hour": "amc", "filing": "0001840856-26-000025", "accepted": "2026-11-05T21:04:36Z", "source": "https://www.sec.gov/Archives/edgar/data/1840856/000184085626000025/", "call": "2:00 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:04 ET, release call 2:00 p.m. PT" },
@@ -2233,12 +2119,6 @@
     { "date": "2026-04-22", "hour": "bmo", "filing": "0001628280-26-026379", "accepted": "2026-04-22T10:00:51Z", "source": "https://www.sec.gov/Archives/edgar/data/1674101/000162828026026379/", "note": "settle:habits (0205): item 2.02 8-K accepted 06:00 ET" },
     { "date": "2026-02-11", "hour": "bmo", "filing": "0001674101-26-000006", "accepted": "2026-02-11T11:00:29Z", "source": "https://www.sec.gov/Archives/edgar/data/1674101/000167410126000006/", "note": "settle:habits (0205): item 2.02 8-K accepted 06:00 ET" }
   ],
-  "VRTX": [
-    { "date": "2026-11-02", "hour": "amc", "filing": "0000875320-26-000287", "accepted": "2026-11-02T21:05:46Z", "source": "https://www.sec.gov/Archives/edgar/data/875320/000087532026000287/", "call": "4:30 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:05 ET, release call 4:30 p.m. ET" },
-    { "date": "2026-08-03", "hour": "amc", "filing": "0000875320-26-000256", "accepted": "2026-08-03T20:09:43Z", "source": "https://www.sec.gov/Archives/edgar/data/875320/000087532026000256/", "call": "4:30 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:09 ET, release call 4:30 p.m. ET" },
-    { "date": "2026-05-04", "hour": "amc", "filing": "0000875320-26-000171", "accepted": "2026-05-04T20:05:36Z", "source": "https://www.sec.gov/Archives/edgar/data/875320/000087532026000171/", "call": "4:30 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:05 ET, release call 4:30 p.m. ET" },
-    { "date": "2026-02-12", "hour": "amc", "filing": "0000875320-26-000034", "accepted": "2026-02-12T21:04:19Z", "source": "https://www.sec.gov/Archives/edgar/data/875320/000087532026000034/", "call": "4:30 p.m. ET", "note": "settle:habits (0205): item 2.02 8-K accepted 16:04 ET, release call 4:30 p.m. ET" }
-  ],
   "VST": [
     { "date": "2026-11-06", "hour": "bmo", "filing": "0001692819-26-000023", "accepted": "2026-11-06T12:01:01Z", "source": "https://www.sec.gov/Archives/edgar/data/1692819/000169281926000023/", "note": "settle:habits (0205): item 2.02 8-K accepted 07:01 ET" },
     { "date": "2026-08-07", "hour": "bmo", "filing": "0001692819-26-000017", "accepted": "2026-08-07T11:00:25Z", "source": "https://www.sec.gov/Archives/edgar/data/1692819/000169281926000017/", "note": "settle:habits (0205): item 2.02 8-K accepted 07:00 ET" },
@@ -2274,11 +2154,6 @@
     { "date": "2026-08-04", "hour": "bmo", "filing": "0001193125-26-331413", "accepted": "2026-08-04T10:10:22Z", "source": "https://www.sec.gov/Archives/edgar/data/1000697/000119312526331413/", "note": "settle:habits (0205): item 2.02 8-K accepted 06:10 ET" },
     { "date": "2026-05-05", "hour": "bmo", "filing": "0001193125-26-204955", "accepted": "2026-05-05T10:10:49Z", "source": "https://www.sec.gov/Archives/edgar/data/1000697/000119312526204955/", "note": "settle:habits (0205): item 2.02 8-K accepted 06:10 ET" },
     { "date": "2026-02-09", "hour": "bmo", "filing": "0001193125-26-041897", "accepted": "2026-02-09T12:00:30Z", "source": "https://www.sec.gov/Archives/edgar/data/1000697/000119312526041897/", "note": "settle:habits (0205): item 2.02 8-K accepted 07:00 ET" }
-  ],
-  "WDAY": [
-    { "date": "2026-11-24", "hour": "amc", "filing": "0001327811-26-000057", "accepted": "2026-11-24T21:01:55Z", "source": "https://www.sec.gov/Archives/edgar/data/1327811/000132781126000057/", "call": "1:30 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:01 ET, release call 1:30 p.m. PT" },
-    { "date": "2026-08-27", "hour": "amc", "filing": "0001327811-26-000042", "accepted": "2026-08-27T20:01:44Z", "source": "https://www.sec.gov/Archives/edgar/data/1327811/000132781126000042/", "call": "1:30 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:01 ET, release call 1:30 p.m. PT" },
-    { "date": "2026-05-21", "hour": "amc", "filing": "0001327811-26-000024", "accepted": "2026-05-21T20:02:46Z", "source": "https://www.sec.gov/Archives/edgar/data/1327811/000132781126000024/", "call": "1:30 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:02 ET, release call 1:30 p.m. PT" }
   ],
   "WDC": [
     { "date": "2026-10-22", "hour": "amc", "filing": "0001628280-26-066882", "accepted": "2026-10-22T20:04:29Z", "source": "https://www.sec.gov/Archives/edgar/data/106040/000162828026066882/", "call": "1:30 p.m. PT", "note": "settle:habits (0205): item 2.02 8-K accepted 16:04 ET, release call 1:30 p.m. PT" },

@@ -61,8 +61,12 @@ describe("0205: shared/edgarHabits (the script's pure half)", () => {
     expect(releaseCallTime(lucid, "2026-11-09")).toBe("2:30 p.m. PT");
     expect(releaseCallTime("Apple will provide live streaming of its conference call beginning at 2:00 p.m. PT on November 2, 2026", "2026-11-02")).toBe("2:00 p.m. PT");
     expect(releaseCallTime("The company will host a conference call today at 5:00 p.m. ET.", "2026-11-02")).toBe("5:00 p.m. ET");
+    // Apple: the dividend's dates in the sentence before aren't the call's.
+    expect(releaseCallTime("The dividend is payable on November 13, 2026, to shareholders of record as of November 10, 2026. Apple will provide live streaming of its Q4 2026 financial results conference call beginning at 2:00 p.m. PT on November 2, 2026, at apple.com.", "2026-11-02")).toBe("2:00 p.m. PT");
     expect(releaseCallTime("The company will host a conference call at 5:00 p.m. ET.", "2026-11-02")).toBeUndefined(); // undated
-    expect(releaseCallTime("Conference call today at 5:00 p.m. ET. A replay is available until 11:59 p.m. ET on Nov. 16", "2026-11-02")).toBeUndefined(); // another day nearby
+    // The replay's time and date are another sentence: the call itself is today's.
+    expect(releaseCallTime("Conference call today at 5:00 p.m. ET. A replay is available until 11:59 p.m. ET on Nov. 16", "2026-11-02")).toBe("5:00 p.m. ET");
+    expect(releaseCallTime("A conference call will be held on November 3 at 5:00 p.m. ET.", "2026-11-02")).toBeUndefined(); // the next day
   });
 
   it("finds the exhibit 99.1 release among the filing's documents", () => {

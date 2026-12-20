@@ -92,7 +92,13 @@ export function releaseCallTime(text: string, day?: string): string | undefined 
     if (!CALL_WORDS.test(before) || /\b(replay|until|through)\s*$/i.test(text.slice(Math.max(0, at - 30), at))) continue;
     // Review: the rule needs a call on the filing's own day. Lucid's Oct 5 deliveries 8-K names a Nov 9, 2:30 p.m. PT
     // call: a release whose nearby text dates the call on another day, or doesn't date it at all, settles nothing.
-    if (day && !sameDayCall(text.slice(Math.max(0, at - 300), at + 200), day)) continue;
+    // The call's own sentence, else (when it dates nothing: Lucid's "Time: 2:30 pm PT") the one before it.
+    if (day) {
+      const own = callSentence(text, at);
+      const dated = MONTH_DATE_ONE.test(own) || TODAY_WORDS.test(own);
+      const prevAt = sentenceStart(text, at) - 1;
+      if (!sameDayCall(dated || prevAt <= 0 ? own : callSentence(text, prevAt) + own, day)) continue;
+    }
     const zone = ZONES.find(([re]) => re.test(m[4]))?.[1];
     if (!zone) continue;
     const ap = /^a/i.test(m[3]) ? "a.m." : "p.m.";
@@ -103,7 +109,26 @@ export function releaseCallTime(text: string, day?: string): string | undefined 
 }
 
 const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+const TODAY_WORDS = /\b(today|this afternoon|this evening)\b/i;
+const MONTH_DATE_ONE = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+\d{1,2}(?:st|nd|rd|th)?\b/i;
 const MONTH_DATE = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b/gi;
+
+/** Where the sentence holding position `at` starts (a dividend's record date in the sentence before isn't the call's). */
+// "a.m." / "p.m." / "Inc." aren't sentence ends: masked (same length) before splitting.
+const mask = (t: string) => t.replace(/\b([ap])\.\s?m\./gi, (m) => m.replace(/\./g, "_")).replace(/\b(Inc|Corp|Co|Ltd|No|St|U\.S)\./g, (m) => m.replace(/\./g, "_"));
+
+function sentenceStart(text: string, at: number): number {
+  const start = Math.max(0, at - 300), before = mask(text.slice(start, at));
+  const b = before.search(/\.\s+[A-Z][^.]*$/);
+  return b >= 0 ? start + b + 1 : start;
+}
+
+/** The sentence around position `at`. */
+export function callSentence(text: string, at: number): string {
+  const after = text.slice(at, Math.min(text.length, at + 200));
+  const a = mask(after).search(/\.\s+[A-Z]/);
+  return text.slice(sentenceStart(text, at), at) + (a >= 0 ? after.slice(0, a) : after);
+}
 
 /** True when `around` dates the call on `day` ("November 2", "Nov. 2", "today", "this afternoon") and on no other day. */
 export function sameDayCall(around: string, day: string): boolean {
