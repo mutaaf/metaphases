@@ -65,7 +65,9 @@ export function filingSession(date: string, accepted: string, call?: string): "b
  */
 export function entrySession(v: Pick<SettledSession, "date" | "accepted" | "call" | "release">): "bmo" | "amc" | undefined {
   if (v.release === undefined) return filingSession(v.date, v.accepted, v.call);
-  if (!UTC.test(v.accepted) || etClock(v.accepted).day !== v.date) return undefined;
+  if (typeof v.release !== "string" || !UTC.test(v.release) || !UTC.test(v.accepted) || etClock(v.accepted).day !== v.date) return undefined;
+  // Review: the route is for a release that came out before (or with) its 8-K; a later "release" can't move the session.
+  if (Date.parse(v.release) > Date.parse(v.accepted)) return undefined;
   return filingSession(v.date, v.release, v.call);
 }
 
@@ -190,10 +192,13 @@ export function validateSettled(raw: unknown): string[] {
       if (v.release !== undefined) {
         if (typeof v.release !== "string" || !UTC.test(v.release)) bad("release must be the wire release time in UTC (2026-10-13T12:00:00Z)");
         if (typeof v.releaseSource !== "string" || !/^https:\/\/[^\s]+\.[^\s]+/.test(v.releaseSource)) bad("releaseSource must be an https URL of the release showing its time");
-        if (typeof v.accepted === "string" && UTC.test(v.accepted) && etClock(v.accepted).day !== v.date) bad("a release entry's 8-K must be accepted on the report day");
+        const okAcc = typeof v.accepted === "string" && UTC.test(v.accepted), okRel = typeof v.release === "string" && UTC.test(v.release);
+        if (okAcc && etClock(v.accepted).day !== v.date) bad("a release entry's 8-K must be accepted on the report day");
+        else if (okAcc && okRel && Date.parse(v.release) > Date.parse(v.accepted)) bad("release must come before (or with) the 8-K's acceptance");
+        else if (okAcc && okRel && entrySession(v) !== v.hour) bad(`the release settles ${entrySession(v) ?? "nothing"}, not ${v.hour}`);
       } else if (v.releaseSource !== undefined) bad("releaseSource needs release");
-      if (typeof v.accepted === "string" && UTC.test(v.accepted) && (v.release === undefined || (typeof v.release === "string" && UTC.test(v.release))) && entrySession(v) !== v.hour)
-        bad(`the ${v.release !== undefined ? "release" : "filing"} settles ${entrySession(v) ?? "nothing"}, not ${v.hour}`);
+      if (v.release === undefined && typeof v.accepted === "string" && UTC.test(v.accepted) && entrySession(v) !== v.hour)
+        bad(`the filing settles ${entrySession(v) ?? "nothing"}, not ${v.hour}`);
     }
   }
   return errs;

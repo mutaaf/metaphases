@@ -22,6 +22,12 @@ describe("0204: the release-time route", () => {
     expect(entrySession({ ...base, release: "2026-10-13T14:00:00Z" })).toBeUndefined(); // a market-hours release
     expect(entrySession({ ...base, accepted: "2026-10-14T12:00:00Z", release: "2026-10-13T12:00:00Z" })).toBeUndefined(); // 8-K another day
     expect(entrySession({ date: "2026-10-13", accepted: "2026-10-13T21:30:00Z", release: "2026-10-13T20:05:00Z", call: "5:00 p.m. ET" })).toBe("amc");
+    // Review: a "release" after the 8-K never moves the session (the 8-K made it public first).
+    expect(entrySession({ date: "2026-10-13", accepted: "2026-10-13T11:00:00Z", release: "2026-10-13T20:30:00Z", call: "5:00 p.m. ET" })).toBeUndefined();
+    expect(entrySession({ ...base, release: "2026-10-12T23:00:00Z" })).toBeUndefined(); // the evening before: another day
+    expect(entrySession({ date: "2026-01-14", accepted: "2026-01-14T15:21:44Z", release: "2026-01-14T13:00:00Z" })).toBe("bmo"); // 8:00 a.m. EST
+    expect(entrySession({ date: "2026-01-14", accepted: "2026-01-14T15:21:44Z", release: "2026-01-14T14:45:00Z" })).toBeUndefined(); // 9:45 a.m. EST
+    expect(entrySession({ ...base, release: null as unknown as string })).toBeUndefined();
   });
 
   it("the validator checks release entries", () => {
@@ -31,7 +37,10 @@ describe("0204: the release-time route", () => {
     expect(validateSettled({ C: [{ ...e, release: "2026-10-13T12:00:00Z" }] }).join(" ")).toMatch(/releaseSource must be/);
     expect(validateSettled({ C: [{ ...e, releaseSource: "https://a.b/c" }] }).join(" ")).toMatch(/releaseSource needs release/);
     expect(validateSettled({ C: [{ ...e, release: "8 a.m.", releaseSource: "https://a.b/c" }] }).join(" ")).toMatch(/release must be/);
-    expect(validateSettled({ C: [{ ...e, release: "2026-10-13T14:30:00Z", releaseSource: "https://a.b/c" }] })).toEqual(["C 2026-10-13: the release settles nothing, not bmo"]);
+    expect(validateSettled({ C: [{ ...e, release: "2026-10-13T13:45:00Z", releaseSource: "https://a.b/c" }] })).toEqual(["C 2026-10-13: the release settles nothing, not bmo"]);
+    expect(validateSettled({ C: [{ ...e, release: "2026-10-13T14:30:00Z", releaseSource: "https://a.b/c", accepted: "2026-10-13T14:00:00Z" }] })).toEqual(["C 2026-10-13: release must come before (or with) the 8-K's acceptance"]);
+    expect(validateSettled({ C: [{ ...e, release: "2026-10-13T12:00:00Z", releaseSource: "https://a.b/c", accepted: "2026-10-14T12:30:00Z" }] })).toEqual(["C 2026-10-13: a release entry's 8-K must be accepted on the report day"]);
+    expect(validateSettled({ C: [{ ...e, release: 5, releaseSource: "https://a.b/c" }] }).join(" ")).toMatch(/release must be/);
   });
 
   it("Citi's four reports are settled before the open, from their 8:00 a.m. ET releases", () => {
