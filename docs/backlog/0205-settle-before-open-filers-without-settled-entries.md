@@ -1,12 +1,12 @@
 ---
 id: 0205
 title: 23 of the 60 biggest unconfirmed reports from Jan 19 to Feb 12 read "After close" on the grid and the sheet, though each company released before the open in at least 3 of its last 4 quarters (UNH, CVX, VZ, PFE, MRK, BA, UPS, GM…)
-status: ready
+status: shipped
 priority: P0
 size: M
 lens: data-quality
 created: 2026-12-19
-pr:
+pr: 398
 by: critic
 ---
 
@@ -44,3 +44,8 @@ Method: `/api/calendar?from=2027-01-19&to=2027-02-12` (deploy `2026-12-19T22:10Z
 - [ ] `/api/ticker/{UNH,PFE,BA,VZ,AAPL,MSFT}` `next.session` equals the calendar `h` for the same row, with Nasdaq failing (vitest) and on production.
 - [ ] A company with no settled habit (TSLA, TMUS, ABBV: mixed) keeps the feed's value and the word "projected", never a made-up session.
 - [ ] `/t/UNH` at 390×844 and 1440×900 reads "Before open (usual time)".
+
+## Shipped (builder, 2026-12-20)
+`npm run settle:habits` (`scripts/settle-habits.ts`, pure half in `shared/edgarHabits.ts`) reads EDGAR for every universe symbol (plus `--only` extras): the last four item 2.02 8-Ks, each acceptance time in New York time, and for an evening 8-K the call time named in its exhibit 99.1 release (the 0127 rule needs a same-day evening call to settle `amc`). A company whose newest filing and at least 3 of the 4 fall on one side gets those entries, sourced to each 8-K's archive folder; mixed companies (TSLA, ABBV: deliveries or guidance 8-Ks before the open) get nothing. 408 of 633 universe companies settle; AAL, PAGP, PAA and PFGC (outside the universe) were run by hand. 1513 entries, all re-checked by `validateSettled`.
+
+Critic's sample: all 25 before-the-open filers (UNH … MCD) are now settled `bmo`, and the calendar's `applyFiledHabit` and the sheet (0183/0202) draw them before the open, marked as the usual time. AAPL, MSFT, MCK and CSCO settle `amc`. SMCI is mixed (two non-results 2.02 8-Ks). **Split to 0207:** the 8 rows with a blank feed time stay blank until the fill can keep the date marked projected.

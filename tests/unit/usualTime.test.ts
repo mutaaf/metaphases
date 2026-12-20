@@ -11,6 +11,16 @@ import { tickerShareTitle } from "../../shared/pending";
 import { tickerShareDesc } from "../../shared/reported";
 import { validateOverrides } from "../../shared/dateOverrides";
 
+// 0205: `npm run settle:habits` committed Deere's real results 8-Ks (accepted 6:00 a.m. ET), which outrank the stock's
+// moves (0183). These cases are about the moves deciding when no filing has settled a habit, with the synthetic DE
+// below as the fixture, so the file keeps only Deere's hand-curated Nov 25 entry (after this suite's clock) here.
+vi.mock("../../data/settled-sessions.json", async (importOriginal) => {
+  const mod: any = await importOriginal();
+  const file = { ...(mod.default ?? mod) };
+  file.DE = file.DE.filter((e: { note?: string }) => !e.note?.startsWith("settle:habits"));
+  return { default: file };
+});
+
 // 0090: whenever the next report's session is unknown (a date-only company notice like Dell's, a blank feed time),
 // and `symbol=` has already dropped the last dated report (the day after every print), the past reports' sessions
 // came from nothing: every move read "—" and the typical move was null. An unknown next session says nothing about
