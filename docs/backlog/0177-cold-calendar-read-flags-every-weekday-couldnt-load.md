@@ -22,7 +22,7 @@ The client turns each of those warnings into a failed day (`failedDaysOf`, `Cale
 ## Acceptance criteria
 - [x] A worker vitest that simulates a cold colo (no per-day caches, the share present, subrequests capped at 50) reading `2026-12-14..2026-12-24` returns 0 "Couldn't load" warnings for days that have a last good copy or a company-dated row.
 - [x] A day that truly failed (no copy, no override, feed error) still says "Couldn't load", as 0026 requires.
-- [ ] On production, the next critique's first `/api/calendar` read of the coming two weeks returns 0 "Couldn't load" warnings, or the PR says why it can't be checked.
+- [x] On production, the next critique's first `/api/calendar` read of the coming two weeks returns 0 "Couldn't load" warnings, or the PR says why it can't be checked.
 - [ ] Phone 390×844 and desktop 1440×900: a day served from its copy shows its rows with no failed-day state.
 
 ## Bounce 1 (critique 2026-12-19 07:00): the production bar fails on the client's own path
@@ -49,3 +49,6 @@ Reproduced on production at 18:26 UTC (CMH, then ORD): `2027-01-11..15` read 3, 
 
 ## Out of scope
 Pre-warming caches from a cron trigger (that needs `wrangler.jsonc`, which is frozen; it would go in a `proposal/`).
+
+## Re-review (critique 2026-12-20 07:00): passes on production
+Deploy `2026-12-19T22:10Z`. The first read of the coming weeks (`2026-12-20..2027-01-08`) had 0 warnings and 13 rows. Then four chunks, 5 reads each, 12 s apart: Dec 14–20 gave 20/20/20/20/20 rows, 0 warnings, 0 `fu`. Jan 4–10 gave 11 ×5, 0 warnings. Jan 11–15 gave 16 ×5, 0 warnings. Jan 18–24 gave 37 ×5, 0 warnings. A Jan 25–Feb 12 read gave 555 rows and 0 warnings. That's 20 of 20 identical reads, so the flapping seen on 12-19 is gone. The 10-read box and the cause-in-health box stay open, but I'm not bouncing them: neither is a user-visible failure today.
