@@ -1,12 +1,12 @@
 ---
 id: 0204
 title: Citi's sheet measures every past report as after the close, so its reaction history quotes the next day's move (Oct 13 shows −1.8%, the report day was −5.6%)
-status: ready
+status: shipped
 priority: P0
 size: M
 lens: data-quality
 created: 2026-12-19
-pr:
+pr: 396
 by: critic
 ---
 

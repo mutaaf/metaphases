@@ -20,6 +20,14 @@ export interface SettledSession {
   source: string;
   /** A same-day call time as the company gives it ("4:30 p.m. ET"): needed to settle `amc` (an evening 8-K alone isn't a session). */
   call?: string;
+  /**
+   * 0204: the moment the company's results press release crossed the wire, UTC ("2026-10-13T12:00:00Z"), when its 8-K
+   * (same day, with that release as exhibit 99.1) was accepted later. Citi's releases go out at 8:00 a.m. ET and its 8-Ks
+   * are accepted 9:39–10:21 a.m. ET, so the filing alone settles nothing. With `release`, the rule reads the release time.
+   */
+  release?: string;
+  /** https URL of a copy of the wire release that shows its publication time. Required with `release`. */
+  releaseSource?: string;
   note?: string;
 }
 export type SettledSessions = Record<string, SettledSession[]>;
@@ -48,6 +56,17 @@ export function filingSession(date: string, accepted: string, call?: string): "b
   if (min < 9 * 60 + 30) return "bmo";
   if (min >= 16 * 60 && callSession(call) === "amc") return "amc";
   return undefined;
+}
+
+/**
+ * 0204: what one entry settles. The release time when the entry gives one (the results were public then), else the 8-K's
+ * acceptance time; the same rule either way. A release entry still needs its 8-K accepted on the report day itself, so
+ * the filing ties the release to that report.
+ */
+export function entrySession(v: Pick<SettledSession, "date" | "accepted" | "call" | "release">): "bmo" | "amc" | undefined {
+  if (v.release === undefined) return filingSession(v.date, v.accepted, v.call);
+  if (!UTC.test(v.accepted) || etClock(v.accepted).day !== v.date) return undefined;
+  return filingSession(v.date, v.release, v.call);
 }
 
 /** The settled session of `sym`'s report on `date`, once that day has come. */
@@ -168,8 +187,13 @@ export function validateSettled(raw: unknown): string[] {
       if (typeof v.accepted !== "string" || !UTC.test(v.accepted)) bad("accepted must be EDGAR's acceptanceDateTime in UTC (2026-11-25T11:00:47Z)");
       if (typeof v.source !== "string" || !/^https:\/\/[^\s]+\.[^\s]+/.test(v.source)) bad("source must be an https URL of the filing");
       if (v.call !== undefined && (typeof v.call !== "string" || !CALL.test(v.call))) bad('call must read like "4:30 p.m. ET"');
-      if (typeof v.accepted === "string" && UTC.test(v.accepted) && filingSession(v.date, v.accepted, v.call) !== v.hour)
-        bad(`the filing settles ${filingSession(v.date, v.accepted, v.call) ?? "nothing"}, not ${v.hour}`);
+      if (v.release !== undefined) {
+        if (typeof v.release !== "string" || !UTC.test(v.release)) bad("release must be the wire release time in UTC (2026-10-13T12:00:00Z)");
+        if (typeof v.releaseSource !== "string" || !/^https:\/\/[^\s]+\.[^\s]+/.test(v.releaseSource)) bad("releaseSource must be an https URL of the release showing its time");
+        if (typeof v.accepted === "string" && UTC.test(v.accepted) && etClock(v.accepted).day !== v.date) bad("a release entry's 8-K must be accepted on the report day");
+      } else if (v.releaseSource !== undefined) bad("releaseSource needs release");
+      if (typeof v.accepted === "string" && UTC.test(v.accepted) && (v.release === undefined || (typeof v.release === "string" && UTC.test(v.release))) && entrySession(v) !== v.hour)
+        bad(`the ${v.release !== undefined ? "release" : "filing"} settles ${entrySession(v) ?? "nothing"}, not ${v.hour}`);
     }
   }
   return errs;
