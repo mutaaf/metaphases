@@ -32,11 +32,11 @@ export const normAccepted = (s: string): string => s.replace(/\.\d+Z$/, "Z");
 const TRANSACTION_ITEMS = new Set(["1.01", "1.02", "2.01", "3.01", "3.03"]);
 
 /**
- * The newest `n` (default `HABIT_FILINGS`) results 8-Ks (form 8-K, item 2.02; never an 8-K/A, which re-files an old release) accepted
+ * The newest `HABIT_FILINGS` results 8-Ks (form 8-K, item 2.02; never an 8-K/A, which re-files an old release) accepted
  * within `HABIT_LOOKBACK_DAYS` of `today`, newest first. A second results 8-K on the same New York day is the same report: the earliest counts.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function resultsFilings(submissions: any, today: string, n: number = HABIT_FILINGS): ResultsFiling[] {
+export function resultsFilings(submissions: any, today: string): ResultsFiling[] {
   const r = submissions?.filings?.recent;
   if (!r || !Array.isArray(r.form)) return [];
   // Review: the earliest results 8-K of a day is when the results were public (a later one that day is a supplement).
@@ -54,7 +54,7 @@ export function resultsFilings(submissions: any, today: string, n: number = HABI
     if (have && have.accepted <= accepted) continue;
     byDay.set(day, { filing: String(r.accessionNumber[i]), accepted, day, min, primaryDocument: String(r.primaryDocument?.[i] ?? "") });
   }
-  return [...byDay.values()].sort((a, b) => b.day.localeCompare(a.day)).slice(0, n);
+  return [...byDay.values()].sort((a, b) => b.day.localeCompare(a.day)).slice(0, HABIT_FILINGS);
 }
 
 /** True when the 8-K was accepted at or after 4:00 p.m. ET: only then is the release's call time worth reading. */
