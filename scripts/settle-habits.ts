@@ -20,7 +20,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
 
 // SEC's fair-access limit is 10 requests a second: stay well under it.
-let last = 0;
+let last = 0, failed = 0;
+// Review: a refusal (403 for the User-Agent, 429) is counted, never read as "no filings": the run fails loudly.
 async function sec(url: string): Promise<Response | null> {
   for (let attempt = 0; attempt < 4; attempt++) {
     const wait = last + 150 - Date.now();
@@ -33,6 +34,8 @@ async function sec(url: string): Promise<Response | null> {
       await sleep(1500 * (attempt + 1));
     } catch { await sleep(1500 * (attempt + 1)); }
   }
+  failed++;
+  console.error(`settle-habits: SEC read failed: ${url}`);
   return null;
 }
 
@@ -53,7 +56,7 @@ for (const sym of symbols) {
   const cik = cikOf.get(sym) ?? cikOf.get(sym.replace(".", "-"));
   if (!cik) { report.push(`${sym}\t—\tno SEC CIK (foreign filer or renamed)`); continue; }
   const sub = await sec(`https://data.sec.gov/submissions/CIK${String(cik).padStart(10, "0")}.json`);
-  const filings = sub ? resultsFilings(await sub.json(), today) : [];
+  const filings = sub ? resultsFilings(await sub.json().catch(() => { failed++; return null; }), today) : [];
   if (filings.length < 3) { report.push(`${sym}\t—\t${filings.length} results 8-Ks (6-K filer or new listing)`); continue; }
   const entries: (SettledSession | undefined)[] = [];
   for (const f of filings) {
@@ -61,10 +64,10 @@ for (const sym of symbols) {
     if (eveningFiling(f)) {
       const idx = await sec(`https://www.sec.gov/Archives/edgar/data/${cik}/${f.filing.replace(/-/g, "")}/index.json`);
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const names: string[] = idx ? ((await idx.json()) as any)?.directory?.item?.map((x: any) => String(x.name)) ?? [] : [];
+      const names: string[] = idx ? ((await idx.json().catch(() => null)) as any)?.directory?.item?.map((x: any) => String(x.name)) ?? [] : [];
       const doc = releaseDocument(names, f.primaryDocument);
       const html = doc ? await sec(`https://www.sec.gov/Archives/edgar/data/${cik}/${f.filing.replace(/-/g, "")}/${doc}`) : null;
-      call = html ? releaseCallTime(plainText(await html.text())) : undefined;
+      call = html ? releaseCallTime(plainText(await html.text()), f.day) : undefined;
     }
     entries.push(settledEntry(cik, f, call));
   }
@@ -80,6 +83,7 @@ for (const sym of symbols) {
   report.push(`${sym}\t${habit}\t${times}${n ? `\t+${n}` : ""}`);
 }
 
+if (failed > Math.max(5, symbols.length / 50)) { console.error(`settle-habits: ${failed} SEC reads failed; nothing written (check SEC_UA and the rate)`); process.exit(1); }
 const errs = validateSettled(file);
 if (errs.length) { console.error(`settle-habits: the result fails validateSettled:\n${errs.join("\n")}`); process.exit(1); }
 console.log(report.join("\n"));

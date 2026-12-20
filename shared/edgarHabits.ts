@@ -28,30 +28,33 @@ const dayNum = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.sl
 /** EDGAR's "2026-11-02T21:30:23.000Z" as the file's "2026-11-02T21:30:23Z". */
 export const normAccepted = (s: string): string => s.replace(/\.\d+Z$/, "Z");
 
+/** 8-K items that mark a deal, spin-off or delisting filing that merely carries item 2.02 along. */
+const TRANSACTION_ITEMS = new Set(["1.01", "1.02", "2.01", "3.01", "3.03"]);
+
 /**
  * The newest `HABIT_FILINGS` results 8-Ks (form 8-K, item 2.02; never an 8-K/A, which re-files an old release) accepted
- * within `HABIT_LOOKBACK_DAYS` of `today`, newest first. A second results 8-K on the same New York day is the same report.
+ * within `HABIT_LOOKBACK_DAYS` of `today`, newest first. A second results 8-K on the same New York day is the same report: the earliest counts.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function resultsFilings(submissions: any, today: string): ResultsFiling[] {
   const r = submissions?.filings?.recent;
   if (!r || !Array.isArray(r.form)) return [];
-  const out: ResultsFiling[] = [];
-  const days = new Set<string>();
-  const idx = r.form.map((_: unknown, i: number) => i).sort((a: number, b: number) => String(r.acceptanceDateTime[b]).localeCompare(String(r.acceptanceDateTime[a])));
-  for (const i of idx) {
+  // Review: the earliest results 8-K of a day is when the results were public (a later one that day is a supplement).
+  const byDay = new Map<string, ResultsFiling>();
+  for (let i = 0; i < r.form.length; i++) {
     if (r.form[i] !== "8-K") continue;
     const items = String(r.items?.[i] ?? "").split(",").map((x: string) => x.trim());
-    if (!items.includes("2.02")) continue;
+    // Review: item 2.02 rides along on deal and spin-off 8-Ks (Honeywell's Jun 29 spin: 1.01/2.01/2.02…); those aren't reports.
+    if (!items.includes("2.02") || items.some((x) => TRANSACTION_ITEMS.has(x))) continue;
     const accepted = normAccepted(String(r.acceptanceDateTime[i] ?? ""));
     if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(accepted)) continue;
     const { day, min } = etClock(accepted);
-    if (day > today || dayNum(today) - dayNum(day) > HABIT_LOOKBACK_DAYS || days.has(day)) continue;
-    days.add(day);
-    out.push({ filing: String(r.accessionNumber[i]), accepted, day, min, primaryDocument: String(r.primaryDocument?.[i] ?? "") });
-    if (out.length >= HABIT_FILINGS) break;
+    if (day > today || dayNum(today) - dayNum(day) > HABIT_LOOKBACK_DAYS) continue;
+    const have = byDay.get(day);
+    if (have && have.accepted <= accepted) continue;
+    byDay.set(day, { filing: String(r.accessionNumber[i]), accepted, day, min, primaryDocument: String(r.primaryDocument?.[i] ?? "") });
   }
-  return out;
+  return [...byDay.values()].sort((a, b) => b.day.localeCompare(a.day)).slice(0, HABIT_FILINGS);
 }
 
 /** True when the 8-K was accepted at or after 4:00 p.m. ET: only then is the release's call time worth reading. */
@@ -82,10 +85,14 @@ const CALL_WORDS = /(conference call|earnings call|investor call|webcast|call to
  * with a zone that follows a mention of the call or webcast within 300 characters. Undefined when the release names
  * none (the evening 8-K then settles nothing, as the rule says).
  */
-export function releaseCallTime(text: string): string | undefined {
+export function releaseCallTime(text: string, day?: string): string | undefined {
   for (const m of text.matchAll(TIME)) {
-    const before = text.slice(Math.max(0, (m.index ?? 0) - 300), m.index);
-    if (!CALL_WORDS.test(before)) continue;
+    const at = m.index ?? 0;
+    const before = text.slice(Math.max(0, at - 300), at);
+    if (!CALL_WORDS.test(before) || /\b(replay|until|through)\s*$/i.test(text.slice(Math.max(0, at - 30), at))) continue;
+    // Review: the rule needs a call on the filing's own day. Lucid's Oct 5 deliveries 8-K names a Nov 9, 2:30 p.m. PT
+    // call: a release whose nearby text dates the call on another day, or doesn't date it at all, settles nothing.
+    if (day && !sameDayCall(text.slice(Math.max(0, at - 300), at + 200), day)) continue;
     const zone = ZONES.find(([re]) => re.test(m[4]))?.[1];
     if (!zone) continue;
     const ap = /^a/i.test(m[3]) ? "a.m." : "p.m.";
@@ -95,10 +102,25 @@ export function releaseCallTime(text: string): string | undefined {
   return undefined;
 }
 
+const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+const MONTH_DATE = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b/gi;
+
+/** True when `around` dates the call on `day` ("November 2", "Nov. 2", "today", "this afternoon") and on no other day. */
+export function sameDayCall(around: string, day: string): boolean {
+  const month = MONTHS[Number(day.slice(5, 7)) - 1], date = Number(day.slice(8, 10));
+  let same = /\b(today|this afternoon|this evening)\b/i.test(around);
+  for (const m of around.matchAll(MONTH_DATE)) {
+    if (!month.startsWith(m[1].toLowerCase().slice(0, 3))) return false;
+    if (Number(m[2]) !== date) return false;
+    same = true;
+  }
+  return same;
+}
+
 /** The exhibit 99 press release among a filing's documents (EDGAR's index.json `directory.item[].name`). */
 export function releaseDocument(names: string[], primary: string): string | undefined {
   const htm = names.filter((n) => /\.html?$/i.test(n) && n !== primary && !/^R\d+\.htm$/i.test(n) && !/index/i.test(n));
-  return htm.find((n) => /ex[-_]?99[-_.]?0?1|ex991|dex991|exhibit991|ex99/i.test(n)) ?? htm.find((n) => /99/.test(n));
+  return htm.find((n) => /ex[-_]?99[-_.]?0?1(?!\d)|ex991|dex991|exhibit991/i.test(n)) ?? htm.find((n) => /ex[-_]?99(?![-_.]?0?[2-9])/i.test(n));
 }
 
 /** The archive folder (filing index) URL for an accession number. */

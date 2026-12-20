@@ -18,19 +18,20 @@ describe("0205: shared/edgarHabits (the script's pure half)", () => {
     } },
   });
 
-  it("reads the newest four results 8-Ks (item 2.02), never an 8-K/A or another item, one per New York day", () => {
+  it("reads the newest four results 8-Ks (item 2.02), never an 8-K/A, another item or a deal 8-K, one per New York day (the earliest)", () => {
     const f = resultsFilings(sub([
       ["8-K", "5.02", "2026-12-01T12:00:00.000Z", "0000731766-26-000900"],
       ["8-K", "2.02,9.01", "2026-10-13T10:14:00.000Z", "0000731766-26-000800"],
       ["8-K/A", "2.02", "2026-10-14T10:14:00.000Z", "0000731766-26-000801"],
-      ["8-K", "2.02,7.01", "2026-10-13T11:00:00.000Z", "0000731766-26-000799"], // same day, same report
+      ["8-K", "2.02,7.01", "2026-10-13T11:00:00.000Z", "0000731766-26-000799"], // same day, a later supplement
+      ["8-K", "1.01,2.01,2.02,9.01", "2026-08-29T10:00:00.000Z", "0000731766-26-000750"], // a spin-off 8-K (Honeywell)
       ["8-K", "2.02", "2026-07-16T10:00:00.000Z", "0000731766-26-000700"],
       ["8-K", "2.02", "2026-04-21T10:02:00.000Z", "0000731766-26-000600"],
       ["8-K", "2.02", "2026-01-27T11:02:00.000Z", "0000731766-26-000500"],
       ["8-K", "2.02", "2025-10-14T10:02:00.000Z", "0000731766-25-000400"],
     ]), TODAY);
     expect(f.map((x) => x.day)).toEqual(["2026-10-13", "2026-07-16", "2026-04-21", "2026-01-27"]);
-    expect(f[0]).toMatchObject({ filing: "0000731766-26-000799", accepted: "2026-10-13T11:00:00Z", min: 7 * 60 });
+    expect(f[0]).toMatchObject({ filing: "0000731766-26-000800", accepted: "2026-10-13T10:14:00Z", min: 6 * 60 + 14 });
     expect(f[3].min).toBe(6 * 60 + 2); // EST in January
   });
 
@@ -54,17 +55,28 @@ describe("0205: shared/edgarHabits (the script's pure half)", () => {
     expect(releaseCallTime("Results for the quarter. No call.")).toBeUndefined();
   });
 
+  it("the call must be on the filing's own day (Lucid's Oct 5 deliveries 8-K names a Nov 9 call)", () => {
+    const lucid = "Lucid will host a conference call to discuss its financial results on November 9, 2026. Time: 2:30 pm PT";
+    expect(releaseCallTime(lucid, "2026-10-05")).toBeUndefined();
+    expect(releaseCallTime(lucid, "2026-11-09")).toBe("2:30 p.m. PT");
+    expect(releaseCallTime("Apple will provide live streaming of its conference call beginning at 2:00 p.m. PT on November 2, 2026", "2026-11-02")).toBe("2:00 p.m. PT");
+    expect(releaseCallTime("The company will host a conference call today at 5:00 p.m. ET.", "2026-11-02")).toBe("5:00 p.m. ET");
+    expect(releaseCallTime("The company will host a conference call at 5:00 p.m. ET.", "2026-11-02")).toBeUndefined(); // undated
+    expect(releaseCallTime("Conference call today at 5:00 p.m. ET. A replay is available until 11:59 p.m. ET on Nov. 16", "2026-11-02")).toBeUndefined(); // another day nearby
+  });
+
   it("finds the exhibit 99.1 release among the filing's documents", () => {
     expect(releaseDocument(["0000320193-26-000024-index.html", "a8-kex991q4202609262026.htm", "aapl-20261102.htm", "R1.htm"], "aapl-20261102.htm")).toBe("a8-kex991q4202609262026.htm");
     expect(releaseDocument(["d123dex991.htm", "d123d8k.htm"], "d123d8k.htm")).toBe("d123dex991.htm");
     expect(releaseDocument(["x8k.htm"], "x8k.htm")).toBeUndefined();
   });
 
-  it("a habit is 3 or more of the last four on one side; a mixed company (TSLA: deliveries 8-Ks before the open) has none", () => {
+  it("a habit is 3 or more of the last four on one side, the newest among them", () => {
     const e = (hour: "bmo" | "amc") => ({ date: "2026-10-13", hour, filing: "x", accepted: "x", source: "x" });
     expect(filingsHabit([e("bmo"), e("bmo"), undefined, e("bmo")])).toBe("bmo");
     expect(filingsHabit([e("amc"), e("bmo"), e("amc"), e("bmo")])).toBeUndefined();
     expect(filingsHabit([e("amc"), undefined, e("amc"), undefined])).toBeUndefined();
+    expect(filingsHabit([e("bmo"), e("amc"), e("amc"), e("amc")])).toBeUndefined(); // Zscaler: the habit moved
   });
 });
 
