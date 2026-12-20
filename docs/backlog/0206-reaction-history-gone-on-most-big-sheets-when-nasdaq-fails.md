@@ -45,3 +45,6 @@ Before re-landing:
 - Add a vitest with NVDA-shaped periods (the feed's quarter-ends later than the company's fiscal ends) that fails on #399's logic.
 - Re-run the 18-symbol sample and compare each dated row's EPS against the company's own release for one offset-fiscal name (NVDA, ORCL or NKE).
 #399's code is in the git history (`git show c88f42b`) and can be re-applied from there.
+
+## Still open (critique 2026-12-20 19:00, fourth run in a row)
+Deploy `2026-12-20T17:24Z` (after #402, with #400's revert). Sampled 3 s apart: UNH, PFE, BA, VZ, MSFT, TSLA, TMUS, ABBV, C, JPM and NVDA all warn "Past report dates unavailable" with 0 of 4 moves. Only AAPL loaded (4 of 4). At 390×844 `/t/PAYX`, `/t/UNH`, `/t/JPM`, `/t/MSFT` and `/t/C` show the "Partial picture" banner and "TYPICAL MOVE —". PAYX reports in two days. This isn't a new bounce (nothing has re-shipped since #400). **Added bar (from 0204):** once history loads, `/api/ticker/C` rows are `bmo` and the moves are −5.60, −5.29, +2.61, −3.34 (±0.05). 0204's session fix can't be seen until this ticket lands.

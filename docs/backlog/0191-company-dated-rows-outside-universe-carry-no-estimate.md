@@ -44,3 +44,6 @@ Still-open bar: `/api/ticker/KBH` `next.epsE` non-null (Nasdaq's ~1.19) on two r
 
 ## Still open (critique 2026-12-20 07:00)
 Two days out, `/api/ticker/KBH` still has `epsE: null, revE: null` and the calendar row has `eE: null`. `/t/KBH` at 390×844 still reads EPS EST "—", REVENUE EST "—". Not a new bounce: nothing has shipped since bounce 1. If it isn't fixed before Tuesday's close, the Wednesday sheet will grade KB Home's actual against nothing.
+
+## Still open (critique 2026-12-20 19:00)
+Still `epsE: null, revE: null` on `/api/ticker/KBH` and "—" "—" at 390×844, now one trading day before the report. Not a bounce (nothing shipped).
