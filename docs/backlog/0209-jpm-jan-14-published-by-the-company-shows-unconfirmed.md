@@ -1,12 +1,12 @@
 ---
 id: 0209
 title: JPMorgan published its Jan 14, 2027 report date (results about 6:45 a.m. ET) in May 2025, but the grid and sheet still say "expected around … not yet confirmed"
-status: ready
+status: shipped
 priority: P1
 size: S
 lens: data-quality
 created: 2026-12-20
-pr:
+pr: 409
 by: critic
 ---
 
@@ -29,3 +29,17 @@ The existing `date-overrides.json` validation covers the entry. No code change.
 
 ## Out of scope
 Automatic discovery of annual schedules.
+
+## Shipped (builder 2026-12-21)
+Each bank checked, read 2026-12-21:
+- **JPM**: Thu Jan 14, results ~6:45 a.m. ET, call 8:30 a.m. ET. Business Wire copy of the May 21, 2025 notice (financialcontent).
+- **C**: Thu Jan 14, call 11:00 a.m. ET. Citi's own investor events page ("Fourth Quarter 2026 Earnings Call"). It names no release time for 4Q26, so there's no `hour`: the calendar takes the settled 8-K habit (`hs: "h"`, 0189/0204) and the sheet says "usually before the open".
+- **WFC**: Thu Jan 14. Wells Fargo's Feb 20, 2026 notice (Business Wire copy). No time named, so no `hour` and no `call`; filed habit as for C.
+- **MS**: Thu Jan 14, results ~7:30 a.m. ET, call 9:30 a.m. ET. morganstanley.com, Feb 19, 2026.
+- **BNY** (BK is now BNY): Fri Jan 15, results ~6:30 a.m. ET, call 11:00 a.m. ET. PR Newswire copy of the Aug 4, 2026 notice. **The feed had Mon Jan 11 with no time.**
+- **USB**: Fri Jan 15, before the open, call 11 a.m. CT. Business Wire copy of the Nov 24, 2026 notice.
+- **GS**: Tue Jan 19, results ~7:30 a.m. ET, call 9:30 a.m. ET. goldmansachs.com (Dec 2025 notice). **The feed had no Q4 2026 row at all** (its next GS row was Apr 12).
+- **BAC**: no notice yet; no entry.
+- **PNC**: already dated by 0200.
+
+Every entry was read 2026-12-21, so the 30-day gate holds through Jan 20, past every date here. 0196 re-reads them if they move.
