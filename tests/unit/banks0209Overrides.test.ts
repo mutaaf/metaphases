@@ -9,7 +9,7 @@ import worker from "../../worker/index";
 
 // 0209 (critic 2026-12-20): JPMorgan published its Jan 14, 2027 date (results about 6:45 a.m. ET) in May 2025, yet the
 // grid and sheet called it "expected … not yet confirmed". The same sweep of the big banks' own notices (read
-// 2026-12-21) found six more: C, WFC and MS agree with the feed's day; USB agrees too; BNY sat on the feed's Mon Jan 11
+// 2026-12-21) found six more: C (8 a.m. ET, its Sept 2025 notice), WFC and MS agree with the feed's day; USB agrees too; BNY sat on the feed's Mon Jan 11
 // with no time (the company says Fri Jan 15, 6:30 a.m.); and GS's January report had no feed row at all (its next was
 // Apr 12). BAC has published no Q4 2026 date yet; PNC was added by 0200. Feed rows below are production's on 2026-12-21.
 
@@ -20,7 +20,7 @@ const today = "2026-12-21";
 type Case = { s: string; date: string; h: "bmo" | ""; filed?: "bmo"; feedD?: string; feedH?: string; title: string };
 const CASES: Case[] = [
   { s: "JPM", date: "2027-01-14", h: "bmo", feedD: "2027-01-14", feedH: "bmo", title: "JPM reports Thu, Jan 14 before the open · Metaphases" },
-  { s: "C", date: "2027-01-14", h: "", filed: "bmo", feedD: "2027-01-14", feedH: "bmo", title: "" },
+  { s: "C", date: "2027-01-14", h: "bmo", feedD: "2027-01-14", feedH: "bmo", title: "C reports Thu, Jan 14 before the open · Metaphases" },
   { s: "WFC", date: "2027-01-14", h: "", filed: "bmo", feedD: "2027-01-14", feedH: "bmo", title: "" },
   { s: "MS", date: "2027-01-14", h: "bmo", feedD: "2027-01-14", feedH: "bmo", title: "MS reports Thu, Jan 14 before the open · Metaphases" },
   { s: "BNY", date: "2027-01-15", h: "bmo", feedD: "2027-01-11", feedH: "", title: "BNY reports Fri, Jan 15 before the open · Metaphases" },
@@ -34,13 +34,13 @@ const feed = [
 
 describe("0209 the big banks' own report dates, Jan 14 – 19 2027", () => {
   for (const c of CASES) {
-    it(`${c.s}: a company entry for ${c.date} ${c.h || "(no stated session)"} that passes the gate through its tail`, () => {
+    it(`${c.s}: a company entry for ${c.date} ${c.h || "(no stated session)"} that passes the gate through Jan 20 (0196 re-reads it before then)`, () => {
       expect(c.s in U, c.s).toBe(true);
       expect(FILE[c.s], c.s).toMatchObject({ date: c.date, quarter: 4, year: 2026 });
       expect(overrideSession(FILE[c.s])).toBe(c.h);
       expect(FILE[c.s].source).toMatch(/^https:\/\//);
-      // Read 2026-12-21: the 30-day gate holds to Jan 20, past every date here (0196 re-reads before then).
-      for (const d of [today, "2027-01-14", "2027-01-19"]) expect(validateOverrides({ [c.s]: FILE[c.s] }, d), d).toEqual([]);
+      // Read 2026-12-21: the 30-day gate holds to Jan 20; the 14-day tail runs past that, so 0196 must re-read by then.
+      for (const d of [today, "2027-01-14", "2027-01-19", "2027-01-20"]) expect(validateOverrides({ [c.s]: FILE[c.s] }, d), d).toEqual([]);
     });
 
     it(`${c.s}: the sheet's next report is the company's, with the feed's estimate${c.title ? "; the share title is firm" : ""}`, () => {
@@ -54,7 +54,7 @@ describe("0209 the big banks' own report dates, Jan 14 – 19 2027", () => {
     });
   }
 
-  it("C and WFC name no release time for 4Q26: their own results 8-Ks give the usual time, marked as habit", () => {
+  it("WFC names no release time for 4Q26: its own results 8-Ks give the usual time, marked as habit", () => {
     for (const c of CASES.filter((x) => x.filed)) {
       const ev = applyToEvents([{ s: c.s, d: c.feedD!, h: c.feedH as "bmo", q: 4, y: 2026, eE: 1, eA: null, rE: 1e9, rA: null, t: 1 }], FILE, "2027-01-11", "2027-01-15", today);
       const out = applyFiledHabit(ev, SETTLED, today, (s) => FILE[s]?.call).filter((e) => e.s === c.s);
@@ -133,9 +133,9 @@ describe("0209 through the worker", () => {
       expect(r.next.projected).toBeFalsy();
     });
   }
-  it("/api/ticker/C: the company's date with its 11 a.m. ET call, and the filings' usual time (before the open), never a stated one", async () => {
-    const r = await get("/api/ticker/C");
-    expect(r.next).toMatchObject({ date: "2027-01-14", session: "", confirmed: FILE.C.source, call: "11 a.m. ET", usual: "bmo" });
+  it("/api/ticker/WFC: the company's date, and the filings' usual time (before the open), never a stated one", async () => {
+    const r = await get("/api/ticker/WFC");
+    expect(r.next).toMatchObject({ date: "2027-01-14", session: "", confirmed: FILE.WFC.source, usual: "bmo" });
     expect(r.next.projected).toBeFalsy();
   });
 });

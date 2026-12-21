@@ -33,8 +33,8 @@ Automatic discovery of annual schedules.
 ## Shipped (builder 2026-12-21)
 Each bank checked, read 2026-12-21:
 - **JPM**: Thu Jan 14, results ~6:45 a.m. ET, call 8:30 a.m. ET. Business Wire copy of the May 21, 2025 notice (financialcontent).
-- **C**: Thu Jan 14, call 11:00 a.m. ET. Citi's own investor events page ("Fourth Quarter 2026 Earnings Call"). It names no release time for 4Q26, so there's no `hour`: the calendar takes the settled 8-K habit (`hs: "h"`, 0189/0204) and the sheet says "usually before the open".
-- **WFC**: Thu Jan 14. Wells Fargo's Feb 20, 2026 notice (Business Wire copy). No time named, so no `hour` and no `call`; filed habit as for C.
+- **C**: Thu Jan 14, results ~8 a.m. ET, webcast ~11 a.m. ET. Citi's own press release on its 2025–2026 schedule ("4Q26 – Thursday, January 14, 2027"); its investor events page lists the same call.
+- **WFC**: Thu Jan 14. Wells Fargo's Feb 20, 2026 notice (Business Wire copy). No time named, so no `hour` and no `call`: the calendar takes the settled 8-K habit (`hs: "h"`, 0189), and the sheet says "usually before the open". Its phase icon on the sheet, Watchlist and Check stays unknown, which is pre-existing behaviour for every company date without a session (0212).
 - **MS**: Thu Jan 14, results ~7:30 a.m. ET, call 9:30 a.m. ET. morganstanley.com, Feb 19, 2026.
 - **BNY** (BK is now BNY): Fri Jan 15, results ~6:30 a.m. ET, call 11:00 a.m. ET. PR Newswire copy of the Aug 4, 2026 notice. **The feed had Mon Jan 11 with no time.**
 - **USB**: Fri Jan 15, before the open, call 11 a.m. CT. Business Wire copy of the Nov 24, 2026 notice.
@@ -42,4 +42,4 @@ Each bank checked, read 2026-12-21:
 - **BAC**: no notice yet; no entry.
 - **PNC**: already dated by 0200.
 
-Every entry was read 2026-12-21, so the 30-day gate holds through Jan 20, past every date here. 0196 re-reads them if they move.
+Every entry was read 2026-12-21, so the 30-day gate holds through Jan 20. Each entry stays active until 14 days after its date, so **0196 must re-read all seven between Dec 30 and Jan 20**, or CI turns red on Jan 21 (each note says so).
