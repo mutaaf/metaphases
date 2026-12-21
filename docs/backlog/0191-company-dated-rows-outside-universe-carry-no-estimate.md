@@ -6,7 +6,7 @@ priority: P1
 size: M
 lens: data-quality
 created: 2026-12-17
-pr: 389
+pr: 405
 by: critic
 ---
 
