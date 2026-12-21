@@ -28,8 +28,8 @@ function daysOf(warnings: readonly string[], from: string, to: string, keep: (w:
  * company-dated figures didn't ("Figures for <day> didn't load", 0129). Anything that totals reports (the season
  * strip and scoreboard, Retrace) is then only a floor and says "at least" and "partial" (0131).
  */
-export const missingDays = (warnings: readonly string[], from: string, to: string): string[] =>
-  daysOf(warnings, from, to, (w) => isLoadWarning(w) || isFiguresWarning(w));
+export const missingDays = (warnings: readonly string[], from: string, to: string, loading?: readonly string[]): string[] =>
+  [...new Set([...daysOf(warnings, from, to, (w) => isLoadWarning(w) || isFiguresWarning(w)), ...loadingOf(loading).filter((d) => d >= from && d <= to)])].sort();
 
 /** 0129/0131: days whose rows themselves didn't load. The calendar marks only these; a figures-only day lists its rows. */
 export const failedDays = (warnings: readonly string[], from: string, to: string): string[] => daysOf(warnings, from, to, isLoadWarning);
@@ -52,8 +52,10 @@ const CHECK_DELAY = 40_000;
  * cross-checked yet (`uncheckedDays`) is re-read every 40 s, a few times at most, so the flags and
  * Nasdaq-filled sessions arrive without a reload (0061).
  */
-export function retryDelay(data: { warnings?: readonly string[]; uncheckedDays?: readonly string[]; warming?: readonly string[]; next?: { unchecked?: true } | null } | null | undefined, attempt: number, recheck = false): number | null {
-  if (needsRetry(data)) return attempt < 2 ? 4000 * (attempt + 1) : null;
+export function retryDelay(data: { warnings?: readonly string[]; uncheckedDays?: readonly string[]; loadingDays?: readonly string[]; warming?: readonly string[]; next?: { unchecked?: true } | null } | null | undefined, attempt: number, recheck = false): number | null {
+  // 0198: a day still loading is asked for on the same two quick re-reads as a failure; the worker answers the second
+  // (`_r=2`) with "Couldn't load" if the day still can't be read, so the last word is never "loading" forever.
+  if (needsRetry(data) || loadingOf(data?.loadingDays).length) return attempt < 2 ? 4000 * (attempt + 1) : null;
   // 0177 bounce 1: a calendar read that found its days uncached read them first and the rest after; the next read is
   // warm and complete. Twice at most (a two-week range can warm over two reads).
   // Past those, the answer still gets the Nasdaq re-checks below (self-review: a third warming answer stopped them).
@@ -65,6 +67,8 @@ export function retryDelay(data: { warnings?: readonly string[]; uncheckedDays?:
 
 /** 0061: the unchecked days worth mentioning (a market holiday has nothing to compare). */
 export const checkingOf = (days: readonly string[] | undefined) => (days ?? []).filter((d) => weekday(d) && !CLOSED.has(d));
+/** 0198: the days still loading worth showing as such (a market holiday is closed whether or not the feed answered). */
+export const loadingOf = (days: readonly string[] | undefined) => checkingOf(days);
 
 /**
  * 0114 bounce 3: Nasdaq's cross-check days are fetched in a request of their own (`/api/xcheck/fill`), because a

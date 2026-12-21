@@ -83,6 +83,9 @@ export interface CalendarResponse {
   uncheckedDays?: string[];
   /** 0114 bounce 3: a window day is missing or stale; the client asks `/api/xcheck/fill` (its own invocation) to fetch it. */
   fill?: 1;
+  /** 0198: days the feed refused on this read that have nothing to show yet. Not a failure until the client's last
+   *  quiet re-read (`_r=2`) still can't load them; until then they read "loading", never "no reports" or "didn't load". */
+  loadingDays?: string[];
   /** 0177 bounce 1: days this read found uncached and read ahead of the shared lookups (so the colo warms). The client
    *  reads once more, quietly, a few seconds later; the next answer is the warm one. */
   warming?: string[];

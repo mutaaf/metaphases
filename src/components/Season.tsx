@@ -19,9 +19,9 @@ export function useSeason() {
   const { data, loading, error } = useCalendar(from, today);
   const season = useMemo(() => (data ? seasonScore(data.events, (s) => !!UNIVERSE[s]?.sp, SP_COUNT, from, today, curOf, reitOf) : null), [data]);
   // Days of the window that didn't load: the reported share is then only a floor, and the rates cover what loaded (0026).
-  const missing = useMemo(() => (data ? missingDays(data.warnings ?? [], from, today).length : 0), [data]);
+  const missing = useMemo(() => (data ? missingDays(data.warnings ?? [], from, today, data.loadingDays).length : 0), [data]); // 0198: still loading counts as missing
   // 0131: some of those days loaded their rows but not every report's figures (0129): they "didn't fully load".
-  const partFigures = useMemo(() => (data ? missing > failedDays(data.warnings ?? [], from, today).length : false), [data, missing]);
+  const partFigures = useMemo(() => (data ? missingDays(data.warnings ?? [], from, today).length > failedDays(data.warnings ?? [], from, today).length : false), [data]);
   // 0118: the window's days the feed no longer has; the numbers then count reports from `since` on, and say so.
   // Only when nothing before that day is counted (a colo's kept copy of an older day would be), or the date would
   // claim a narrower window than the numbers use (0118 review); the "at least" floor holds either way.

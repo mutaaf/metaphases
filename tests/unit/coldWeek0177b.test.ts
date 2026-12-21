@@ -152,7 +152,7 @@ describe("0177 bounce 1: the answer says what refused a day", () => {
   it("the feed refusing the week: each day says Couldn't load, and `causes` names the feed's status", async () => {
     seedShare(3);
     failWeek.add("2027-01-11");
-    const r = await read(RANGE);
+    const r = await read(`${RANGE}&_r=2`); // 0198: the client's last quiet re-read
     expect(couldnt(r)).toHaveLength(5);
     expect(r.causes).toEqual(Object.fromEntries(["2027-01-11", "2027-01-12", "2027-01-13", "2027-01-14", "2027-01-15"].map((d) => [d, "feed 403"])));
     expect(syms(r)).not.toContain("QQJA");
@@ -161,7 +161,7 @@ describe("0177 bounce 1: the answer says what refused a day", () => {
   it("the subrequest budget refusing the range call: `causes` says subrequests", async () => {
     seedShare(3);
     BUDGET = 12; // spent before the week's range call
-    const r = await read(RANGE);
+    const r = await read(`${RANGE}&_r=2`); // 0198: the client's last quiet re-read
     expect(couldnt(r)).toHaveLength(5);
     expect(new Set(Object.values(r.causes))).toEqual(new Set(["subrequests"]));
   });
