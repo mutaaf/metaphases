@@ -37,22 +37,70 @@ const INDUSTRY: [RegExp, string][] = [
   [/chemical|metal|mining|materials/i, "produces raw materials like metals and chemicals"],
 ];
 
+const HOMES = "builds and sells new homes";
+const MINES = "mines bitcoin in large data centers";
+const MINES_AI = "runs data centers that mine bitcoin or power AI";
+
 /** 0160: companies whose listed industry misdescribes them. Keep this short; each line follows the company's own description. */
 const BY_SYMBOL: Record<string, string> = {
   THO: "makes RVs and camper trailers",
-  DHI: "builds and sells new homes",
-  LEN: "builds and sells new homes",
-  NVR: "builds and sells new homes",
-  PHM: "builds and sells new homes",
+  DHI: HOMES, LEN: HOMES, NVR: HOMES, PHM: HOMES,
   SONY: "makes electronics, video games, music and movies",
   GRMN: "makes GPS devices, smartwatches and other gadgets",
   BR: "runs the back office for banks and brokers",
   CPRT: "runs online auctions for used and damaged cars",
   VLTO: "makes water-testing and product-labeling equipment",
+  // 0192/0208: homebuilders outside the universe come back from Finnhub as "Consumer products".
+  KBH: HOMES, TOL: HOMES, MTH: HOMES, TMHC: HOMES, TPH: HOMES, MHO: HOMES, CCS: HOMES, LGIH: HOMES, BZH: HOMES,
+  DFH: HOMES, GRBK: HOMES, HOV: HOMES,
+  // 0208: hardware makers in Finnhub's bare "Technology" bucket.
+  AAPL: "makes iPhones, Macs and other devices, plus the services on them",
+  DELL: "makes computers, servers and data storage",
+  HPQ: "makes computers and printers",
+  HPE: "makes servers, storage and networking gear",
+  SMCI: "makes servers for data centers and AI",
+  NTAP: "makes data storage systems for businesses",
+  P: "makes data storage systems for businesses",
+  STX: "makes hard drives for computers and data centers",
+  WDC: "makes hard drives for computers and data centers",
+  SNDK: "makes flash memory and storage drives",
+  // 0208: bitcoin miners and crypto holders, also in "Technology".
+  MARA: MINES, RIOT: MINES, CLSK: MINES, BTDR: MINES,
+  CORZ: MINES_AI, HUT: MINES_AI, CIFR: MINES_AI, WULF: MINES_AI, IREN: MINES_AI, BITF: MINES_AI,
+  MSTR: "holds bitcoin and sells business software",
+  BMNR: "holds the cryptocurrency ether as its main asset",
+  CRCL: "issues USDC, a digital coin pegged to the dollar",
+  // 0208: "Communications" equipment makers don't run networks.
+  CSCO: "makes networking equipment and security software",
+  ANET: "makes networking equipment for data centers",
+  CIEN: "makes fiber-optic networking equipment",
+  LITE: "makes lasers and optical parts for networks",
+  MSI: "makes radios and safety tech for police and first responders",
+  // 0208: apps and theaters filed under hotels, media and road & rail.
+  AMC: "runs movie theaters",
+  ABNB: "runs an app for booking homes and stays from hosts",
+  DASH: "runs an app that delivers food and groceries",
+  BKNG: "runs websites and apps for booking hotels and trips",
+  EXPE: "runs websites and apps for booking hotels and trips",
+  UBER: "runs apps for rides and food delivery",
+  LYFT: "runs an app for booking rides",
+  GRAB: "runs an app for rides, food delivery and payments",
 };
 
+/** "Apple Inc." → "Apple". One legal suffix only ("UnitedHealth Group Incorporated" → "UnitedHealth Group").
+ *  0208: also "Incorporated", "Limited", "Company" ("& Co.", "& Company", "and Company", "& Company, Incorporated", "Public Limited
+ *  Company"), and the "The" that comes with "Company" ("The Clorox Company" → "Clorox"). */
+const SUFFIX = /(?:,?\s+(?:and|&)\s+(?:Company|Co\.?)(?:,?\s+Incorporated)?|\s+Public Limited Company|,?\s+(?:Inc\.?|Incorporated|Corporation|Corp\.?|Co\.?|Company|Ltd\.?|Limited|plc|Holdings?|Group))$/i;
+function shortName(name: string): string {
+  const m = name.match(SUFFIX);
+  if (!m) return name;
+  let n = name.slice(0, m.index).trim();
+  if (/company/i.test(m[0])) n = n.replace(/^The\s+/, "");
+  return n || name;
+}
+
 export function whatTheyDo(name: string, industry?: string | null, symbol?: string | null): string {
-  const n = name.replace(/,?\s+(Inc\.?|Corporation|Corp\.?|Co\.?|Ltd\.?|plc|Holdings?|Group)$/i, "").trim() || name;
+  const n = shortName(name);
   const own = symbol ? BY_SYMBOL[symbol.toUpperCase()] : undefined;
   if (own) return `${n} ${own}.`;
   const hit = industry ? INDUSTRY.find(([re]) => re.test(industry)) : undefined;

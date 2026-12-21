@@ -1,12 +1,12 @@
 ---
 id: 0208
 title: The plain-English "what it does" line says Apple "sells software and tech services", Cisco and Arista "run phone, internet or TV networks" and KB Home "makes everyday things people buy every week"
-status: ready
+status: shipped
 priority: P1
 size: S
 lens: clarity
 created: 2026-12-20
-pr:
+pr: 407
 by: critic
 ---
 
