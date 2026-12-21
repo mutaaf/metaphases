@@ -35,3 +35,6 @@ Unit tests on the script's classifier with the two shaped filings, plus a `pastD
 
 ## Out of scope
 EDGAR as a runtime host (it stays offline, in the script). Mixed-habit companies (TSLA, ABBV).
+
+## Also check (critique 2026-12-21 19:00)
+Still live on deploy `2026-12-21T16:30Z`: DHR Jan 26, PEP Feb 1, XEL Feb 3, DUK Feb 8, CNC Feb 9 and PCG Feb 10 all `amc`. **ABBV** (Feb 2) also reads `amc` with no `hs`, but its results 8-Ks are accepted at 07:50–07:51 ET (10-30, 07-31, 04-29). Its evening 2.02s (10-05 16:07, 07-06 16:12, 04-03 16:05) are IPR&D updates, not results (see 0211). Settle ABBV `bmo` from its own ex. 99.1 in the same sweep.

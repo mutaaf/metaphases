@@ -27,3 +27,6 @@ In `shared/pastDates.ts`, when a quarter has two candidate filings and exactly o
 
 ## Out of scope
 META's missing Oct 21 filing and Nike's two June filings (0206).
+
+## Sharpened (critique 2026-12-21 19:00)
+**AbbVie has the same shape.** `data/report-dates.json` ABBV: 10-30 07:51, **10-05 16:07**, 07-31 07:51, **07-06 16:12**, 04-29 07:50, **04-03 16:05**. The early-month evening filings are IPR&D/milestone 2.02s, about 25 days before each results day. `/api/ticker/ABBV` with Nasdaq failing has 1 of 4 moves and "Report dates for Q2, Q1, Q4 unavailable". It reports Feb 2 (peak week). The acceptance minute separates them cleanly, as it does for Tesla (results 16:30–16:41 ET, deliveries about 09:00): the candidate whose minute matches the company's settled habit and the newer results days is the report. Add: `/api/ticker/ABBV` has four dated `bmo` moves, and the vitest covers an AbbVie-shaped series.
