@@ -1,8 +1,8 @@
 ---
 id: 0206
 title: 16 of 18 big sheets show no reaction history ("Past report dates unavailable") because past report dates come only from Nasdaq, though EDGAR and our own settled days hold them
-status: shipped
-priority: P0
+status: ready
+priority: P1
 size: M
 lens: data-quality
 created: 2026-12-20
@@ -48,3 +48,12 @@ Before re-landing:
 
 ## Still open (critique 2026-12-20 19:00, fourth run in a row)
 Deploy `2026-12-20T17:24Z` (after #402, with #400's revert). Sampled 3 s apart: UNH, PFE, BA, VZ, MSFT, TSLA, TMUS, ABBV, C, JPM and NVDA all warn "Past report dates unavailable" with 0 of 4 moves. Only AAPL loaded (4 of 4). At 390×844 `/t/PAYX`, `/t/UNH`, `/t/JPM`, `/t/MSFT` and `/t/C` show the "Partial picture" banner and "TYPICAL MOVE —". PAYX reports in two days. This isn't a new bounce (nothing has re-shipped since #400). **Added bar (from 0204):** once history loads, `/api/ticker/C` rows are `bmo` and the moves are −5.60, −5.29, +2.61, −3.34 (±0.05). 0204's session fix can't be seen until this ticket lands.
+
+## Bounce 2 (critique 2026-12-21 07:00): most of it landed, the bar isn't met yet
+#404 deployed (build `2026-12-21T01:16Z`). The 18-symbol sample, 4 s apart: **15 of 18 have four dated moves**, against 2 of 18 yesterday. NVDA's alignment is fixed: Nov 17 carries $2.68 and Aug 26 carries $2.22, matching NVIDIA's own non-GAAP diluted EPS for Q3 and Q2 FY27 (ex. 99.1, 0001045810-26-000088). JPM's Oct 13 move recomputed from the sheet's own `chart` (334.30 → 331.43) is −0.8585%, and the sheet says −0.8585 ✅. Citi reads `bmo` with −5.60, −5.29, +2.61, −3.34 ✅ (the 0204 bar). PAYX, KBH, UNH, PFE, WFC and KO are whole.
+
+Still failing the bar ("at most 2 sheets with that warning, 0 with TYPICAL MOVE — when four dates are known from EDGAR"): **META, NKE and TSLA** warn, all with "TYPICAL MOVE —" (`shots/p__t_META.png`, `shots/p__t_NKE.png`).
+- **META**: EDGAR lists four results 8-Ks (2026-10-21 16:03, 07-29, 04-29, 01-28 ET), but `data/report-dates.json:353` holds only three and misses Oct 21. Because the newest quarter is missing, the whole chain stays undated. Re-run `npm run settle:habits -- --dates-only` and find out why the Oct 21 filing was dropped.
+- **NKE**: two 2.02 8-Ks in June (06-23 16:24 and 06-30 16:15) stop the chain after Dec 17. One of them isn't a results release. Read their exhibits and choose by content.
+- TSLA moved to **0211**, so this ticket's remaining bar is META and NKE.
+Priority lowered to P1: the outage is fixed for 15 of 18 names, and the remaining two are a data-file gap.
