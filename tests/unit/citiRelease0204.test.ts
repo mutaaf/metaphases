@@ -3,6 +3,12 @@ import settledFile from "../../data/settled-sessions.json" with { type: "json" }
 import { shownSession } from "../../shared/contestedTime";
 import { entrySession, settledHabit, settledHour, validateSettled, type SettledSessions } from "../../shared/settledSessions";
 import worker from "../../worker/index";
+// 0209: C now has a company date in data/date-overrides.json (its own notice), which takes the row off the
+// feed-only path this file tests. Hide only that entry here; banks0209Overrides.test.ts covers the company-dated path.
+vi.mock("../../data/date-overrides.json", async (importOriginal) => {
+  const real = ((await importOriginal()) as { default: Record<string, unknown> }).default;
+  return { default: Object.fromEntries(Object.entries(real).filter(([s]) => !["C"].includes(s))) };
+});
 
 // 0204: Citi's sheet measured every past report as after the close, so its reaction history quoted the day after (Oct 13
 // read −1.8%, the report day was −5.6%). Citi's results go out on Business Wire at 8:00 a.m. ET, but its 8-Ks are

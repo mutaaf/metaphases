@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { shownSession } from "../../shared/contestedTime";
 import worker from "../../worker/index";
+// 0209: C now has a company date in data/date-overrides.json (its own notice), which takes the row off the
+// feed-only path this file tests. Hide only that entry here; banks0209Overrides.test.ts covers the company-dated path.
+vi.mock("../../data/date-overrides.json", async (importOriginal) => {
+  const real = ((await importOriginal()) as { default: Record<string, unknown> }).default;
+  return { default: Object.fromEntries(Object.entries(real).filter(([s]) => !["C"].includes(s))) };
+});
 
 // 0202: when Nasdaq's earnings-surprise read fails ("Past report dates unavailable"), the sheet lost the company's filed
 // habit (0183 keys it on Nasdaq's past dates) and the feed's projected "after close" came back for McCormick, Abbott,

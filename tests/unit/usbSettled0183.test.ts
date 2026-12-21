@@ -4,6 +4,12 @@ import { contestedSession, pastSession, projectedSession, usualSession } from ".
 import { nasdaqSessionLeads } from "../../shared/sessionLead";
 import { settledHabit, settledHour, validateSettled, type SettledSessions } from "../../shared/settledSessions";
 import worker from "../../worker/index";
+// 0209: USB now has a company date in data/date-overrides.json (its own notice), which takes the row off the
+// feed-only path this file tests. Hide only that entry here; banks0209Overrides.test.ts covers the company-dated path.
+vi.mock("../../data/date-overrides.json", async (importOriginal) => {
+  const real = ((await importOriginal()) as { default: Record<string, unknown> }).default;
+  return { default: Object.fromEntries(Object.entries(real).filter(([s]) => !["USB"].includes(s))) };
+});
 
 // 0183: U.S. Bancorp's sheet said "Past moves point to after the close" and measured its typical move on the day after,
 // though all four of its last results 8-Ks were accepted before 7 a.m. ET. The reaction test (the bigger move wins 3 of 4)
