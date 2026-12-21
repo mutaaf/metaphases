@@ -10,7 +10,7 @@ import worker from "../../worker/index";
 // 0203 (critic 2026-12-19): Conagra's Jan 6 report read "Time TBD". Its Dec 4 notice says the press release "will be
 // issued that morning prior to a live question-and-answer session ... at 9:30 a.m. ET": a release issued in the morning
 // before a 9:30 a.m. ET session comes out before the open, so the company's own words name the session (as CCL's "that
-// morning" did, 0159). And every one of its results 8-Ks is accepted at 6:32–7:32 a.m. ET, settled here, so a later
+// morning" did, 0159). And every one of its results 8-Ks is accepted at 7:32–7:33 a.m. ET, settled here, so a later
 // notice that names only a market-hours call still gets the usual time from the filings (0189's path).
 
 const SETTLED = settledFile as unknown as SettledSessions;
@@ -98,5 +98,7 @@ describe("0203 Conagra's Jan 6 report through the worker", () => {
     const rows = r.events.filter((e: any) => e.s === "CAG");
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ d: "2027-01-06", h: "bmo", o: FILE.CAG.source });
+    // Review: the company's word, not the filed habit (which alone would give `hs: "h"`, the usual time).
+    expect(rows[0].hs).toBeUndefined();
   });
 });
