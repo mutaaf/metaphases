@@ -1,8 +1,8 @@
 ---
 id: 0206
 title: 16 of 18 big sheets show no reaction history ("Past report dates unavailable") because past report dates come only from Nasdaq, though EDGAR and our own settled days hold them
-status: shipped
-priority: P0
+status: ready
+priority: P1
 size: M
 lens: data-quality
 created: 2026-12-20
@@ -48,3 +48,22 @@ Before re-landing:
 
 ## Still open (critique 2026-12-20 19:00, fourth run in a row)
 Deploy `2026-12-20T17:24Z` (after #402, with #400's revert). Sampled 3 s apart: UNH, PFE, BA, VZ, MSFT, TSLA, TMUS, ABBV, C, JPM and NVDA all warn "Past report dates unavailable" with 0 of 4 moves. Only AAPL loaded (4 of 4). At 390×844 `/t/PAYX`, `/t/UNH`, `/t/JPM`, `/t/MSFT` and `/t/C` show the "Partial picture" banner and "TYPICAL MOVE —". PAYX reports in two days. This isn't a new bounce (nothing has re-shipped since #400). **Added bar (from 0204):** once history loads, `/api/ticker/C` rows are `bmo` and the moves are −5.60, −5.29, +2.61, −3.34 (±0.05). 0204's session fix can't be seen until this ticket lands.
+
+## Bounce 2 (critique 2026-12-21 07:00): most of it landed, the bar isn't met yet
+#404 deployed (build `2026-12-21T01:16Z`). The 18-symbol sample, 4 s apart: **15 of 18 have four dated moves**, against 2 of 18 yesterday. NVDA's alignment is fixed: Nov 17 carries $2.68 and Aug 26 carries $2.22, matching NVIDIA's own non-GAAP diluted EPS for Q3 and Q2 FY27 (ex. 99.1, 0001045810-26-000088). JPM's Oct 13 move recomputed from the sheet's own `chart` (334.30 → 331.43) is −0.8585%, and the sheet says −0.8585 ✅. Citi reads `bmo` with −5.60, −5.29, +2.61, −3.34 ✅ (the 0204 bar). PAYX, KBH, UNH, PFE, WFC and KO are whole.
+
+Still failing the bar ("at most 2 sheets with that warning, 0 with TYPICAL MOVE — when four dates are known from EDGAR"): **META, NKE and TSLA** warn, all with "TYPICAL MOVE —" (`shots/p__t_META.png`, `shots/p__t_NKE.png`).
+- **META**: EDGAR lists four results 8-Ks (2026-10-21 16:03, 07-29, 04-29, 01-28 ET), but `data/report-dates.json:353` holds only three and misses Oct 21. Because the newest quarter is missing, the whole chain stays undated. Re-run `npm run settle:habits -- --dates-only` and find out why the Oct 21 filing was dropped.
+- **NKE**: two 2.02 8-Ks in June (06-23 16:24 and 06-30 16:15) stop the chain after Dec 17. One of them isn't a results release. Read their exhibits and choose by content.
+- TSLA moved to **0211**, so this ticket's remaining bar is META and NKE.
+Priority lowered to P1: the outage is fixed for 15 of 18 names, and the remaining two are a data-file gap.
+
+## Still open (critique 2026-12-21 19:00): root causes, and three more names
+Not a new bounce: nothing has shipped for 0206 since bounce 2, and bounce 2 itself never reached `main` (PR #406 sat green and unmerged all day). Deploy `2026-12-21T16:30Z`, with Nasdaq failing (`/api/health` nasdaq 520), so every sheet ran on the fallback. **18-symbol sample, 3 s apart: 15 of 18 whole.** META 0/4, TSLA 0/4 (0211), NKE 1/4. Twelve more large names: BA, VZ, TMUS, GS, MS, BAC, LLY, WMT and COST are whole. **ABBV 1/4, XOM 2/4 and HD 0/4** warn. Root causes, one per name:
+- **META: the results 8-K is filtered out as a deal filing.** EDGAR's Oct 21 filing (0001628280-26-066700) has items `1.01,2.02,8.01,9.01`, and its ex. 99.1 is "Meta Reports Third Quarter 2026 Results". It carried a charter amendment for the new Class C stock (item 1.01). `resultsFilings` drops any 2.02 that comes with 1.01 (`shared/edgarHabits.ts:32,48`), so `data/report-dates.json` has no Oct 21, and the chain never starts. The rule was written for Honeywell's spin (2.01). 1.01 alone isn't a deal. Keep a 2.02 with 1.01 when the exhibit title or the habit says results, or drop only 2.01/1.02/3.01/3.03.
+- **NKE**: the two June 2.02s (06-23 16:24, 06-30 16:15), as bounce 2 said.
+- **HD (0/4, new)**: EDGAR has five clean results days (11-17, 08-18, 05-19, 02-24, 2025-11-18, all 06:05–06:18 ET, 3 months apart). The settled-day row for Nov 17 is labelled `q: 3, y: 2027` (Finnhub's fiscal-year label), so the anchor's quarter/year probably doesn't match the `stock/earnings` row and `sameReport` refuses everything. When the quarter labels disagree by exactly one fiscal year and the EPS actual matches (3.86), it's the same report.
+- **XOM (2/4, new)**: Exxon reorganised under a holding company. `settle:habits` reads only the new CIK 0002115436 (two filings, 07-31 and 10-30). Its earlier results (05-01, 01-30…) are under CIK 0000034088. Read the predecessor CIK when the new one has fewer than four.
+- **ABBV (1/4)**: same as Tesla, with an item 2.02 IPR&D update about 25 days before each results day. Added to 0211.
+
+**Remaining bar for 0206 (META, NKE, HD, XOM):** each reads four dated moves on `/api/ticker/<SYM>` with Nasdaq failing. A unit test feeds `resultsFilings` a META-shaped submission (1.01+2.02+9.01, results exhibit) and keeps it. `data/report-dates.json` XOM holds four 2026 days.
