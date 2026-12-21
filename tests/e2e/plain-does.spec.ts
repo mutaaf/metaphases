@@ -48,4 +48,22 @@ test.describe("what they do (0160)", () => {
     await expect(does).toContainText("RVs and camper trailers");
     await expect(does).not.toContainText("cars");
   });
+
+  // 0192/0208: KB Home (outside the universe, Finnhub "Consumer products") read as a household-goods maker.
+  test("KB Home's sheet says it builds homes, not everyday things", async ({ page }) => {
+    await page.route("**/api/ticker/KBH", (r) => r.fulfill({ contentType: "application/json", body: as("KBH", "KB Home", "Consumer products") }));
+    await page.goto("./?t=KBH");
+    const does = page.locator(".sheet .sheet-does");
+    await expect(does).toHaveText("KB Home builds and sells new homes.");
+    const box = await does.boundingBox();
+    const lh = parseFloat(await does.evaluate((el) => getComputedStyle(el).lineHeight));
+    expect(box!.height).toBeLessThanOrEqual(lh * 2 + 1);
+  });
+
+  test("Hype Check's 'What it is' for Apple says devices, not software", async ({ page }) => {
+    await page.route("**/api/ticker/AAPL", (r) => r.fulfill({ contentType: "application/json", body: as("AAPL", "Apple Inc.", "Technology") }));
+    await page.goto("./check?text=" + encodeURIComponent("$AAPL"));
+    await expect(page.locator(".hc-does")).toContainText("Apple makes iPhones, Macs and other devices");
+    await expect(page.locator(".hc-does")).not.toContainText("software");
+  });
 });

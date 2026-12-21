@@ -1,12 +1,12 @@
 ---
 id: 0192
 title: KB Home and other homebuilders outside the universe are described as "makes everyday things people buy every week"
-status: ready
+status: shipped
 priority: P1
 size: S
 lens: clarity
 created: 2026-12-17
-pr:
+pr: 407
 by: critic
 ---
 
