@@ -1551,6 +1551,22 @@ const estCur = (s: string): string => U[s]?.ec ?? "USD";
 const hasOverrideIn = (from: string, to: string, today: string): boolean =>
   Object.values(activeOverrides(OVERRIDES, today)).some((o) => o.date >= from && o.date <= to);
 
+/** 0198: which quiet re-read this is (the client's `_r`, 0026): 0 for a first read, a curl or an unfurl. */
+const retryOf = (url: URL): number => { const n = Number(url.searchParams.get("_r") ?? 0); return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0; };
+/** 0198: the client re-reads a partial answer twice (`retryDelay`); the read marked `_r=2` is its last. */
+export const LOAD_RETRIES = 2;
+const DAY_OF_LOAD = /^Couldn't load (\d{4}-\d{2}-\d{2}) —/;
+/**
+ * 0198: the days this read couldn't load that are still "loading", not failed: the feed refused them (not a day it has
+ * dropped, 0118), no row of any kind sits on them (a copy, a company date, a supplement row), and a re-read is still
+ * coming (`attempt` < LOAD_RETRIES). Exported for tests.
+ */
+export function loadingNotFailed(days: readonly string[], results: readonly PromiseSettledResult<unknown>[], rows: readonly EarningsEvent[], attempt: number): string[] {
+  if (attempt >= LOAD_RETRIES) return [];
+  const shown = new Set(rows.map((e) => e.d));
+  return days.filter((d, i) => { const r = results[i]; return r?.status === "rejected" && !(r.reason instanceof FeedGone) && !shown.has(d); });
+}
+
 async function calendar(url: URL, env: Env, ctx: ExecutionContext): Promise<Response> {
   const from = url.searchParams.get("from") ?? iso(new Date());
   const to = url.searchParams.get("to") ?? addDays(from, 34);
@@ -1722,9 +1738,19 @@ async function calendar(url: URL, env: Env, ctx: ExecutionContext): Promise<Resp
   // (`h: ""`), the feed's kept in `fh`, never the feed's placeholder as the row's time (C's projected Jan 14 "amc").
   fixed = unreadMarks.events.map(settleContested);
   warnings.push(...unreadMarks.warnings);
-  const body: CalendarResponse = { from, to, events: fixed, asOf: new Date().toISOString(), warnings, ...(pending ? { pending } : {}), ...(unchecked ? { unchecked } : {}), ...(uncheckedDays.length ? { uncheckedDays } : {}), ...(fill ? { fill: 1 as const } : {}), ...(warming.length ? { warming } : {}), ...(Object.keys(causes).length ? { causes } : {}) };
+  // 0198: a day whose feed read was refused and that has nothing to show (no copy, no company date) isn't a failure yet:
+  // the client's quiet re-reads (`_r` 1 and 2) usually load it. Until the last of them it is "still loading"
+  // (`loadingDays`, also unchecked), never "Couldn't load" over an empty, quiet holiday day. The re-read that is the
+  // client's last (`_r` ≥ 2) says "Couldn't load" as before (0026). A day with rows on it keeps its warning: those rows
+  // alone would read as the whole day.
+  const loadingDays = loadingNotFailed(days, results, fixed, retryOf(url));
+  const stillLoading = new Set(loadingDays);
+  const shownWarnings = warnings.filter((w) => !stillLoading.has(DAY_OF_LOAD.exec(w)?.[1] ?? ""));
+  for (const d of loadingDays) delete causes[d];
+  if (loadingDays.length) uncheckedDays = [...new Set([...uncheckedDays, ...loadingDays])].sort();
+  const body: CalendarResponse = { from, to, events: fixed, asOf: new Date().toISOString(), warnings: shownWarnings, ...(pending ? { pending } : {}), ...(unchecked ? { unchecked } : {}), ...(uncheckedDays.length ? { uncheckedDays } : {}), ...(loadingDays.length ? { loadingDays } : {}), ...(fill ? { fill: 1 as const } : {}), ...(warming.length ? { warming } : {}), ...(Object.keys(causes).length ? { causes } : {}) };
   // An unchecked answer must not sit in the browser for 10 minutes: the next read is the checked one.
-  return json(body, uncheckedDays.length || warnings.length || warming.length ? 30 : 600);
+  return json(body, uncheckedDays.length || shownWarnings.length || warming.length || loadingDays.length ? 30 : 600);
 }
 
 // ── Yahoo candles ───────────────────────────────────────────────────────

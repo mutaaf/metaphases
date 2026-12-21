@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { goneDaysOf, isGoneWarning } from "../../shared/feedHorizon";
 import { nasdaqFillRows, nasdaqListsDay } from "../../shared/nasdaqFill";
-import { needsRetry } from "../../src/lib/partial";
+import { needsRetry, retryDelay } from "../../src/lib/partial";
 import worker from "../../worker/index";
 
 // 0148 (critic 2026-12-05 19:00): once Finnhub dropped Oct 28–30 (about a month back), whether they existed depended on
@@ -140,7 +140,11 @@ describe("0148: a day the feed dropped, on a machine with no kept copy", () => {
     const r = await call(DAY);
     expect(r.events).toEqual([]);
     expect(goneDaysOf(r.warnings)).toEqual([]);
-    expect(needsRetry(r)).toBe(true);
+    // 0198: still loading on the first read (re-read quietly); the client's last re-read says it didn't load.
+    expect(retryDelay(r, 0)).not.toBeNull();
+    const last = await call(`${DAY}&_r=2`);
+    expect(goneDaysOf(last.warnings)).toEqual([]);
+    expect(needsRetry(last)).toBe(true);
     nqDown = false;
     later(61);
     expect(syms(await call(DAY))).toEqual(["QQTS", "QQVI"]);
@@ -150,10 +154,11 @@ describe("0148: a day the feed dropped, on a machine with no kept copy", () => {
     const path = "/api/calendar?from=2026-10-26&to=2026-10-30";
     const first = await call(path);
     expect(nqCalls).toHaveLength(2);
-    expect(needsRetry(first)).toBe(true);
-    expect(first.warnings.some((w: string) => !isGoneWarning(w))).toBe(true);
+    expect(retryDelay(first, 0)).not.toBeNull();
+    // 0198: the days not asked yet are still loading, never quiet.
+    expect(first.warnings.some((w: string) => !isGoneWarning(w)) || first.loadingDays?.length > 0).toBe(true);
     let r = first;
-    for (let n = 0; n < 3 && r.warnings.some((w: string) => !isGoneWarning(w)); n++) { later(61); r = await call(path); }
+    for (let n = 0; n < 3 && (r.warnings.some((w: string) => !isGoneWarning(w)) || r.loadingDays?.length); n++) { later(61); r = await call(path); }
     expect((r.events as any[]).map((e) => e.d).sort()).toEqual(["2026-10-26", "2026-10-27", "2026-10-28", "2026-10-28", "2026-10-29"]);
     expect(goneDaysOf(r.warnings)).toEqual(["2026-10-30"]);
     expect(r.warnings).toHaveLength(1);

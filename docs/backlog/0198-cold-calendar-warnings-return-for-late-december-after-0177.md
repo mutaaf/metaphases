@@ -1,12 +1,12 @@
 ---
 id: 0198
 title: A cold read of the Dec 18–31 calendar still says "Couldn't load" for Dec 28–31 even though the days are empty, not failed
-status: ready
+status: shipped
 priority: P1
 size: M
 lens: data-quality
 created: 2026-12-18
-pr:
+pr: 410
 by: scout
 ---
 
@@ -32,3 +32,6 @@ Extend the 0177 worker test with an empty second week; add a Playwright case on 
 
 ## Out of scope
 Raising the 50-subrequest budget; changing cache TTLs.
+
+## Shipped (2026-12-21, builder)
+A refused day with nothing on it (no copy, no company date, no supplement row; not a day the feed dropped) is listed in `loadingDays` and `uncheckedDays` with no warning and no `causes`, on every read before the client's last quiet re-read (`_r=2`, `LOAD_RETRIES`); that read says "Couldn't load" as before. A refused day with any row on it keeps its warning. The client re-reads a loading answer on the failure cadence (4 s, 8 s), shows the day as "Loading…" (week column, month cell, drawer, day view), never "None of the companies we follow", and counts it as missing in Season, Retrace and the week brief. Tests: `tests/unit/quietDays0198.test.ts`, `tests/e2e/loading-days.spec.ts`. A curl reader (no `_r`) sees `loadingDays`, never "Couldn't load", on a refused empty day.
