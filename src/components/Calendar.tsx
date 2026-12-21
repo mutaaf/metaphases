@@ -499,15 +499,20 @@ export function CalendarPage({ onSearch }: { onSearch: () => void }) {
   const covered = (d: string) => !!data && data.from <= d && d <= data.to;
   // 0198: a day the feed refused that has nothing on it yet is still loading while a re-read is coming, never "No earnings"
   // and never "didn't load" before the last re-read says so.
-  const stillLoading = useMemo(() => new Set(data ? loadingOf(data.loadingDays) : []), [data]);
+  // Review: only while a re-read is coming. If the re-reads stop without an answer (a re-read that errors keeps this
+  // data), the day is one that didn't load, with the busy notice and Try again, never "Loading…" for good.
+  const refused = useMemo(() => (data ? loadingOf(data.loadingDays) : []), [data]);
+  const stillLoading = useMemo(() => new Set(retrying ? refused : []), [refused, retrying]);
+  const stuckDays = retrying ? [] : refused;
   const unknownDay = (d: string) => (covered(d) ? (stillLoading.has(d) ? "loading" as const : undefined) : error ? "failed" as const : "loading" as const);
-  const failedDays = useMemo(() => new Set(data ? failedDaysOf(data.warnings ?? [], data.from, data.to) : []), [data]);
+  const failedDays = useMemo(() => new Set(data ? [...failedDaysOf(data.warnings ?? [], data.from, data.to), ...stuckDays] : []), [data, stuckDays.length]);
   // 0118: past days the feed no longer has (also in failedDays). Not a busy service: no retry, their own words.
   const goneDays = useMemo(() => new Set(data ? goneDaysOf(data.warnings ?? []).filter((d) => d >= data.from && d <= data.to) : []), [data]);
-  const liveWarnings = useMemo(() => (data?.warnings ?? []).filter((w) => !isGoneWarning(w)), [data]);
+  const liveWarnings = useMemo(() => [...(data?.warnings ?? []).filter((w) => !isGoneWarning(w)), ...stuckDays], [data, stuckDays.length]);
   const busyDays = useMemo(() => [...failedDays].filter((d) => !goneDays.has(d)), [failedDays, goneDays]);
   // 0061: days on screen the Nasdaq cross-check hasn't reached yet (useApi re-reads until they're in).
-  const unchecked = useMemo(() => new Set(data && !liveWarnings.length ? checkingOf(data.uncheckedDays) : []), [data, liveWarnings]);
+  // 0198 review: a day still loading isn't waiting on the Nasdaq comparison; its own "Loading…" says what's happening.
+  const unchecked = useMemo(() => new Set(data && !liveWarnings.length ? checkingOf(data.uncheckedDays).filter((d) => !refused.includes(d)) : []), [data, liveWarnings, refused]);
   // Still checking only while a re-read is coming; after the last one, those times are the feed's alone.
   const checkingDays = retrying ? unchecked : new Set<string>();
   const byDay = useMemo(() => {

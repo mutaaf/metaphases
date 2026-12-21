@@ -89,3 +89,25 @@ test("month view: the refused day's cell reads Loading…", async ({ page }) => 
     await page.screenshot({ path: test.info().outputPath(`loading-day-month-${w}.png`) });
   }
 });
+
+test("review: a re-read that errors never leaves the day Loading… for good; it says Didn't load, with Try again", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-10-31T15:00:00-04:00") });
+  const { cold } = answers();
+  const reads: string[] = [];
+  await page.route("**/api/calendar**", (r) => {
+    const u = r.request().url();
+    reads.push(u);
+    if (/[?&]_r=/.test(u)) return r.fulfill({ status: 500, body: "down" });
+    r.fulfill({ contentType: "application/json", body: JSON.stringify(cold) });
+  });
+  await page.goto("./?d=2026-11-02");
+  await page.getByRole("button", { name: "week view" }).click();
+  const wed = page.locator(".wcol").nth(2);
+  await expect(wed.getByTestId("day-loading")).toBeVisible();
+  // A loading day isn't a Nasdaq comparison.
+  await expect(page.locator(".notice", { hasText: "Still comparing" })).toHaveCount(0);
+  for (let t = 0; t < 30 && !reads.some((u) => u.includes("_r=1")); t++) { await page.clock.runFor(2_000); await page.waitForTimeout(20); }
+  await expect(wed.locator(".unknown-tag", { hasText: "Didn't load" })).toBeVisible();
+  await expect(wed.getByTestId("day-loading")).toHaveCount(0);
+  await expect(page.locator(".notice", { hasText: "didn't load yet" }).getByRole("button", { name: "Try again" })).toBeVisible();
+});
