@@ -19,6 +19,8 @@ by: builder
 - 0200 (2026-12-19) added 25 entries checked 2026-12-19, whose gate lapses on 2027-01-19: PNC (Jan 15), DHI (Jan 19), NFLX, NTRS, PLD (Jan 21), PG, RF (Jan 22), ARE (Jan 25), COF, HAL, JNJ, NOC, PKG, PPG (Jan 26), T, STLD, NUE (Jan 27), CMCSA, DOV, VLO, WY (Jan 28), AXP, CHTR, REGN (Jan 29), IP (Feb 2). One read covers an entry only when it falls on or after its date − 16 days, so the Jan 29 entries need a read on or after Jan 13, and IP needs one on Jan 17 or 18 (or a second read). A single PR on **Jan 13–16** covers everything here except IP; IP needs its own re-read on Jan 17–18, or drop it if the notice can't be re-read.
 - While there, list any other override whose date + 14 days runs past its `checked` + 30 and re-read it in the same PR.
 
+- 0203 (2026-12-21) re-read CAG's notice (unchanged) and stamped `checked: 2026-12-21`, which holds CAG through its tail (Jan 20). WS still needs its read.
+
 ## Acceptance criteria
 - [ ] `validateOverrides(file, d)` returns no errors for every `d` from today through 2027-02-16 (IP's tail, 0200) (a scratch loop is enough; record it in the PR).
 - [ ] `npm run check` passes.
