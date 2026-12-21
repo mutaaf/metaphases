@@ -38,10 +38,10 @@ beforeEach(() => {
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
-const get = async (from: string, to: string) => {
-  const r = await worker.fetch(new Request(`https://mutaafaziz.com/metaphases/api/calendar?from=${from}&to=${to}`), env, ctx);
+const get = async (from: string, to: string, retry = "") => {
+  const r = await worker.fetch(new Request(`https://mutaafaziz.com/metaphases/api/calendar?from=${from}&to=${to}${retry}`), env, ctx);
   await Promise.all(pending); pending = [];
-  return r.json() as Promise<{ events: { s: string; d: string }[]; warnings: string[] }>;
+  return r.json() as Promise<{ events: { s: string; d: string }[]; warnings: string[]; loadingDays?: string[] }>;
 };
 
 describe("calendar fetching", () => {
@@ -100,9 +100,11 @@ describe("calendar fetching", () => {
 
   it("a failed range call with no stale copy says so for each day and caches nothing as empty", async () => {
     vi.stubGlobal("fetch", vi.fn(async (u: string) => { calls.push(new URL(u).search); return new Response("down", { status: 500 }); }));
-    const r = await get("2027-06-07", "2027-06-11");
+    // 0198: the client's last quiet re-read (`_r=2`) is where a day that still can't load says so.
+    const r = await get("2027-06-07", "2027-06-11", "&_r=2");
     expect(calls.length).toBe(1);
     expect(r.warnings.length).toBe(5);
+    expect(r.loadingDays).toBeUndefined();
     expect(r.events).toEqual([]);
     const keys = [...(globalThis as any).caches.default.store.keys()].filter((k: string) => k.includes("cal%3Av2%3A2027-06"));
     expect(keys).toEqual([]);

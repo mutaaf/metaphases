@@ -4,7 +4,7 @@ import type { EarningsEvent, MacroEvent } from "../../shared/types";
 import { EARLY_CLOSE, HOLIDAYS } from "../../shared/market";
 import { useCalendar, useMacro, prefetchTicker } from "../lib/api";
 import { TbaNote } from "./TbaNote";
-import { checkingOf, failedDays as failedDaysOf } from "../lib/partial";
+import { checkingOf, failedDays as failedDaysOf, loadingOf } from "../lib/partial";
 import { GONE_DAY_COPY, goneDaysOf, isGoneWarning } from "../../shared/feedHorizon";
 import { NO_BAR_TITLE } from "../../shared/basisWords";
 import { actCur, co, epsBasisDiffers, epsOf, estTagOf, heldVia, nameOf, popularity, resultOf, rowCur, SECTORS, sectorLabel, surprise, UNIVERSE } from "../lib/data";
@@ -170,7 +170,7 @@ function TileButton({ e, size = 44 }: { e: EarningsEvent; size?: number }) {
   );
 }
 
-function DayCell({ day, events, all = events, inMonth, today, next, macro, onOpen, unknown }: { day: string; events: EarningsEvent[]; all?: EarningsEvent[]; inMonth: boolean; today: string; next: string; macro: MacroEvent[]; onOpen: () => void; unknown?: "loading" | "failed" }) {
+function DayCell({ day, events, all = events, inMonth, today, next, macro, onOpen, unknown, still = false }: { day: string; events: EarningsEvent[]; all?: EarningsEvent[]; inMonth: boolean; today: string; next: string; macro: MacroEvent[]; onOpen: () => void; unknown?: "loading" | "failed"; still?: boolean }) {
   const d = parse(day);
   const holiday = HOLIDAY[day];
   const isNext = day === next;
@@ -215,7 +215,8 @@ function DayCell({ day, events, all = events, inMonth, today, next, macro, onOpe
       ) : events.length === 0 ? (
         !inMonth ? null
           : unknown === "failed" ? <span className="empty-tag unknown-tag">Didn't load</span>
-          : unknown === "loading" ? null
+          // 0198: one day of a loaded month the feed refused, with a re-read coming: it says so, never "none".
+          : unknown === "loading" ? (still ? <span className="empty-tag unknown-tag" data-testid="day-loading">Loading…</span> : null)
           : <EmptyTag others={others} />
       ) : (
         <div className="cell-tiles">
@@ -496,7 +497,10 @@ export function CalendarPage({ onSearch }: { onSearch: () => void }) {
   // A day that didn't load is unknown, never "No earnings" (0026).
   // useApi keeps the previous range while the next one loads: a day outside it is unknown, not empty.
   const covered = (d: string) => !!data && data.from <= d && d <= data.to;
-  const unknownDay = (d: string) => (covered(d) ? undefined : error ? "failed" as const : "loading" as const);
+  // 0198: a day the feed refused that has nothing on it yet is still loading while a re-read is coming, never "No earnings"
+  // and never "didn't load" before the last re-read says so.
+  const stillLoading = useMemo(() => new Set(data ? loadingOf(data.loadingDays) : []), [data]);
+  const unknownDay = (d: string) => (covered(d) ? (stillLoading.has(d) ? "loading" as const : undefined) : error ? "failed" as const : "loading" as const);
   const failedDays = useMemo(() => new Set(data ? failedDaysOf(data.warnings ?? [], data.from, data.to) : []), [data]);
   // 0118: past days the feed no longer has (also in failedDays). Not a busy service: no retry, their own words.
   const goneDays = useMemo(() => new Set(data ? goneDaysOf(data.warnings ?? []).filter((d) => d >= data.from && d <= data.to) : []), [data]);
@@ -625,19 +629,19 @@ export function CalendarPage({ onSearch }: { onSearch: () => void }) {
             loading && !data ? (
               <div key={d} className="cell"><Skeleton w={60} h={10} /><div className="cell-tiles"><Skeleton w={44} h={44} /><Skeleton w={44} h={44} /><Skeleton w={44} h={44} /></div></div>
             ) : view === "week" ? (
-              <WeekColumn key={d} day={d} events={byDay[d] ?? []} all={allByDay[d] ?? []} checking={checkingDays.has(d)} loaded={covered(d)} failed={unknownDay(d) === "failed" || failedDays.has(d)} next={next} macro={macroByDay[d] ?? []} />
+              <WeekColumn key={d} day={d} events={byDay[d] ?? []} all={allByDay[d] ?? []} checking={checkingDays.has(d)} loaded={covered(d) && !stillLoading.has(d)} loading={stillLoading.has(d)} failed={unknownDay(d) === "failed" || failedDays.has(d)} next={next} macro={macroByDay[d] ?? []} />
             ) : (
-              <DayCell key={d} day={d} events={byDay[d] ?? []} all={allByDay[d] ?? []} unknown={unknownDay(d) ?? (failedDays.has(d) ? "failed" : undefined)} inMonth={inMonth(d)} today={today} next={next} macro={macroByDay[d] ?? []} onOpen={() => openDrawer(d)} />
+              <DayCell key={d} day={d} events={byDay[d] ?? []} all={allByDay[d] ?? []} unknown={unknownDay(d) ?? (failedDays.has(d) ? "failed" : undefined)} still={stillLoading.has(d)} inMonth={inMonth(d)} today={today} next={next} macro={macroByDay[d] ?? []} onOpen={() => openDrawer(d)} />
             ),
           )}
         </div>
       )}
-      {openDay && <DayDrawer day={openDay} events={byDay[openDay] ?? []} all={allByDay[openDay] ?? []} checking={checkingDays.has(openDay)} unknown={covered(openDay) ? (goneDays.has(openDay) ? "gone" : failedDays.has(openDay) ? "failed" : undefined) : error ? "failed" : loading ? "loading" : "outside"} macro={macroByDay[openDay] ?? []} unpublished={unpublishedOn(openDay)} onClose={closeDrawer} />}
+      {openDay && <DayDrawer day={openDay} events={byDay[openDay] ?? []} all={allByDay[openDay] ?? []} checking={checkingDays.has(openDay)} unknown={covered(openDay) ? (goneDays.has(openDay) ? "gone" : failedDays.has(openDay) ? "failed" : stillLoading.has(openDay) ? "loading" : undefined) : error ? "failed" : loading ? "loading" : "outside"} macro={macroByDay[openDay] ?? []} unpublished={unpublishedOn(openDay)} onClose={closeDrawer} />}
     </>
   );
 }
 
-function WeekColumn({ day, events, all = events, next, macro, failed, loaded, checking = false }: { day: string; events: EarningsEvent[]; all?: EarningsEvent[]; next: string; macro: MacroEvent[]; failed?: boolean; loaded?: boolean; checking?: boolean }) {
+function WeekColumn({ day, events, all = events, next, macro, failed, loaded, loading = false, checking = false }: { day: string; events: EarningsEvent[]; all?: EarningsEvent[]; next: string; macro: MacroEvent[]; failed?: boolean; loaded?: boolean; loading?: boolean; checking?: boolean }) {
   const d = parse(day);
   const dated = splitClosed(events, todayISO()).dated.length;
   const others = useCellOthers(dated, events, all, todayISO(), !!loaded && !failed && !HOLIDAY[day]);
@@ -647,10 +651,11 @@ function WeekColumn({ day, events, all = events, next, macro, failed, loaded, ch
   );
   return (
     <div className={`wcol ${day === next ? "next" : ""}`}>
-      <div className="cell-head"><span className="cell-date">{MON3[d.getMonth()]} <b>{String(d.getDate()).padStart(2, "0")}</b></span>{!failed && !(HOLIDAY[day] && !dated) && <span className="cell-count">{dated}</span>}</div>
+      <div className="cell-head"><span className="cell-date">{MON3[d.getMonth()]} <b>{String(d.getDate()).padStart(2, "0")}</b></span>{!failed && !loading && !(HOLIDAY[day] && !dated) && <span className="cell-count">{dated}</span>}</div>
       {macro.map((m) => <span key={m.key} className={`mtag kind-${m.kind}`}>{m.name}</span>)}
       {HOLIDAY[day] && <span className="empty-tag">Market closed · {HOLIDAY[day]}</span>}
       {failed && !HOLIDAY[day] && !events.length && <span className="empty-tag unknown-tag">Didn't load</span>}
+      {loading && !failed && !HOLIDAY[day] && !events.length && <span className="empty-tag unknown-tag" data-testid="day-loading">Loading…</span>}
       {loaded && !failed && !HOLIDAY[day] && !events.length && (othersBtn || <EmptyTag />)}
       {groupBySession(events).map((g) => (
         <div key={g.h} className="wsess">

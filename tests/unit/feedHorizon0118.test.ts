@@ -67,7 +67,7 @@ const later = (s: number) => vi.setSystemTime(new Date(Date.now() + s * 1000));
  *  until a later minute. Read until every day has its verdict (Nasdaq's stub here can't give these days either). */
 const settled = async (path: string) => {
   let r = await call(path);
-  for (let n = 0; n < 5 && (r.warnings as string[]).some((w) => !isGoneWarning(w)); n++) { later(61); r = await call(path); }
+  for (let n = 0; n < 5 && ((r.warnings as string[]).some((w) => !isGoneWarning(w)) || r.loadingDays?.length); n++) { later(61); r = await call(path); }
   return r;
 };
 
@@ -99,8 +99,9 @@ describe("0118: /api/calendar before the feed's horizon", () => {
     const first = await call("/api/calendar?from=2026-10-19&to=2026-10-23");
     expect(first.events).toEqual([]);
     expect(goneDaysOf(first.warnings)).toHaveLength(2);
-    expect(missingDays(first.warnings, "2026-10-19", "2026-10-23")).toHaveLength(5);
-    expect(needsRetry(first)).toBe(true);
+    // 0198: the three not asked yet are still loading (the client re-reads), never quiet and never "none".
+    expect(missingDays(first.warnings, "2026-10-19", "2026-10-23", first.loadingDays)).toHaveLength(5);
+    expect(retryDelay(first, 0)).not.toBeNull();
     const r = await settled("/api/calendar?from=2026-10-19&to=2026-10-23");
     expect(r.events).toEqual([]);
     expect(goneDaysOf(r.warnings)).toEqual(["2026-10-19", "2026-10-20", "2026-10-21", "2026-10-22", "2026-10-23"]);

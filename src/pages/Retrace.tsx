@@ -29,9 +29,9 @@ export default function RetracePage() {
   // While a new range loads, the previous range's data is still in hand: don't judge this one by it.
   const view = useMemo(() => retraceView(loading ? [] : data?.events ?? [], today, offset), [data, loading, today, offset]);
   // 0026: name the days that didn't load, and never say "no reports yet" when some of the month is missing.
-  const missing = useMemo(() => (data && !loading ? missingDays(data.warnings ?? [], view.from, view.to) : []), [data, loading, view]);
+  const missing = useMemo(() => (data && !loading ? missingDays(data.warnings ?? [], view.from, view.to, data.loadingDays) : []), [data, loading, view]); // 0198: still loading counts as missing
   // 0131: a day whose rows loaded but whose company-dated figures didn't (0129) leaves those reports ungraded.
-  const partFigures = useMemo(() => (data && !loading ? missing.length > failedDays(data.warnings ?? [], view.from, view.to).length : false), [data, loading, view, missing]);
+  const partFigures = useMemo(() => (data && !loading ? missingDays(data.warnings ?? [], view.from, view.to).length > failedDays(data.warnings ?? [], view.from, view.to).length : false), [data, loading, view]);
   const monthMissing = missing.some((d) => d >= range.from && d <= range.to);
   const trailing = view.mode === "trailing";
   const mName = MONTHS[m.getMonth()];

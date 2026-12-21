@@ -107,7 +107,8 @@ describe("0177: a cold colo's two-week read inside 50 subrequests", () => {
   it("a day that truly failed (feed down, no copy, no company row) still says Couldn't load (0026)", async () => {
     seedShare(3);
     failWeek.add("2026-12-21");
-    const r = await read(RANGE);
+    // 0198: on the client's last quiet re-read (`_r=2`); earlier reads list these days as still loading.
+    const r = await read(`${RANGE}&_r=2`);
     expect(couldnt(r)).toEqual(["2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24"].map((d) => `Couldn't load ${d} — showing the rest.`));
     expect(syms(r)).toEqual(expect.arrayContaining(["QQAA", "QQBB", "QQCC"]));
     expect(syms(r)).not.toContain("QQDD");

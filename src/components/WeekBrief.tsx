@@ -34,7 +34,8 @@ export function WeekBrief({ week, current, cal, calLoading, calError, macro, mac
   const covers = !!cal && cal.from <= week[0] && cal.to >= week[4];
   const ready = covers && !calLoading;
   const b = useMemo(
-    () => buildBrief(week, covers ? cal!.events : [], covers ? cal!.warnings : [], macro, UNIVERSE, todayISO()),
+    () => buildBrief(week, covers ? cal!.events : [], covers ? [...cal!.warnings, ...(cal!.loadingDays ?? [])] : [], macro, // 0198: a day still loading leaves the counts incomplete too
+       UNIVERSE, todayISO()),
     [week, cal, covers, macro],
   );
   const partial = b.missingDays.length > 0;
