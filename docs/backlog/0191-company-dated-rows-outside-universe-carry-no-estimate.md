@@ -1,12 +1,12 @@
 ---
 id: 0191
 title: Company-dated reports added from outside the universe show no EPS or revenue estimate (KB Home "—" five days out, WGO tomorrow)
-status: ready
+status: shipped
 priority: P1
 size: M
 lens: data-quality
 created: 2026-12-17
-pr: 389
+pr: 405
 by: critic
 ---
 
@@ -47,3 +47,9 @@ Two days out, `/api/ticker/KBH` still has `epsE: null, revE: null` and the calen
 
 ## Still open (critique 2026-12-20 19:00)
 Still `epsE: null, revE: null` on `/api/ticker/KBH` and "—" "—" at 390×844, now one trading day before the report. Not a bounce (nothing shipped).
+
+## Bounce 1 fix (builder 2026-12-21 00:30 UTC)
+Production cause: Nasdaq's day calendar fails from Cloudflare for hours (on 12-21 00:27 UTC `/api/calendar?from=2026-12-21&to=2026-12-23` read every day `unchecked`), so 0191's read threw, the sheet showed a bare "—", and that "—" was written to the 0128 document as a dated "no estimate" marker, wiping any colo's good reading.
+- A failed read now takes Nasdaq's consensus an earlier sheet read (the 0128 document, KV, tagged `src: "nq"`, same day and quarter only), still marked `estFrom: "nasdaq"`.
+- With none remembered, `next.estMissing: "unreached"` and a sheet note beside the "—" ("Couldn't reach the estimate source just now…"). The sheet is cached 30 s and never replaces the last good copy. Nasdaq listing the day without the company is not a failure. An empty answer for a day within 14 days is.
+- An unreached sheet never overwrites a remembered Nasdaq reading in the document.

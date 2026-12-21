@@ -31,8 +31,8 @@ export const isEarlierRead = (d: Pick<TickerResponse, "warnings">): boolean => d
 
 /** Edge TTL for a finished (or stood-in) sheet; both cache layers use it. */
 // 0083: a "still checking" sheet is re-read soon too, so it settles once the Nasdaq window warms up (0114: and one whose
-// time couldn't be checked against Nasdaq's day yet).
-export const sheetTtl = (d: Pick<TickerResponse, "warnings"> & { next?: TickerResponse["next"] }): number => (isDegraded(d) || isEarlierRead(d) || d.next?.status === "checking" || d.next?.unchecked ? SHEET_DEGRADED_TTL : SHEET_TTL);
+// time couldn't be checked against Nasdaq's day yet; 0191 bounce 1: and one whose estimate source didn't answer).
+export const sheetTtl = (d: Pick<TickerResponse, "warnings"> & { next?: TickerResponse["next"] }): number => (isDegraded(d) || isEarlierRead(d) || d.next?.status === "checking" || d.next?.unchecked || d.next?.estMissing ? SHEET_DEGRADED_TTL : SHEET_TTL);
 
 export interface StaleSheet { at: number; day: string; data: TickerResponse }
 
