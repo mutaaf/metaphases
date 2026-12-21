@@ -22,6 +22,7 @@ import { sessionText } from "../lib/sessionText";
 import { basisFootnote, noBarFootnote, surpriseWords, unprintedNotes } from "../../shared/basisWords";
 import { periodText, quarterLabel } from "../../shared/quarterLabel";
 import { basisNote } from "../../shared/epsBasis";
+import { ESTIMATE_UNREACHED } from "../../shared/dateOverrides";
 const SESSION_WORDS: Record<string, string> = { bmo: "before the open", amc: "after the close", dmh: "during market hours", "": "at another time" };
 
 /** 0039: a report that's out, said plainly before the next one. */
@@ -266,7 +267,7 @@ export function TickerSheet({ symbol, onClose }: { symbol: string; onClose: () =
                   ? data.moveSession.filed ? `Because the two calendars disagree on the time, the typical move is measured on the day the company's own filings say its recent results came out: ${data.moveSession.session === "bmo" ? "the report day itself (results out before the open)" : "the day after (results out after the close)"}.`
                   : `Because the two calendars disagree on the time, the typical move is measured on the day this stock has usually moved after a report: ${data.moveSession.session === "bmo" ? "the report day itself (as for a report before the open)" : "the day after (as for a report after the close)"}.`
                   : "Because the two calendars disagree on the time, and the stock's past moves don't settle it, we can't tell which day the market reacted, so past moves show “—”."}</p>}
-                {data.next.estMissing === "unreached" && data.next.epsE == null && <p className="nc-cur muted small" data-testid="nc-est-unreached">Couldn't reach the estimate source just now, so the EPS estimate shows “—”. It isn't that no one covers this company.</p>}
+                {data.next.estMissing === "unreached" && data.next.epsE == null && <p className="nc-cur muted small" data-testid="nc-est-unreached">{ESTIMATE_UNREACHED}</p>}
                 {data.next.estBasis && !data.next.epsBasis && data.next.epsE != null && <p className="nc-cur muted small" data-testid="nc-est-basis">{basisNote(name, { estimate: data.next.estBasis.est, headline: data.next.estBasis.headline })}</p>}
                 {data.next.epsBasis && <p className="nc-cur muted small" data-testid="nc-ffo">This <Term k="reit">REIT</Term>'s recent results came in on a different measure from the feed's estimate (usually funds from operations, FFO, against net income a share), so we don't show the estimate as the bar.</p>}
                 {!isUsd(estCur) && <p className="nc-cur muted small" data-testid="nc-currency">Estimates are in <Term k="reportingcurrency">{currencyName(estCur)}</Term>, not US dollars, and so are the quarterly figures from its filings. {data.history.some((h) => h.cur)

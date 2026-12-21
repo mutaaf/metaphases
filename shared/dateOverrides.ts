@@ -249,12 +249,12 @@ export function sheetEstimateOf(next: SheetNext | null | undefined): QuarterEsti
 }
 
 /**
- * 0191 bounce 1: whether a built sheet's answer may be written to the document. A sheet whose estimate source couldn't
- * be reached (`estMissing`) knows nothing about the estimate: writing its "—" would wipe the consensus another colo (or
- * an earlier read) found, and every later sheet and calendar row would show "—" too.
+ * 0191 bounce 1: whether a built sheet knows its estimate. A sheet whose estimate source couldn't be reached
+ * (`estMissing`) knows nothing about Nasdaq's consensus: writing its "—" over a remembered `src: "nq"` reading would wipe
+ * the consensus another colo (or an earlier read) found, so that entry is left as it is.
  */
-/** 0191 bounce 1: the sheet's warning when the only estimate source for a company-dated report couldn't be read. */
-export const ESTIMATE_UNREACHED = "Couldn't reach the estimate source: our data feed has no estimate for this report, and Nasdaq's calendar, where we read the consensus, didn't answer. The estimate shows “—” until it does.";
+/** 0191 bounce 1: the sheet's note (beside the "—") when the only estimate source for a company-dated report couldn't be read. */
+export const ESTIMATE_UNREACHED = "Couldn't reach the estimate source just now: our data feed has no estimate for this report, and Nasdaq's calendar, where we read the consensus, didn't answer. The EPS estimate shows “—” for now.";
 export const sheetEstimateKnown = (next: SheetNext | null | undefined): boolean => !next?.estMissing;
 
 /**

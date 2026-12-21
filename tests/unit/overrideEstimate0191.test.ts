@@ -3,6 +3,7 @@ import overridesFile from "../../data/date-overrides.json" with { type: "json" }
 import universe from "../../data/universe.json" with { type: "json" };
 import { ESTIMATE_UNREACHED, fillFromSheets, nasdaqEstimateFor, rememberedNasdaqEstimate, sheetEstimateKnown, sheetEstimateOf, withSheetEstimate, type DateOverrides } from "../../shared/dateOverrides";
 import worker from "../../worker/index";
+import { SHEET_DEGRADED_TTL, sheetTtl } from "../../shared/sheetCache";
 
 // 0191 (critic 2026-12-17 19:00): KB Home announced its Q4 for Tue Dec 22 after the close (0187), and the grid lists it
 // (0188), but with EPS EST "—" and REVENUE EST "—". Finnhub skips the November quarter altogether (its next KBH row is
@@ -177,8 +178,47 @@ describe("KB Home when Nasdaq's day calendar fails (0191 bounce 1)", () => {
     const r = await get("/api/ticker/KBH");
     expect(r.next).toMatchObject({ date: "2026-12-22", epsE: null, revE: null, estMissing: "unreached" });
     expect(r.next.estFrom).toBeUndefined();
-    expect(r.warnings).toContain(ESTIMATE_UNREACHED);
+    // Review: said once, beside the "—" (the sheet's note), never also as a "Partial picture" banner.
+    expect(r.warnings).not.toContain(ESTIMATE_UNREACHED);
     expect(ESTIMATE_UNREACHED).toMatch(/^Couldn't reach the estimate source/);
+    expect(ESTIMATE_UNREACHED).not.toMatch(/no one covers/); // we can't know that
+    expect(sheetTtl(r)).toBe(SHEET_DEGRADED_TTL);
+  });
+
+  it("review: an empty answer for the company's own announced day (no forecasts, or Nasdaq's 200 error shape) is no answer", async () => {
+    for (const body of [{ data: { rows: [] } }, { data: null, status: { rCode: 400 } }]) {
+      (globalThis as any).caches = { default: new MemCache() };
+      dayCalendar = () => new Response(JSON.stringify(body));
+      const r = await get("/api/ticker/KBH");
+      expect(r.next).toMatchObject({ epsE: null, estMissing: "unreached" });
+    }
+  });
+
+  it("review: a remembered $1.19 survives an empty answer and the KV document isn't rewritten", async () => {
+    const e = kvEnv();
+    await getWith("/api/ticker/KBH", e);
+    const before = kvStore.get("sest:v1");
+    (globalThis as any).caches = { default: new MemCache() };
+    dayCalendar = () => new Response(JSON.stringify({ data: { rows: [] } }));
+    expect((await getWith("/api/ticker/KBH", e)).next).toMatchObject({ epsE: 1.19, estFrom: "nasdaq" });
+    // and with KV unreadable too: unreached, and the document stays as it was
+    (globalThis as any).caches = { default: new MemCache() };
+    const broken = { ...e, SUPPORT: { ...e.SUPPORT, get: async () => { throw new Error("kv down"); } } };
+    expect((await getWith("/api/ticker/KBH", broken)).next).toMatchObject({ epsE: null, estMissing: "unreached" });
+    expect(kvStore.get("sest:v1")).toBe(before);
+  });
+
+  it("review: on the report evening (results pending), a failed read keeps the remembered bar, else says unreached", async () => {
+    const e = kvEnv();
+    await getWith("/api/ticker/KBH", e);
+    vi.setSystemTime(new Date("2026-12-23T01:30:00Z"));
+    (globalThis as any).caches = { default: new MemCache() };
+    dayCalendar = () => new Response("oops", { status: 503 });
+    expect((await getWith("/api/ticker/KBH", e)).next).toMatchObject({ status: "results-pending", epsE: 1.19, estFrom: "nasdaq" });
+    kvStore.clear();
+    (globalThis as any).caches = { default: new MemCache() };
+    const r = await getWith("/api/ticker/KBH", e);
+    expect(r.next).toMatchObject({ status: "results-pending", epsE: null, estMissing: "unreached" });
   });
 
   it("Nasdaq answering without KBH is not a failure: no warning, no estMissing (the estimate is simply unknown)", async () => {
@@ -186,7 +226,6 @@ describe("KB Home when Nasdaq's day calendar fails (0191 bounce 1)", () => {
     const r = await get("/api/ticker/KBH");
     expect(r.next.epsE).toBeNull();
     expect(r.next.estMissing).toBeUndefined();
-    expect(r.warnings).not.toContain(ESTIMATE_UNREACHED);
   });
 
   it("another colo read $1.19 earlier: a colo whose Nasdaq read fails shows it, marked as Nasdaq's, and so does its calendar", async () => {

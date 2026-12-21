@@ -40,7 +40,7 @@ import { BASIS_LABEL, estimateBasis, readBasis, type EpsBasisList } from "../sha
 import { applySettledFigures, printedOf, settledDollarPair, settledEps, settledRow, unvouchedFeedFigures, type PrintedEps, type SettledFigure, type SettledFigures } from "../shared/settledFigures";
 import { admitUntracked, capsGrow, capUsd, foldCaps, mergeCapDocs, nasdaqDayCaps, type CapDoc, type NqCaps } from "../shared/untrackedGate";
 import { mergeShare, NQW_STALE_MS, shareBudgetLeft, shareDocOk, sharedDays, shareGrows, staleDays, type NqShareDay, type NqShareDoc } from "../shared/nqShare";
-import { activeOverrides, ESTIMATE_UNREACHED, applyToEvents, applyToRows, bareCompanyDated, carryEstimates, closedDay, fillFromSheets, flagClosed, hasOpenOverrideRow, nasdaqEstimateFor, newestEstimates, overrideSession, rememberedNasdaqEstimate, sheetEstimateKnown, sheetEstimateOf, SHEET_ESTIMATE_KEEP_DAYS, withSheetEstimate, type DateOverrides, type SheetEstimates } from "../shared/dateOverrides";
+import { activeOverrides, applyToEvents, applyToRows, bareCompanyDated, carryEstimates, closedDay, fillFromSheets, flagClosed, hasOpenOverrideRow, nasdaqEstimateFor, newestEstimates, overrideSession, rememberedNasdaqEstimate, sheetEstimateKnown, sheetEstimateOf, SHEET_ESTIMATE_KEEP_DAYS, withSheetEstimate, type DateOverrides, type SheetEstimates } from "../shared/dateOverrides";
 import { dayShareText } from "../shared/dayShare";
 import { parseWatchShare, WATCH_SHARE_LOOKUP, watchShareText, type ShareNext } from "../shared/watchShare";
 import { dayCardData, dayCardInRange, dayCardSvg, dayLabel, isRealDay, SHARE_DAY } from "../shared/dayCard";
@@ -1511,11 +1511,13 @@ async function sheetEstimates(env: Env, ctx: ExecutionContext): Promise<SheetEst
 }
 
 function rememberSheetEstimate(env: Env, symbol: string, next: TickerResponse["next"], today: string, ctx: ExecutionContext, readAt?: number): void {
-  if (!sheetEstimateKnown(next)) return; // 0191 bounce 1: an unreached source is no answer
   const entry = sheetEstimateOf(next);
   // Only company-dated symbols can ever be in the document: every other sheet build costs nothing here.
   if (!entry && !(symbol in OVERRIDES)) return;
-  const apply = (doc: SheetEstimates) => withSheetEstimate(doc, symbol, entry, today, next?.date, readAt);
+  // 0191 bounce 1: an unreached source is no answer about Nasdaq's consensus: a remembered one stays (same object: no write).
+  // A feed estimate that went away is still recorded as gone (0128: the sheet shows "—", so must the calendar).
+  const known = sheetEstimateKnown(next);
+  const apply = (doc: SheetEstimates) => (!known && doc?.[symbol]?.src === "nq" ? doc : withSheetEstimate(doc, symbol, entry, today, next?.date, readAt));
   ctx.waitUntil((async () => {
     const doc = (await readJson<SheetEstimates>(SHEET_EST)) ?? {};
     const out = apply(doc);
@@ -1788,9 +1790,11 @@ async function tickerEntry(symbol: string, env: Env, ctx: ExecutionContext): Pro
     else if (!built.warnings.includes("Upcoming date unavailable.") && built.warnings.includes("Earnings history unavailable.")) { if (staleUsable(old, today, nowMin, "history")) data = borrowHistory(built, old, today); }
   } else {
     const s: StaleSheet = { at: Date.now(), day: today, data: built };
+    // 0191 bounce 1 review: a sheet whose estimate source didn't answer never replaces the last good copy.
+    const keepOld = !!built.next?.estMissing;
     // 0128: the calendar shows this sheet's estimate on a company-dated row the feed lacks (a full build only).
     rememberSheetEstimate(env, symbol, built.next, today, ctx, READ_AT.get(built));
-    ctx.waitUntil(caches.default.put(staleKey, new Response(JSON.stringify(s), { headers: { "Cache-Control": `public, max-age=${SHEET_STALE_TTL}`, "Content-Type": "application/json" } })).catch(() => {}));
+    if (!keepOld) ctx.waitUntil(caches.default.put(staleKey, new Response(JSON.stringify(s), { headers: { "Cache-Control": `public, max-age=${SHEET_STALE_TTL}`, "Content-Type": "application/json" } })).catch(() => {}));
   }
   const ttl = sheetTtl(data);
   ctx.waitUntil(caches.default.put(key, new Response(JSON.stringify(data), { headers: { "Cache-Control": `public, max-age=${ttl}`, "Content-Type": "application/json" } })).catch(() => {}));
@@ -2107,12 +2111,13 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   let nqUnread = false;
   if (nextE && isUsd(currency ?? "USD") && bareCompanyDated(nextE, today)) {
     let failed = false;
-    const day = await nasdaqDay(nextE.date, today, ctx).catch((e) => { failed = !/empty/.test(String((e as Error)?.message ?? e)); return null; });
+    // Review: an empty answer (no forecasts at all, or Nasdaq's 200 error shape) for a day within two weeks, the day this
+    // company itself announced, is no answer either. Further out, Nasdaq may not have listed the day yet.
+    const day = await nasdaqDay(nextE.date, today, ctx).catch((e) => { failed = !/empty/.test(String((e as Error)?.message ?? e)) || nextE.date <= addDays(today, 14); return null; });
     nqEst = day ? nasdaqEstimateFor(symbol, nextE, day.e, today) : null;
     if (failed) {
       nqEst = rememberedNasdaqEstimate(await sheetEstimates(env, ctx).catch(() => null), symbol, nextE, today);
       nqUnread = nqEst == null;
-      if (nqUnread) warnings.push(ESTIMATE_UNREACHED);
     }
     if (nqEst != null) nextE.epsEstimate = nqEst;
   }
