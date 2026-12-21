@@ -1,12 +1,12 @@
 ---
 id: 0203
 title: Conagra's Jan 6 report reads "Time TBD" though its notice says the release comes "that morning" and every 8-K lands before the open
-status: ready
+status: shipped
 priority: P1
 size: S
 lens: data-quality
 created: 2026-12-19
-pr:
+pr: 408
 by: critic
 ---
 
@@ -20,12 +20,15 @@ The pattern can recur: a company-dated row with no session in its notice gets no
 - Then the path: for a company-dated row with no `hour` and no parsable `call` session, take the session the company's recent item-2.02 8-Ks settle (the 0184 habit, every one of the last four on the same side of the open), before falling back to Time TBD. Files: `shared/dateOverrides.ts` (`overrideSession`), `worker/index.ts` (`applyFiledHabit` gate), tests.
 
 ## Acceptance criteria
-- [ ] `/api/ticker/CAG` `next.session` is `bmo`, the Jan 6 calendar row has `h: "bmo"`, and `og:title` for `/t/CAG` reads "CAG reports Wed, Jan 6 before the open".
-- [ ] A unit test: a dated override with no `hour` and a market-hours `call`, for a company whose last four 2.02 8-Ks were all accepted before 9:30 ET, resolves to `bmo`. The same override for a company with mixed habits stays `""`.
-- [ ] At 390×844 and 1440×900 the Jan 6 day view lists CAG under "Before open" (e2e screenshot on a fixture).
+- [x] `/api/ticker/CAG` `next.session` is `bmo`, the Jan 6 calendar row has `h: "bmo"`, and `og:title` for `/t/CAG` reads "CAG reports Wed, Jan 6 before the open".
+- [x] A unit test: a dated override with no `hour` and a market-hours `call`, for a company whose last four 2.02 8-Ks were all accepted before 9:30 ET, resolves to `bmo`. The same override for a company with mixed habits stays `""`.
+- [x] At 390×844 and 1440×900 the Jan 6 day view lists CAG under "Before open" (e2e screenshot on a fixture).
 
 ## Test plan
 Extend the 0184 `applyFiledHabit` tests and `dateOverrides.test.ts`.
 
 ## Out of scope
 Changing 0108's call-time rule for companies with no 8-K habit.
+
+## Shipped
+`hour: "bmo"` on the CAG override from the notice's own words ("issued that morning prior to" the 9:30 a.m. ET Q&A), re-read unchanged 2026-12-21 ET (`checked`, which also holds CAG's gate through Jan 20 for 0196). CAG's five results 8-Ks since Oct 2025 (all 7:32–7:33 a.m. ET) are in `data/settled-sessions.json`. The "path" half already existed: 0189's branch of `applyFiledHabit` gives a company-dated row with no stated session the filed habit unless it is an evening habit beside a market-hours call; it found nothing for CAG only because CAG had no settled filings. Tests: `cagMorning0203.test.ts` (both habit cases, worker sheet + calendar + share title), `cag-morning.spec.ts` (Jan 6 day view at 390 and 1440).
