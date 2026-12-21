@@ -223,13 +223,13 @@ export function flagClosed(events: EarningsEvent[]): EarningsEvent[] {
  *  An entry with both estimates null and an `at` is a "no estimate" reading: it fills nothing and keeps an older reading
  *  from bringing the number back until it ages out. */
 /** `cur`: the estimates' currency when it isn't the dollar (0135: TD, BNS in CAD), so they fill only a row in the same one. */
-export interface QuarterEstimate { date: string; quarter: number; year: number; epsE: number | null; revE: number | null; at?: number; cur?: string }
+export interface QuarterEstimate { date: string; quarter: number; year: number; epsE: number | null; revE: number | null; at?: number; cur?: string; /** 0191 bounce 1: `epsE` is Nasdaq's day-calendar consensus (the sheet's `estFrom`), so a sheet whose Nasdaq read fails can show it again. */ src?: "nq" }
 /** 0128: symbol → the estimate its latest full sheet showed for its company-dated report. */
 export type SheetEstimates = Record<string, QuarterEstimate>;
 /** How long after its date an entry is kept (an override keeps correcting the feed this long, EXPIRE_DAYS). */
 export const SHEET_ESTIMATE_KEEP_DAYS = EXPIRE_DAYS;
 
-interface SheetNext { date: string; quarter: number; year: number; epsE: number | null; revE: number | null; currency?: string; confirmed?: string; status?: string; overdue?: true; feedDay?: string; epsBasis?: string }
+interface SheetNext { date: string; quarter: number; year: number; epsE: number | null; revE: number | null; currency?: string; confirmed?: string; status?: string; overdue?: true; feedDay?: string; epsBasis?: string; estFrom?: string; estMissing?: string }
 
 /**
  * 0128: what a freshly built sheet says about its company-dated report's estimate, for the calendar to show the same
@@ -245,8 +245,17 @@ export function sheetEstimateOf(next: SheetNext | null | undefined): QuarterEsti
   if (next.epsE == null && next.revE == null) return null;
   const cur = next.currency ?? "USD";
   if (!/^[A-Z]{3}$/.test(cur)) return null;
-  return { date: next.date, quarter: next.quarter, year: next.year, epsE: next.epsE ?? null, revE: next.revE ?? null, ...(cur !== "USD" ? { cur } : {}) };
+  return { date: next.date, quarter: next.quarter, year: next.year, epsE: next.epsE ?? null, revE: next.revE ?? null, ...(cur !== "USD" ? { cur } : {}), ...(next.estFrom === "nasdaq" && next.epsE != null ? { src: "nq" as const } : {}) };
 }
+
+/**
+ * 0191 bounce 1: whether a built sheet's answer may be written to the document. A sheet whose estimate source couldn't
+ * be reached (`estMissing`) knows nothing about the estimate: writing its "—" would wipe the consensus another colo (or
+ * an earlier read) found, and every later sheet and calendar row would show "—" too.
+ */
+/** 0191 bounce 1: the sheet's warning when the only estimate source for a company-dated report couldn't be read. */
+export const ESTIMATE_UNREACHED = "Couldn't reach the estimate source: our data feed has no estimate for this report, and Nasdaq's calendar, where we read the consensus, didn't answer. The estimate shows “—” until it does.";
+export const sheetEstimateKnown = (next: SheetNext | null | undefined): boolean => !next?.estMissing;
 
 /**
  * 0128: the document with this symbol's latest answer and old entries pruned; the same object when nothing changed.
@@ -328,6 +337,19 @@ interface FeedRowLike { date: string; source?: unknown; epsEstimate?: number | n
 /** 0191: a company-dated `symbol=` row, today or ahead, with no figures and no estimate at all (the only kind Nasdaq's consensus fills). */
 export const bareCompanyDated = (row: FeedRowLike | null | undefined, today: string): boolean =>
   !!row && !!row.source && typeof row.date === "string" && row.date >= today && row.epsEstimate == null && row.revenueEstimate == null && row.epsActual == null && row.revenueActual == null;
+/**
+ * 0191 bounce 1: Nasdaq's consensus for this report as an earlier sheet read it (the 0128 document's `src: "nq"` entry for
+ * the same day and quarter), used when this request's Nasdaq read fails. Only for the same bare company-dated row the
+ * live read would fill, and only a dollar figure. null = none remembered.
+ */
+export function rememberedNasdaqEstimate(doc: SheetEstimates | null | undefined, symbol: string, row: FeedRowLike & { quarter?: number; year?: number }, today: string): number | null {
+  if (!bareCompanyDated(row, today)) return null;
+  const m = doc?.[symbol];
+  if (!m || m.src !== "nq" || m.cur || m.date !== row.date) return null;
+  if (row.quarter != null && m.quarter !== row.quarter) return null;
+  if (row.year != null && m.year !== row.year) return null;
+  return typeof m.epsE === "number" && Number.isFinite(m.epsE) ? m.epsE : null;
+}
 export function nasdaqEstimateFor(symbol: string, row: FeedRowLike, dayEps: Record<string, number> | null | undefined, today: string): number | null {
   if (!bareCompanyDated(row, today)) return null;
   const v = dayEps?.[symbol];

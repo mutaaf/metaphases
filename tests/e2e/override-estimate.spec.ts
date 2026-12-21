@@ -37,3 +37,30 @@ for (const [w, h] of [[390, 844], [1440, 900]] as const) {
     await expect(page.locator(".nc-stats")).not.toContainText("(Nasdaq)");
   });
 }
+
+// 0191 bounce 1: Nasdaq's day calendar couldn't be read and no earlier reading was remembered (`estMissing`): the sheet
+// says the source couldn't be reached, beside the "—", instead of a bare dash that reads as "no one covers this".
+for (const [w, h] of [[390, 844], [1440, 900]] as const) {
+  test(`KBH's sheet says the estimate source couldn't be reached (${w}×${h})`, async ({ page }) => {
+    await page.setViewportSize({ width: w, height: h });
+    const body = kbh();
+    body.next = { ...body.next, epsE: null, estMissing: "unreached" };
+    delete body.next.estFrom;
+    body.read = ["KB Home reports Q4 on Tuesday, Nov 10 after the close."];
+    await page.route("**/api/ticker/KBH", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify(body) }));
+    await page.goto("./t/KBH");
+    await expect(page.locator(".nc-stats div").first().locator("dd")).toHaveText("—");
+    await expect(page.getByTestId("nc-est-unreached")).toContainText("Couldn't reach the estimate source");
+    const over = await page.evaluate(() => Math.max(...[...document.querySelectorAll("[role=dialog]")].map((d) => d.scrollWidth - d.clientWidth), document.documentElement.scrollWidth - document.documentElement.clientWidth));
+    expect(over).toBeLessThanOrEqual(0);
+    await page.screenshot({ path: `test-results/0191b-kbh-unreached-${w}.png` });
+  });
+
+  test(`a sheet with an estimate never shows the unreached note (${w}×${h})`, async ({ page }) => {
+    await page.setViewportSize({ width: w, height: h });
+    await page.route("**/api/ticker/KBH", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify(kbh()) }));
+    await page.goto("./t/KBH");
+    await expect(page.locator(".nc-stats")).toContainText("$1.19");
+    await expect(page.getByTestId("nc-est-unreached")).toHaveCount(0);
+  });
+}

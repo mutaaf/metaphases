@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import overridesFile from "../../data/date-overrides.json" with { type: "json" };
 import universe from "../../data/universe.json" with { type: "json" };
-import { fillFromSheets, nasdaqEstimateFor, type DateOverrides } from "../../shared/dateOverrides";
+import { ESTIMATE_UNREACHED, fillFromSheets, nasdaqEstimateFor, rememberedNasdaqEstimate, sheetEstimateKnown, sheetEstimateOf, withSheetEstimate, type DateOverrides } from "../../shared/dateOverrides";
 import worker from "../../worker/index";
 
 // 0191 (critic 2026-12-17 19:00): KB Home announced its Q4 for Tue Dec 22 after the close (0187), and the grid lists it
@@ -155,5 +155,76 @@ describe("fillFromSheets with a Nasdaq-only entry (0191 review)", () => {
     const row = { s: "KBH", d: "2026-12-22", h: "amc" as const, q: 4, y: 2026, eE: null, eA: null, rE: 1.6e9, rA: null, t: 0 as const, o: "https://example.com" };
     const out = fillFromSheets([row], { KBH: { date: "2026-12-22", quarter: 4, year: 2026, epsE: 1.19, revE: null } });
     expect(out[0]).toMatchObject({ eE: 1.19, rE: 1.6e9 });
+  });
+});
+
+// 0191 bounce 1 (critic 2026-12-19 19:00, still open 12-20): on production Nasdaq's day calendar fails from Cloudflare for
+// hours (every day in /api/calendar reads "unchecked"), so KBH's sheet showed a bare "—" three days running. A failed read
+// now (1) takes the consensus an earlier sheet read (the 0128 document, shared through KV), (2) with none, says the source
+// couldn't be reached (`estMissing`, a warning) instead of a bare "—", and (3) never writes that "—" over a good reading.
+describe("KB Home when Nasdaq's day calendar fails (0191 bounce 1)", () => {
+  const kvStore = new Map<string, string>();
+  const kvEnv = () => ({ ...env, SUPPORT: { get: async (k: string) => kvStore.get(k) ?? null, put: async (k: string, v: string) => void kvStore.set(k, v), list: async () => ({ keys: [] }), delete: async () => {} } });
+  const getWith = async (path: string, e: any) => {
+    const r = await worker.fetch(new Request(`https://mutaafaziz.com/metaphases${path}`), e, ctx);
+    await Promise.all(pending); pending = [];
+    return r.json() as Promise<any>;
+  };
+  beforeEach(() => kvStore.clear());
+
+  it("failing with nothing remembered: the estimate is unknown and the sheet says the source couldn't be reached", async () => {
+    dayCalendar = () => new Response("oops", { status: 503 });
+    const r = await get("/api/ticker/KBH");
+    expect(r.next).toMatchObject({ date: "2026-12-22", epsE: null, revE: null, estMissing: "unreached" });
+    expect(r.next.estFrom).toBeUndefined();
+    expect(r.warnings).toContain(ESTIMATE_UNREACHED);
+    expect(ESTIMATE_UNREACHED).toMatch(/^Couldn't reach the estimate source/);
+  });
+
+  it("Nasdaq answering without KBH is not a failure: no warning, no estMissing (the estimate is simply unknown)", async () => {
+    dayCalendar = () => new Response(JSON.stringify(nqDay([{ symbol: "PAYX", epsForecast: "$1.30" }])));
+    const r = await get("/api/ticker/KBH");
+    expect(r.next.epsE).toBeNull();
+    expect(r.next.estMissing).toBeUndefined();
+    expect(r.warnings).not.toContain(ESTIMATE_UNREACHED);
+  });
+
+  it("another colo read $1.19 earlier: a colo whose Nasdaq read fails shows it, marked as Nasdaq's, and so does its calendar", async () => {
+    const e = kvEnv();
+    expect((await getWith("/api/ticker/KBH", e)).next).toMatchObject({ epsE: 1.19, estFrom: "nasdaq" });
+    expect(JSON.parse(kvStore.get("sest:v1")!).KBH).toMatchObject({ date: "2026-12-22", epsE: 1.19, src: "nq" });
+    (globalThis as any).caches = { default: new MemCache() }; // another colo
+    dayCalendar = () => new Response("oops", { status: 503 });
+    const r = await getWith("/api/ticker/KBH", e);
+    expect(r.next).toMatchObject({ date: "2026-12-22", epsE: 1.19, revE: null, estFrom: "nasdaq" });
+    expect(r.next.estMissing).toBeUndefined();
+    expect(r.warnings).not.toContain(ESTIMATE_UNREACHED);
+    const cal = await getWith("/api/calendar?from=2026-12-21&to=2026-12-23", e);
+    expect(cal.events.find((x: any) => x.s === "KBH")).toMatchObject({ eE: 1.19 });
+  });
+
+  it("a failed read never wipes the reading: the same colo, Nasdaq's day copy gone and Nasdaq down, still shows $1.19", async () => {
+    expect((await get("/api/ticker/KBH")).next.epsE).toBe(1.19);
+    const store = ((globalThis as any).caches.default as MemCache).store;
+    for (const k of [...store.keys()]) if (decodeURIComponent(k).includes("nq:cal:") || decodeURIComponent(k).includes("ticker")) store.delete(k);
+    dayCalendar = () => new Response("oops", { status: 503 });
+    const r = await get("/api/ticker/KBH");
+    expect(r.next).toMatchObject({ epsE: 1.19, estFrom: "nasdaq" });
+  });
+
+  it("the document: an unreached sheet writes nothing, a Nasdaq reading is tagged, and only the same report's tag is reused", () => {
+    const next = { date: "2026-12-22", quarter: 4, year: 2026, epsE: null, revE: null, currency: "USD", confirmed: "https://example.com/kbh" };
+    expect(sheetEstimateKnown({ ...next, estMissing: "unreached" })).toBe(false);
+    expect(sheetEstimateKnown(next)).toBe(true);
+    expect(sheetEstimateOf({ ...next, epsE: 1.19, estFrom: "nasdaq" })).toMatchObject({ epsE: 1.19, src: "nq" });
+    expect(sheetEstimateOf({ ...next, epsE: 1.2992, revE: 1.6e9 })?.src).toBeUndefined();
+    const doc = withSheetEstimate({}, "KBH", sheetEstimateOf({ ...next, epsE: 1.19, estFrom: "nasdaq" }), TODAY, "2026-12-22", 1);
+    const row = { date: "2026-12-22", quarter: 4, year: 2026, source: "https://example.com/kbh", epsEstimate: null, revenueEstimate: null, epsActual: null, revenueActual: null };
+    expect(rememberedNasdaqEstimate(doc, "KBH", row, TODAY)).toBe(1.19);
+    expect(rememberedNasdaqEstimate(doc, "KBH", { ...row, date: "2026-12-23" }, TODAY)).toBeNull();
+    expect(rememberedNasdaqEstimate(doc, "KBH", { ...row, quarter: 1, year: 2027 }, TODAY)).toBeNull();
+    expect(rememberedNasdaqEstimate(doc, "KBH", { ...row, epsEstimate: 1.1 }, TODAY)).toBeNull();
+    expect(rememberedNasdaqEstimate({ KBH: { ...doc.KBH, src: undefined } }, "KBH", row, TODAY)).toBeNull(); // a feed figure isn't Nasdaq's
+    expect(rememberedNasdaqEstimate({ KBH: { ...doc.KBH, cur: "CAD" } }, "KBH", row, TODAY)).toBeNull();
   });
 });
