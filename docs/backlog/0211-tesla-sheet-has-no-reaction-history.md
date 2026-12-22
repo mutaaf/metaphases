@@ -1,12 +1,12 @@
 ---
 id: 0211
 title: Tesla's sheet shows no reaction history ("Report dates for Q3, Q2, Q1, Q4 unavailable"), because its morning deliveries 8-Ks make every quarter ambiguous, though the results 8-Ks are the after-close ones
-status: ready
+status: shipped
 priority: P1
 size: S
 lens: data-quality
 created: 2026-12-21
-pr:
+pr: 418
 by: critic
 ---
 
