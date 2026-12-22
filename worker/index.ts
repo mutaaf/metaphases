@@ -65,7 +65,7 @@ import { nasdaqFillRows, nasdaqListsDay } from "../shared/nasdaqFill";
 import { FEED_ACTUAL_MAX, feedQuarterFor, wantsFeedActual, withFeedActual } from "../shared/feedActual";
 import settledDaysFile from "../data/settled-days.json" with { type: "json" };
 import reportDatesFile from "../data/report-dates.json" with { type: "json" };
-import { dateQuarters, type ReportDatesFile } from "../shared/pastDates";
+import { dateQuarters, settledAnchor, type ReportDatesFile } from "../shared/pastDates";
 import sameQuarterFile from "../data/same-quarter.json" with { type: "json" };
 import { earlyProjection, earlyRow, fileCurrent, nextPeriod, sameQuarterOf, withoutEarly, type SameQuarterFile } from "../shared/sameQuarter";
 import estSnapshotsFile from "../data/est-snapshots.json" with { type: "json" };
@@ -2395,7 +2395,11 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     const undated: string[] = [], untimed: string[] = [], periods: string[] = [];
     // Bounce 1: aligned by order from the calendar's last report (or the newest known day), never by the feed's `period`.
     const feedRows = surprises.slice(0, 4);
-    const pds = dateQuarters(symbol, feedRows, dateSrc, today, { last: lastIn ? { date: lastE.date, quarter: lastE.quarter, year: lastE.year, epsActual: lastE.epsActual } : null, next: nextE ? { date: nextE.date, quarter: nextE.quarter, year: nextE.year } : null });
+    let pds = dateQuarters(symbol, feedRows, dateSrc, today, { last: lastIn ? { date: lastE.date, quarter: lastE.quarter, year: lastE.year, epsActual: lastE.epsActual } : null, next: nextE ? { date: nextE.date, quarter: nextE.quarter, year: nextE.year } : null });
+    // 0206: with no calendar report to anchor on (HD: its last report is past the feed's month, its next not listed yet),
+    // our own committed report day with its actual anchors the chain instead.
+    const own = !lastIn && pds.every((x) => !x) ? settledAnchor(symbol, SETTLED_DAYS, today) : null;
+    if (own) pds = dateQuarters(symbol, feedRows, dateSrc, today, { last: own });
     for (const [fi, f] of feedRows.entries()) {
       if (lastIn && lastE.quarter === f.quarter && lastE.year === f.year) continue;
       // 0053: never the feed's fiscal year ("Q3 2027" for a quarter HD calls fiscal 2026), and Finnhub's `period` is a

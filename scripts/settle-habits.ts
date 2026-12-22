@@ -17,7 +17,7 @@
 // Run: npm run settle:habits [-- --only UNH,PFE] [-- --dry] [-- --limit 50] [-- --dates-only]
 // SEC asks automated clients for a User-Agent with a contact: set SEC_UA="name contact@domain" (a generic default is used).
 import { readFileSync, writeFileSync } from "node:fs";
-import { HABIT_FILINGS, filingsHabit, eveningFiling, formatSettled, lateFiling, morningRelease, plainText, releaseCallTime, releaseDateline, releaseDocument, resultsFilings, settledEntry, type MorningRelease, type ResultsFiling } from "../shared/edgarHabits";
+import { HABIT_FILINGS, SIDE_FILING_DAYS, filingsHabit, preliminaryOnly, sideFiling, resultsFilingsAcross, eveningFiling, formatSettled, lateFiling, morningRelease, plainText, releaseCallTime, releaseDateline, releaseDocument, settledEntry, type MorningRelease, type ResultsFiling } from "../shared/edgarHabits";
 import { validateSettled, type SettledSession, type SettledSessions } from "../shared/settledSessions";
 import { validateReportDates, type FiledReport, type ReportDatesFile } from "../shared/pastDates";
 
@@ -26,6 +26,10 @@ const UNIVERSE = new URL("../data/universe.json", import.meta.url);
 const DATES = new URL("../data/report-dates.json", import.meta.url);
 /** Results 8-Ks kept per company: four quarters plus room for a non-results 2.02 filing (Tesla's deliveries). */
 const REPORT_DATE_FILINGS = 6;
+/** 0206: companies that moved under a new holding company file under a new CIK; their earlier results sit under the old
+ *  one (EDGAR's submissions file names no predecessor, so this is a curated list). */
+const PREDECESSOR_CIK: Record<string, number[]> = { XOM: [34088] };
+
 const arg = (k: string) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : undefined; };
 const flag = (k: string) => process.argv.includes(`--${k}`);
 const UA = process.env.SEC_UA ?? "metaphases-settle-habits admin@example.com";
@@ -73,17 +77,46 @@ const dates: Record<string, FiledReport[]> = { ...datesFile.dates };
 for (const sym of symbols) {
   const cik = cikOf.get(sym) ?? cikOf.get(sym.replace(".", "-"));
   if (!cik) { report.push(`${sym}\t—\tno SEC CIK (foreign filer or renamed)`); continue; }
-  const sub = await sec(`https://data.sec.gov/submissions/CIK${String(cik).padStart(10, "0")}.json`);
-  const subJson = sub ? await sub.json().catch(() => { failed++; return null; }) : null;
-  const recent = subJson ? resultsFilings(subJson, today, REPORT_DATE_FILINGS) : [];
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const subs: { cik: number; submissions: any }[] = [];
+  for (const c of [cik, ...(PREDECESSOR_CIK[sym] ?? [])]) {
+    const sub = await sec(`https://data.sec.gov/submissions/CIK${String(c).padStart(10, "0")}.json`);
+    const subJson = sub ? await sub.json().catch(() => { failed++; return null; }) : null;
+    if (subJson) subs.push({ cik: c, submissions: subJson });
+  }
+  const filerOf = new Map<string, number>();
+  const candidates = resultsFilingsAcross(subs, today, REPORT_DATE_FILINGS + 2);
+  for (const f of candidates) filerOf.set(f.filing, f.cik);
+  const at = (f: ResultsFiling) => filerOf.get(f.filing) ?? cik;
   const releaseText = async (f: ResultsFiling): Promise<string | undefined> => {
-    const idx = await sec(`https://www.sec.gov/Archives/edgar/data/${cik}/${f.filing.replace(/-/g, "")}/index.json`);
+    const idx = await sec(`https://www.sec.gov/Archives/edgar/data/${at(f)}/${f.filing.replace(/-/g, "")}/index.json`);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const names: string[] = idx ? ((await idx.json().catch(() => null)) as any)?.directory?.item?.map((x: any) => String(x.name)) ?? [] : [];
     const doc = releaseDocument(names, f.primaryDocument);
-    const html = doc ? await sec(`https://www.sec.gov/Archives/edgar/data/${cik}/${f.filing.replace(/-/g, "")}/${doc}`) : null;
+    const html = doc ? await sec(`https://www.sec.gov/Archives/edgar/data/${at(f)}/${f.filing.replace(/-/g, "")}/${doc}`) : null;
     return html ? plainText(await html.text()) : undefined;
   };
+  // 0206: of two 2.02s closer than a quarter, drop the side filing (`sideFiling`: a preliminary one beside the release, or
+  // a deal 8-K beside plain results, as Nike's Jun 23 CFO 8-K a week before its Jun 30 results). A pair it can't
+  // tell apart stays, and the sheet leaves that stretch undated.
+  const dn = (d: string) => Date.parse(`${d}T00:00:00Z`) / 86_400_000;
+  const prelim = new Map<string, boolean>();
+  const isPrelim = async (f: ResultsFiling) => {
+    if (!prelim.has(f.filing)) {
+      const doc = f.primaryDocument ? await sec(`https://www.sec.gov/Archives/edgar/data/${at(f)}/${f.filing.replace(/-/g, "")}/${f.primaryDocument}`) : null;
+      prelim.set(f.filing, doc ? preliminaryOnly(plainText(await doc.text())) : false);
+    }
+    return prelim.get(f.filing)!;
+  };
+  const dropped = new Set<string>();
+  for (let i = 0; i + 1 < candidates.length; i++) {
+    const a = candidates[i], b = candidates[i + 1];
+    if (dn(a.day) - dn(b.day) >= SIDE_FILING_DAYS) continue;
+    const [pa, pb] = [await isPrelim(a), await isPrelim(b)];
+    const side = sideFiling(a, b, pa, pb);
+    if (side && !dropped.has(side.filing)) { dropped.add(side.filing); report.push(`${sym}\t${side.day}\tside 2.02 dropped (${pa !== pb ? "preliminary" : "deal 8-K, item 1.01"}: ${side.filing})`); }
+  }
+  const recent: ResultsFiling[] = candidates.filter((f) => !dropped.has(f.filing)).slice(0, REPORT_DATE_FILINGS).map(({ cik: _c, agreement: _a, ...f }) => f);
   // 0210: each late filing's release, read once (the dates file and the habit both use it). In --dates-only, a late
   // filing keeps the session the last full run stored for the same accession.
   const morning = new Map<string, MorningRelease>();
@@ -95,7 +128,7 @@ for (const sym of symbols) {
     texts.set(f.filing, t);
     const m = t ? morningRelease(f, t) : undefined;
     // Review: only what the settled-sessions gate accepts too (a holiday gap it rejects stores nothing either).
-    if (m && settledEntry(cik, f, undefined, m)) morning.set(f.filing, m);
+    if (m && settledEntry(at(f), f, undefined, m)) morning.set(f.filing, m);
   }
   if (recent.length) dates[sym] = recent.map((f): FiledReport => {
     // A release we couldn't read this run (or --dates-only) keeps the session the last run stored for that 8-K.
@@ -115,7 +148,7 @@ for (const sym of symbols) {
       const t = texts.has(f.filing) ? texts.get(f.filing) : await releaseText(f);
       call = t ? releaseCallTime(t, f.day) : undefined;
     }
-    entries.push(settledEntry(cik, f, call, m));
+    entries.push(settledEntry(at(f), f, call, m));
   }
   const habit = filingsHabit(entries);
   const times = filings.map((f, i) => `${entries[i]?.date ?? f.day} ${hhmm(f.min)}${entries[i] ? ` ${entries[i]!.hour}` : ""}`).join(", ");
