@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker, { shareMeta } from "../../worker/index";
-import { filedCadence, skippedQuarter, undatedQuarter, unlistedQuarter } from "../../shared/pending";
+import { filedCadence, filedQuarterly, skippedQuarter, undatedQuarter, unlistedQuarter } from "../../shared/pending";
 import { activeChange } from "../../shared/fiscalChange";
 import reportDates from "../../data/report-dates.json" with { type: "json" };
 import fiscal from "../../data/fiscal-changes.json" with { type: "json" };
@@ -41,14 +41,20 @@ describe("filedCadence", () => {
     expect(unlistedQuarter({ quarter: 3, year: 2026 }, c, TODAY, "2026-09-30")).toEqual({ quarter: 4, year: 2026 });
     expect(unlistedQuarter({ quarter: 4, year: 2026 }, c, TODAY)).toEqual({ quarter: 1, year: 2027 });
   });
+  it("review: non-results 8-Ks (LCID's deliveries, BR's December filing) are no quarterly cadence", () => {
+    expect(filedQuarterly(filedCadence(FILED.LCID, TODAY))).toBe(false);
+    expect(filedQuarterly(filedCadence(FILED.BR, TODAY))).toBe(false);
+    expect(filedQuarterly(filedCadence(FILED.RTX, TODAY))).toBe(true);
+  });
   it("every universe company with a quarterly 8-K history: a feed next two quarters on is caught, and no row at all names the next quarter", () => {
     const missed: string[] = [];
     for (const [s, rows] of Object.entries(FILED)) {
       if (activeChange(fiscal as any, s, TODAY)) continue; // 0163: a fiscal-year change has its own note
       const c = filedCadence(rows, TODAY);
-      if (c.length < 2) continue;
-      const gap = (Date.parse(c[0]) - Date.parse(c[1])) / 864e5;
-      if (gap < 30 || gap > 115) continue; // not a quarterly reporter: the guard can't tell
+      if (!filedQuarterly(c)) continue; // not read as a cadence at all (review): never a false skip either
+      // Right after a long fiscal-Q4 step (NDSN: Aug 19 → Dec 15, 118 days) 0038's guard can't tell the cadence, with Nasdaq's
+      // dates as with these: it stays quiet rather than guess (and its next report is a normal ~90 days on).
+      if ((Date.parse(c[0]) - Date.parse(c[1])) / 864e5 > 115) continue;
       // The RTX shape: the feed's next row is two quarters after the newest report.
       const far = new Date(Date.parse(c[0] + "T12:00:00Z") + 182 * 864e5).toISOString().slice(0, 10);
       if (!skippedQuarter({ date: far, quarter: 1, year: 2027 }, c)) missed.push(`${s} skip`);
@@ -128,10 +134,42 @@ describe("/api/ticker with Nasdaq down (0214)", () => {
     const r = await get("/api/ticker/HD");
     expect(r.next).toMatchObject({ undated: true, date: "", around: "late February" });
   });
+  it("review: a file behind the feed (its newest reported quarter ended after the file's newest filing) is not the cadence", async () => {
+    // RTX reported its December quarter (Jan 27) and the feed has it; the committed file still ends Oct 20.
+    vi.setSystemTime(new Date("2027-02-20T15:00:00Z"));
+    SURPRISES.unshift({ period: "2026-12-31", quarter: 4, year: 2026, estimate: 1.5, actual: 1.6, surprisePercent: 7 });
+    try {
+      const r = await get("/api/ticker/RTX");
+      expect(r.next?.overdue).toBeUndefined();
+      expect(r.next?.undated).toBeUndefined();
+      expect(r.read.join(" ")).not.toContain("no results are in our data yet");
+    } finally { SURPRISES.shift(); }
+  });
+  it("review: LCID (delivery 8-Ks) with no feed row says nothing invented", async () => {
+    FEED = [];
+    const r = await get("/api/ticker/LCID");
+    expect(r.next?.undated).toBeUndefined();
+    expect(r.next?.overdue).toBeUndefined();
+  });
   it("a feed that lists the December quarter keeps it, dated", async () => {
     FEED = [{ ...FEED[0], date: "2027-01-26", quarter: 4, year: 2026 }, FEED[0]];
     const r = await get("/api/ticker/RTX");
     expect(r.next).toMatchObject({ quarter: 4, year: 2026, date: "2027-01-26" });
     expect(r.next.undated).toBeUndefined();
+  });
+});
+
+describe("/api/ticker with Nasdaq up and no feed row (0214)", () => {
+  it("GLW: Nasdaq's own dates give the same undated December quarter", async () => {
+    FEED = [];
+    const rows = [["Sep 2026", "10/27/2026"], ["Jun 2026", "7/28/2026"], ["Mar 2026", "4/28/2026"], ["Dec 2025", "1/28/2026"]].map(([fiscalQtrEnd, dateReported]) => ({ fiscalQtrEnd, dateReported, eps: 0.9, consensusForecast: "0.85", percentageSurprise: "5" }));
+    const prev = (globalThis as any).fetch;
+    vi.stubGlobal("fetch", vi.fn(async (u: string) => {
+      const url = new URL(u);
+      if (url.hostname === "api.nasdaq.com" && url.pathname.includes("earnings-surprise")) return new Response(JSON.stringify({ data: { earningsSurpriseTable: { rows } } }));
+      return prev(u);
+    }));
+    const r = await get("/api/ticker/GLW");
+    expect(r.next).toMatchObject({ quarter: 4, year: 2026, date: "", undated: true, around: "late January", lastYear: "2026-01-28" });
   });
 });

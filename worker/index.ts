@@ -46,7 +46,7 @@ import { parseWatchShare, WATCH_SHARE_LOOKUP, watchShareText, type ShareNext } f
 import { dayCardData, dayCardInRange, dayCardSvg, dayLabel, isRealDay, SHARE_DAY } from "../shared/dayCard";
 import { unconfirmedRow } from "../shared/closedRows";
 import { periodEndOf, periodWords } from "../shared/quarterLabel";
-import { alreadyReported, daysApart, isDated, lookbackDays, LOOKBACK_DAYS, tickerShareTitle, tradingDaysSince, nqDate, passedQuarter, SAME_REPORT_AFTER, skippedQuarter, undatedQuarter, filedCadence, unlistedQuarter } from "../shared/pending";
+import { alreadyReported, daysApart, isDated, lookbackDays, LOOKBACK_DAYS, tickerShareTitle, tradingDaysSince, nqDate, passedQuarter, SAME_REPORT_AFTER, skippedQuarter, undatedQuarter, filedCadence, unlistedQuarter, filedQuarterly, FILED_FRESH_DAYS } from "../shared/pending";
 import { beatRecord, estWord, JUST_DAYS, pendingLine, reportedCard, reportedLine, recordLine, reportOutcome, sessionPassed, surprisePct, tickerShareDesc, type DayRow, type Outcome } from "../shared/reported";
 import { holdUnchecked, settleContested, shownSession } from "../shared/contestedTime";
 import { applyLeads, leadFor, LEAD_MEMO_DAYS, nasdaqSessionLeads, noteLead, type SessionLeads } from "../shared/sessionLead";
@@ -2070,8 +2070,14 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   // 0214: with Nasdaq's dates missing, the company's own results 8-Ks (data/report-dates.json) give the cadence, so a skipped
   // quarter is still caught (RTX: the feed's next is April's Q1; its December quarter is due late January). Never when the
   // feed holds a report newer than the committed file's newest (a stale file would call that quarter skipped).
-  const filedDays = reportedDates.length >= 2 ? [] : filedCadence(REPORT_DATES.dates?.[symbol] as any, today);
-  const cadence = reportedDates.length >= 2 || (lastE && (lastE.epsActual != null || lastE.revenueActual != null) && filedDays[0] && lastE.date > addDays(filedDays[0], 3)) ? reportedDates : filedDays;
+  // Review: only a fresh file, only a quarterly filed cadence (filedQuarterly), and never when the feed's newest reported quarter
+  // ended after the file's newest filing (the file is behind a report the feed already has).
+  const filedRaw = reportedDates.length >= 2 || !REPORT_DATES.asOf || daysApart(REPORT_DATES.asOf, today) > FILED_FRESH_DAYS ? [] : filedCadence(REPORT_DATES.dates?.[symbol] as any, today);
+  const filedDays = filedQuarterly(filedRaw) ? filedRaw : [];
+  const fileBehind = !!filedDays[0] && ((!!lastE && (lastE.epsActual != null || lastE.revenueActual != null) && lastE.date > addDays(filedDays[0], 3))
+    || listOf(surprises).some((f: any) => typeof f?.period === "string" && f.period.slice(0, 10) >= filedDays[0]));
+  const fromFiled = reportedDates.length < 2 && !fileBehind && filedDays.length > 0;
+  const cadence = fromFiled ? filedDays : reportedDates;
   // 0078: no future feed row at all (the quarter's projected day passed and `symbol=` dropped it): the newest cached
   // row after the last report is the quarter still to come, so the sheet never goes blank before Nasdaq's day.
   const orphan = !nextE && cadence.length >= 2 ? await newestRow(symbol, lookbackDays(today, addDays(cadence[0], 30))) : null;
@@ -2236,7 +2242,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   const skipListed = (!!nextE || !!feedless) && !!nqWin?.idx?.[symbol]?.some((l) => l.d > (cadence[0] ?? "") && (l.d > today || (l.d === today && !sessionPassed(l.h, nowMin))) && (!nextE || l.d < nextE.date));
   // Review: only a warm window can say so (the ticker path never builds one), so a cold colo still goes quiet in the lag window.
   const undatedSkip = (skip || feedless) && !nextE?.source && !skipRow && !pending && !companyDated && !skipContested && !reported && !duePending && !checking
-    ? undatedQuarter(skip ?? feedless, cadence, today, sameQ?.d, skipListed) : null;
+    ? ((u) => (fromFiled && u && !u.lastYear ? null : u))(undatedQuarter(skip ?? feedless, cadence, today, sameQ?.d, skipListed)) : null; // review: filed days alone never date a habit-less expectation
   // 0185: an early projection (below, before the report-day states) is the next report with no date.
   const early = !undatedSkip && !reported && !duePending && !checking ? earlyNext ?? earlySkip : null;
   const earlyOf = !early ? null : earlyNext ? { quarter: nextE!.quarter, year: nextE!.year } : { quarter: skip!.quarter, year: skip!.year };

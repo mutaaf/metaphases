@@ -112,6 +112,12 @@ export function filedCadence(filed: ReadonlyArray<readonly [string, ...unknown[]
   return out.sort().reverse();
 }
 
+/** 0214 review: the filed days read as a quarterly cadence only when the two newest steps are each 60–130 days (a fiscal Q4
+ *  runs to ~128). Other item 2.02 8-Ks (LCID's deliveries 35 days apart, BR's December filing) never pass as reports. */
+export const filedQuarterly = (c: string[]) => c.length >= 3 && [daysApart(c[1], c[0]), daysApart(c[2], c[1])].every((g) => g >= 60 && g <= 130);
+/** 0214 review: the committed 8-K file is trusted as the cadence only while this fresh (it is refreshed offline). */
+export const FILED_FRESH_DAYS = 45;
+
 /**
  * 0214: the quarter after the company's newest report when the feed lists no row for the company at all (GLW, AFL, HD, LOW in
  * late December: no `next`, so nothing was said about the report due in January or February). `newest` is the fiscal quarter
