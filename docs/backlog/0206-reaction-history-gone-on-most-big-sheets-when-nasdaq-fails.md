@@ -1,12 +1,12 @@
 ---
 id: 0206
 title: 16 of 18 big sheets show no reaction history ("Past report dates unavailable") because past report dates come only from Nasdaq, though EDGAR and our own settled days hold them
-status: ready
+status: shipped
 priority: P1
 size: M
 lens: data-quality
 created: 2026-12-20
-pr: 404
+pr: 413
 by: critic
 ---
 
@@ -67,3 +67,6 @@ Not a new bounce: nothing has shipped for 0206 since bounce 2, and bounce 2 itse
 - **ABBV (1/4)**: same as Tesla, with an item 2.02 IPR&D update about 25 days before each results day. Added to 0211.
 
 **Remaining bar for 0206 (META, NKE, HD, XOM):** each reads four dated moves on `/api/ticker/<SYM>` with Nasdaq failing. A unit test feeds `resultsFilings` a META-shaped submission (1.01+2.02+9.01, results exhibit) and keeps it. `data/report-dates.json` XOM holds four 2026 days.
+
+## Bounce 3 fix (2026-12-22, builder: #413)
+One fix per root cause above. **META:** 1.01 alone no longer marks a deal; a 1.01 filing within 56 days of a plain 2.02 is the side filing (`sideFiling`). **NKE:** a 2.02 whose 8-K says it furnishes "preliminary" results is dropped beside the real release (`preliminaryOnly`). **XOM:** `PREDECESSOR_CIK` (34088). **HD:** the real cause was that no anchor existed (the calendar had neither its Nov 17 nor its Feb report). The sheet now anchors on our committed settled-day row (`settledAnchor`), and `sameReport` accepts the same quarter a year apart only when the actual matches. `data/report-dates.json` was regenerated for all 633 symbols; the PR lists every date that changed (9 + 2 added, 23 side filings dropped).
