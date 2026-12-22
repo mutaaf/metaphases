@@ -101,7 +101,14 @@ const followsOn = (next: NextReport, f: FeedQuarter) => {
 };
 const sameReport = (a: CalendarAnchor, f: FeedQuarter) => {
   // Review: two known quarters decide it; an equal EPS (flat quarter on quarter) never overrides them.
-  if (a.quarter != null && f.quarter != null) return a.quarter === f.quarter && a.year === f.year;
+  // 0206: except that the calendar and `stock/earnings` can label an offset fiscal year a year apart (the calendar's
+  // HD Nov 17 row is "Q3 2027"): the same quarter number a year apart is the same report only when the actual matches too.
+  if (a.quarter != null && f.quarter != null) {
+    if (a.quarter !== f.quarter) return false;
+    if (a.year === f.year) return true;
+    const ay = num(a.year), fy = num(f.year), x = num(a.epsActual), y = num(f.actual);
+    return ay != null && fy != null && Math.abs(ay - fy) === 1 && x != null && y != null && Math.abs(x - y) < 0.006;
+  }
   const x = num(a.epsActual), y = num(f.actual);
   return x != null && y != null && Math.abs(x - y) < 0.006;
 };
@@ -151,6 +158,21 @@ export function dateQuarters(sym: string, rows: FeedQuarter[], src: Sources, tod
     out[i] = { ...d };
   }
   return out;
+}
+
+/**
+ * 0206: our own newest committed report for `sym` before `today` (a `data/settled-days.json` row with its actual in), as
+ * an anchor for `dateQuarters` when the calendar has neither a past report nor the next one for the symbol (Home Depot on
+ * Dec 21: Finnhub's symbol calendar lists future dates only, and its Feb report isn't listed yet).
+ */
+export function settledAnchor(sym: string, days: SettledDaysFile | null | undefined, today: string): CalendarAnchor | null {
+  let best: CalendarAnchor | null = null;
+  for (const [day, rows] of Object.entries(days?.days ?? {})) {
+    if (!ISO.test(day) || day >= today || (best && day <= best.date)) continue;
+    const r = rows?.find((x) => x.s === sym && typeof x.eA === "number");
+    if (r) best = { date: day, quarter: r.q, year: r.y, epsActual: r.eA };
+  }
+  return best;
 }
 
 /** Gate for the committed file: problems as "SYM: message". */

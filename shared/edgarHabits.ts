@@ -23,6 +23,9 @@ export interface ResultsFiling {
   primaryDocument: string;
   /** 0210: EDGAR's `filingDate`. A filing accepted after 5:30 p.m. ET is dated (and disseminated) the next business day. */
   filed?: string;
+  /** 0206: the 8-K also carries item 1.01 (a material agreement): Meta's results with its charter agreement, or a deal
+   *  8-K with preliminary figures (GameStop Aug 31, Plug Jul 13). See `sideFiling`. */
+  agreement?: true;
 }
 
 const dayNum = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 86_400_000;
@@ -30,8 +33,10 @@ const dayNum = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.sl
 /** EDGAR's "2026-11-02T21:30:23.000Z" as the file's "2026-11-02T21:30:23Z". */
 export const normAccepted = (s: string): string => s.replace(/\.\d+Z$/, "Z");
 
-/** 8-K items that mark a deal, spin-off or delisting filing that merely carries item 2.02 along. */
-const TRANSACTION_ITEMS = new Set(["1.01", "1.02", "2.01", "3.01", "3.03"]);
+/** 8-K items that mark a deal, spin-off or delisting filing that merely carries item 2.02 along. 0206: not 1.01 on its
+ *  own (a material agreement): Meta's Oct 21 results 8-K (1.01,2.02,8.01,9.01, ex. 99.1 "Meta Reports Third Quarter 2026
+ *  Results") carried its Class C charter agreement. Honeywell's spin still drops on 2.01. */
+const TRANSACTION_ITEMS = new Set(["1.02", "2.01", "3.01", "3.03"]);
 
 /**
  * The newest `n` (default `HABIT_FILINGS`) results 8-Ks (form 8-K, item 2.02; never an 8-K/A, which re-files an old release) accepted
@@ -55,9 +60,57 @@ export function resultsFilings(submissions: any, today: string, n: number = HABI
     const have = byDay.get(day);
     if (have && have.accepted <= accepted) continue;
     const filed = String(r.filingDate?.[i] ?? "");
-    byDay.set(day, { filing: String(r.accessionNumber[i]), accepted, day, min, primaryDocument: String(r.primaryDocument?.[i] ?? ""), ...(/^\d{4}-\d{2}-\d{2}$/.test(filed) ? { filed } : {}) });
+    byDay.set(day, { filing: String(r.accessionNumber[i]), accepted, day, min, primaryDocument: String(r.primaryDocument?.[i] ?? ""), ...(/^\d{4}-\d{2}-\d{2}$/.test(filed) ? { filed } : {}), ...(items.includes("1.01") ? { agreement: true as const } : {}) });
   }
   return [...byDay.values()].sort((a, b) => b.day.localeCompare(a.day)).slice(0, n);
+}
+
+/**
+ * 0206: the newest `n` results 8-Ks across several submissions files: a company that moved under a new holding company
+ * (Exxon: ExxonMobil Holdings Corp, CIK 2115436, since mid-2026) filed its earlier results under the predecessor's CIK
+ * (34088). One per New York day, the earliest; newest first. Each filing keeps the CIK it was filed under.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function resultsFilingsAcross(subs: { cik: number; submissions: any }[], today: string, n: number = HABIT_FILINGS): (ResultsFiling & { cik: number })[] {
+  const byDay = new Map<string, ResultsFiling & { cik: number }>();
+  for (const { cik, submissions } of subs) {
+    for (const f of resultsFilings(submissions, today, Number.MAX_SAFE_INTEGER)) {
+      const have = byDay.get(f.day);
+      if (!have || f.accepted < have.accepted) byDay.set(f.day, { ...f, cik });
+    }
+  }
+  return [...byDay.values()].sort((a, b) => b.day.localeCompare(a.day)).slice(0, n);
+}
+
+/**
+ * 0206: an 8-K whose item 2.02 says it furnishes only *preliminary* or *expected* results ahead of the release (Nike's
+ * Jun 23 CFO-transition 8-K: "certain preliminary information regarding its expected financial results for the fiscal
+ * quarter ended May 31"; the results came Jun 30). `text` is the 8-K's primary document as plain text; only the item 2.02
+ * paragraph's first sentence decides. The script only asks it of a 2.02 filed within a quarter of another one, and drops
+ * it only when that other one isn't preliminary too.
+ */
+export function preliminaryOnly(text: string): boolean {
+  const head = /Item\s*2\.02\.?\s*Results of Operations and Financial Condition\.?\s*/i.exec(text);
+  if (!head) return false;
+  const first = text.slice(head.index + head[0].length, head.index + head[0].length + 500).split(/(?<=\.)\s+(?=[A-Z])/)[0] ?? "";
+  return /\bpreliminary\b/i.test(first);
+}
+
+/** Two 2.02 filings closer than this many days are one results release and one side filing (shared/pastDates.ts
+ *  REPORT_STEP.min): a quarter apart is 84–98 days. */
+export const SIDE_FILING_DAYS = 56;
+
+/**
+ * 0206: of two results 8-Ks closer than `SIDE_FILING_DAYS` (`a` newer), the one that isn't the results release, else
+ * undefined (both stay, and the sheet leaves that stretch undated). One that carries item 1.01 beside one that doesn't is
+ * a deal 8-K with figures attached (GameStop, Plug Power, IonQ, Regeneron's IPR&D charge); otherwise one whose item 2.02
+ * says it furnishes only preliminary results beside one that doesn't (`preliminaryOnly`: Nike's Jun 23 CFO 8-K).
+ */
+export function sideFiling<T extends ResultsFiling>(a: T, b: T, prelimA: boolean, prelimB: boolean): T | undefined {
+  if (dayNum(a.day) - dayNum(b.day) >= SIDE_FILING_DAYS) return undefined;
+  if (!!a.agreement !== !!b.agreement) return a.agreement ? a : b;
+  if (prelimA !== prelimB) return prelimA ? a : b;
+  return undefined;
 }
 
 /** True when the 8-K was accepted at or after 4:00 p.m. ET: only then is the release's call time worth reading. */
