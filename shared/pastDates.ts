@@ -48,6 +48,9 @@ interface Sources {
   filed: ReportDatesFile | null | undefined;
   /** Calendar rows already known to be reports (a past date with an actual), e.g. the sheet's last row. */
   extra?: string[];
+  /** 0211 review: the company's report session as the sheet reads it (the feed's next `hour`, else its settled habit).
+   *  Side filings are only dropped when the results days they sit beside are in this session. */
+  habit?: "bmo" | "amc" | "dmh" | "";
 }
 
 /** Our own report days for `sym` before `today`, newest first: filings first, then committed days with figures, then `extra`. */
@@ -95,7 +98,7 @@ export function knownReportDays(sym: string, src: Sources, today: string): Known
     if (out.some((k) => k.date === f[0])) continue;
     out.push({ date: f[0], from: "edgar", ...pre(f) });
   }
-  return dropSideFilings(out.sort((a, b) => b.date.localeCompare(a.date)));
+  return dropSideFilings(out.sort((a, b) => b.date.localeCompare(a.date)), src.habit);
 }
 
 /** 0211: a side 2.02 (Tesla's deliveries, AbbVie's IPR&D charges) sits at least this long before the results it precedes.
@@ -109,12 +112,15 @@ const SIDE_PATTERN_MIN = 2;
  * close), and AbbVie an evening IPR&D 8-K about 25 days before each morning results release. Both days of every pair are
  * closer than a quarter, so `dateQuarters` called each quarter ambiguous and dated none (ticket 0211). When the known
  * days (newest first) form clusters of at most two days, at least SIDE_PATTERN_MIN clusters are pairs, every pair is a
- * later day in one session and an earlier EDGAR-only day in the other (at least SIDE_FILING_LEAD_MIN days before), and
- * every lone day with a session has the later days' session, the earlier day of each pair is the side filing: dropped.
- * Anything else (a same-session pair, a pair whose later day is the odd session, a three-day cluster, one pair alone,
- * as Nike's) is left as it is, and the chain still stops at the ambiguous quarter. Never keyed on a symbol.
+ * later day in the company's `habit` session and an earlier EDGAR-only day in the other (at least SIDE_FILING_LEAD_MIN
+ * days before), and every lone day inside the run has the habit's session, the earlier day of each pair is the side
+ * filing: dropped. A lone EDGAR day in the other session at either end of the run is a side filing whose pair is outside
+ * the file (the next deliveries 8-K before its results are out; the oldest one kept): dropped too.
+ * Anything else (no habit, a same-session pair, a pair whose later day isn't the habit's session, a three-day cluster,
+ * one pair alone, as Nike's) is left as it is, and the chain still stops at the ambiguous quarter. Review: the habit
+ * check keeps a company whose side filing comes AFTER its results from losing its real days. Never keyed on a symbol.
  */
-export function dropSideFilings(days: KnownDay[]): KnownDay[] {
+export function dropSideFilings(days: KnownDay[], habit?: "bmo" | "amc" | "dmh" | ""): KnownDay[] {
   const clusters: KnownDay[][] = [];
   for (const d of days) {
     const c = clusters[clusters.length - 1];
@@ -124,11 +130,16 @@ export function dropSideFilings(days: KnownDay[]): KnownDay[] {
   if (clusters.some((c) => c.length > 2)) return days;
   const pairs = clusters.filter((c) => c.length === 2);
   if (pairs.length < SIDE_PATTERN_MIN) return days;
-  const s = pairs[0][0].session;
-  if (!s) return days;
+  const s = habit;
+  if (s !== "bmo" && s !== "amc") return days;
   const fits = pairs.every(([later, earlier]) => later.session === s && earlier.session != null && earlier.session !== s && earlier.from === "edgar" && dayNum(later.date) - dayNum(earlier.date) >= SIDE_FILING_LEAD_MIN);
-  if (!fits || clusters.some((c) => c.length === 1 && c[0].session != null && c[0].session !== s)) return days;
+  if (!fits) return days;
   const side = new Set(pairs.map((p) => p[1]));
+  for (const [i, c] of clusters.entries()) {
+    if (c.length !== 1 || c[0].session == null || c[0].session === s) continue;
+    if ((i === 0 || i === clusters.length - 1) && c[0].from === "edgar") side.add(c[0]);
+    else return days;
+  }
   return days.filter((d) => !side.has(d));
 }
 
@@ -137,11 +148,12 @@ export const REPORT_DATE_FILINGS = 6;
 /** 0211: with a side filing every quarter (Tesla, AbbVie), six filings reach only three quarters: keep up to this many. */
 export const REPORT_DATE_FILINGS_MAX = 8;
 /** 0211: how many of `days` (filing days, newest first) the dates file keeps: REPORT_DATE_FILINGS, or more (up to
- *  REPORT_DATE_FILINGS_MAX) until they span four reports a quarter apart. */
+ *  REPORT_DATE_FILINGS_MAX) until they span five filing clusters a quarter apart (four reports, plus the next quarter's
+ *  side filing when it's already out: Tesla's January deliveries 8-K before its results). */
 export function reportDatesToKeep(days: string[]): number {
   const reports = (n: number) => days.slice(0, n).reduce((k, d, i) => k + (i === 0 || dayNum(days[i - 1]) - dayNum(d) >= REPORT_STEP.min ? 1 : 0), 0);
   let n = Math.min(REPORT_DATE_FILINGS, days.length);
-  while (n < Math.min(REPORT_DATE_FILINGS_MAX, days.length) && reports(n) < 4) n++;
+  while (n < Math.min(REPORT_DATE_FILINGS_MAX, days.length) && reports(n) < 5) n++;
   return n;
 }
 

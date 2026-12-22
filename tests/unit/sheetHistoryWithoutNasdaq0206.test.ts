@@ -179,7 +179,7 @@ describe("0206 bounce 1: dateQuarters aligns by order, never by the feed's perio
     expect(dates(dateQuarters("TSLA", xyRows(2), src(same), TODAY, { next: { date: "2027-01-27", quarter: 4, year: 2026 } }))).toEqual([null, null]);
     // 0211: Tesla's real pattern (morning deliveries 8-K three weeks before every after-close results 8-K) dates the results.
     const ts = F("TSLA", [["2026-10-21", 1001], ["2026-10-02", 544], ["2026-07-22", 995], ["2026-07-02", 541]]);
-    expect(dates(dateQuarters("TSLA", xyRows(2), src(ts), TODAY, { next: { date: "2027-01-27", quarter: 4, year: 2026 } }))).toEqual(["2026-10-21", "2026-07-22"]);
+    expect(dates(dateQuarters("TSLA", xyRows(2), { ...src(ts), habit: "amc" as const }, TODAY, { next: { date: "2027-01-27", quarter: 4, year: 2026 } }))).toEqual(["2026-10-21", "2026-07-22"]);
     const nk = F("NKE", [["2026-12-17", 975], ["2026-10-01", 975], ["2026-06-30", 975], ["2026-06-23", 984], ["2026-03-31", 975]]);
     const nRows = ["2026-11-30", "2026-08-31", "2026-05-31", "2026-02-28"].map((period, i) => ({ period, quarter: [2, 1, 4, 3][i], year: i < 2 ? 2027 : 2026, actual: 0.5 }));
     expect(dates(dateQuarters("NKE", nRows, src(nk), TODAY, { last: { date: "2026-12-17", quarter: 2, year: 2027 } }))).toEqual(["2026-12-17", "2026-10-01", null, null]);

@@ -11,14 +11,14 @@ import worker from "../../worker/index";
 const TODAY = "2026-12-21";
 const FILE = reportDates as unknown as ReportDatesFile;
 const dates = (xs: (PastDate | null)[]) => xs.map((x) => x?.date ?? null);
-const src = (filed: ReportDatesFile["dates"]) => ({ settled: {}, days: null, filed: { dates: filed } });
+const src = (filed: ReportDatesFile["dates"], habit?: "bmo" | "amc") => ({ settled: {}, days: null, filed: { dates: filed }, habit });
 const feed = (periods: string[], labels: [number, number][]) => periods.map((period, i) => ({ period, quarter: labels[i][0], year: labels[i][1], actual: 1 + i / 10 }));
 const CAL: [number, number][] = [[3, 2026], [2, 2026], [1, 2026], [4, 2025]];
 const ENDS = ["2026-09-30", "2026-06-30", "2026-03-31", "2025-12-31"];
 
 describe("0211: a side 2.02 every quarter doesn't hide the results day", () => {
   it("Tesla-shaped: after-close results each about three weeks after a morning deliveries 8-K date all four quarters", () => {
-    const tsla = src({ TSLA: FILE.dates.TSLA });
+    const tsla = src({ TSLA: FILE.dates.TSLA }, "amc");
     const out = dateQuarters("TSLA", feed(ENDS, CAL), tsla, TODAY, { next: { date: "2027-01-27", quarter: 4, year: 2026 } });
     expect(dates(out)).toEqual(["2026-10-21", "2026-07-22", "2026-04-22", "2026-01-28"]);
     expect(out.map((x) => x?.session)).toEqual(["amc", "amc", "amc", "amc"]);
@@ -26,7 +26,7 @@ describe("0211: a side 2.02 every quarter doesn't hide the results day", () => {
   });
 
   it("AbbVie-shaped: morning results each about 25 days after an evening 8-K date all four quarters, before the open", () => {
-    const abbv = src({ ABBV: FILE.dates.ABBV });
+    const abbv = src({ ABBV: FILE.dates.ABBV }, "bmo");
     const out = dateQuarters("ABBV", feed(ENDS, CAL), abbv, TODAY, { next: { date: "2027-02-02", quarter: 4, year: 2026 } });
     expect(dates(out)).toEqual(["2026-10-30", "2026-07-31", "2026-04-29", "2026-02-04"]);
     expect(out.map((x) => x?.session)).toEqual(["bmo", "bmo", "bmo", "bmo"]);
@@ -35,30 +35,53 @@ describe("0211: a side 2.02 every quarter doesn't hide the results day", () => {
   const row = (date: string, session?: "bmo" | "amc", from: "edgar" | "settled" = "edgar"): PastDate => ({ date, from, ...(session ? { session } : {}) });
   it("two equally plausible filings (same session) stay: the quarter is undated", () => {
     const same = [row("2026-10-21", "amc"), row("2026-10-02", "amc"), row("2026-07-22", "amc"), row("2026-07-02", "amc")];
-    expect(dropSideFilings(same)).toEqual(same);
+    expect(dropSideFilings(same, "amc")).toEqual(same);
     const filed = { X: [["2026-10-21", "0000000001-26-000004", 990], ["2026-10-02", "0000000001-26-000003", 990], ["2026-07-22", "0000000001-26-000002", 990], ["2026-07-02", "0000000001-26-000001", 990]] as any };
-    expect(dates(dateQuarters("X", feed(ENDS, CAL).slice(0, 2), src(filed), TODAY, { next: { date: "2027-01-27", quarter: 4, year: 2026 } }))).toEqual([null, null]);
+    expect(dates(dateQuarters("X", feed(ENDS, CAL).slice(0, 2), src(filed, "amc"), TODAY, { next: { date: "2027-01-27", quarter: 4, year: 2026 } }))).toEqual([null, null]);
   });
 
   it("a pattern that doesn't repeat, a mixed pattern, a too-close lead, a three-day cluster or a session-less day changes nothing", () => {
     const nikeLike = [row("2026-12-17", "amc"), row("2026-09-30", "amc"), row("2026-06-30", "amc"), row("2026-06-10", "bmo"), row("2026-03-31", "amc")];
-    expect(dropSideFilings(nikeLike)).toEqual(nikeLike); // one pair alone
+    expect(dropSideFilings(nikeLike, "amc")).toEqual(nikeLike); // one pair alone
     const mixed = [row("2026-10-21", "amc"), row("2026-10-02", "bmo"), row("2026-07-22", "bmo"), row("2026-07-02", "amc")];
-    expect(dropSideFilings(mixed)).toEqual(mixed); // the later day isn't the same session in both
+    expect(dropSideFilings(mixed, "amc")).toEqual(mixed); // the later day isn't the same session in both
     const close = [row("2026-10-21", "amc"), row("2026-10-14", "bmo"), row("2026-07-22", "amc"), row("2026-07-02", "bmo")];
-    expect(dropSideFilings(close)).toEqual(close); // a week's lead (Nike's preliminary 8-K) is no side-filing pattern
+    expect(dropSideFilings(close, "amc")).toEqual(close); // a week's lead (Nike's preliminary 8-K) is no side-filing pattern
     const three = [row("2026-10-21", "amc"), row("2026-10-10", "bmo"), row("2026-10-02", "bmo"), row("2026-07-22", "amc"), row("2026-07-02", "bmo")];
-    expect(dropSideFilings(three)).toEqual(three);
+    expect(dropSideFilings(three, "amc")).toEqual(three);
     const untimed = [row("2026-10-21", "amc"), row("2026-10-02"), row("2026-07-22", "amc"), row("2026-07-02", "bmo")];
-    expect(dropSideFilings(untimed)).toEqual(untimed); // a market-hours filing settles nothing
-    const oddLone = [row("2026-10-21", "amc"), row("2026-10-02", "bmo"), row("2026-07-22", "amc"), row("2026-07-02", "bmo"), row("2026-04-02", "bmo")];
-    expect(dropSideFilings(oddLone)).toEqual(oddLone); // a lone day in the side session: maybe the results were the morning one
+    expect(dropSideFilings(untimed, "amc")).toEqual(untimed); // a market-hours filing settles nothing
+    const oddLone = [row("2026-10-21", "amc"), row("2026-10-02", "bmo"), row("2026-07-22", "amc"), row("2026-07-02", "bmo"), row("2026-04-02", "bmo"), row("2026-01-28", "amc")];
+    expect(dropSideFilings(oddLone, "amc")).toEqual(oddLone); // a lone side-session day inside the run: maybe that quarter's results
     const ownEarlier = [row("2026-10-21", "amc"), row("2026-10-02", "bmo", "settled"), row("2026-07-22", "amc"), row("2026-07-02", "bmo")];
-    expect(dropSideFilings(ownEarlier)).toEqual(ownEarlier); // our own settled day is never dropped
+    expect(dropSideFilings(ownEarlier, "amc")).toEqual(ownEarlier); // our own settled day is never dropped
+  });
+
+  it("review: without the company's habit, or against it, nothing is dropped (a side 2.02 AFTER bmo results keeps the results)", () => {
+    const tsla = [row("2026-10-21", "amc"), row("2026-10-02", "bmo"), row("2026-07-22", "amc"), row("2026-07-02", "bmo")];
+    expect(dropSideFilings(tsla)).toEqual(tsla);
+    expect(dropSideFilings(tsla, "")).toEqual(tsla);
+    expect(dropSideFilings(tsla, "dmh")).toEqual(tsla);
+    const after = [row("2026-11-20", "amc"), row("2026-10-28", "bmo"), row("2026-08-20", "amc"), row("2026-07-29", "bmo")];
+    expect(dropSideFilings(after, "bmo")).toEqual(after); // the later day isn't the habit's session: never read as results
+    const filed = { Y: after.map((d, i) => [d.date, `0000000002-26-00000${i}`, d.session === "amc" ? 990 : 400]) as any };
+    expect(dates(dateQuarters("Y", feed(ENDS, CAL).slice(0, 2), src(filed, "bmo"), TODAY, { next: { date: "2027-01-27", quarter: 4, year: 2026 } }))).toEqual([null, null]);
+  });
+
+  it("review: the next quarter's side filing already out (Tesla's Jan 2 deliveries 8-K before its Jan 27 results) still dates all four", () => {
+    const filed = { TSLA: [["2027-01-02", "0001628280-27-000001", 545], ...FILE.dates.TSLA] as any };
+    const out = dateQuarters("TSLA", feed(ENDS, CAL), src(filed, "amc"), "2027-01-10", { next: { date: "2027-01-27", quarter: 4, year: 2026 } });
+    expect(dates(out)).toEqual(["2026-10-21", "2026-07-22", "2026-04-22", "2026-01-28"]);
+    // and the oldest kept filing a side one (its results fell off the file): dropped, nothing shifts
+    const oldest = { TSLA: [...FILE.dates.TSLA, ["2026-01-02", "0001628280-26-000001", 545]] as any };
+    expect(dates(dateQuarters("TSLA", feed(ENDS, CAL), src(oldest, "amc"), TODAY, { next: { date: "2027-01-27", quarter: 4, year: 2026 } }))).toEqual(["2026-10-21", "2026-07-22", "2026-04-22", "2026-01-28"]);
   });
 
   it("the dates file keeps six filings, or up to eight until they span four reports", () => {
-    expect(reportDatesToKeep(["2026-10-21", "2026-10-02", "2026-07-22", "2026-07-02", "2026-04-22", "2026-04-02", "2026-01-28", "2026-01-02"])).toBe(7);
+    expect(reportDatesToKeep(["2026-10-21", "2026-10-02", "2026-07-22", "2026-07-02", "2026-04-22", "2026-04-02", "2026-01-28", "2026-01-02"])).toBe(8);
+    // review: with the next deliveries 8-K already out, eight still reach the fourth results day
+    expect(reportDatesToKeep(["2027-01-02", "2026-10-21", "2026-10-02", "2026-07-22", "2026-07-02", "2026-04-22", "2026-04-02", "2026-01-28", "2026-01-02"])).toBe(8);
+    expect(reportDatesToKeep(["2026-10-21", "2026-10-02", "2026-07-22"])).toBe(3);
     expect(reportDatesToKeep(["2026-10-30", "2026-07-31", "2026-05-01", "2026-01-30", "2025-10-31", "2025-08-01", "2025-05-02"])).toBe(6);
     expect(reportDatesToKeep(["2026-10-30", "2026-07-31"])).toBe(2);
     expect(FILE.dates.TSLA.map((x) => x[0])).toContain("2026-01-28");

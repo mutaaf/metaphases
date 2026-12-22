@@ -2413,7 +2413,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     // 0206: the rest are dated from the company's filings and our settled days (shared/pastDates.ts), so the moves
     // survive a Nasdaq outage; a quarter no source dates (or two candidates leave ambiguous) is labelled by quarter only.
     const lastIn = !!lastE && lastE.epsActual != null;
-    const dateSrc = { settled: SETTLED, days: SETTLED_DAYS, filed: REPORT_DATES, extra: cal.filter((e) => e.date < today && (e.epsActual != null || e.revenueActual != null)).map((e) => e.date as string) };
+    const dateSrc = { settled: SETTLED, days: SETTLED_DAYS, filed: REPORT_DATES, habit, extra: cal.filter((e) => e.date < today && (e.epsActual != null || e.revenueActual != null)).map((e) => e.date as string) };
     const undated: string[] = [], untimed: string[] = [], periods: string[] = [];
     // Bounce 1: aligned by order from the calendar's last report (or the newest known day), never by the feed's `period`.
     const feedRows = surprises.slice(0, 4);
