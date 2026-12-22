@@ -130,7 +130,9 @@ export function dropSideFilings(days: KnownDay[], habit?: "bmo" | "amc" | "dmh" 
   if (clusters.some((c) => c.length > 2)) return days;
   const pairs = clusters.filter((c) => c.length === 2);
   if (pairs.length < SIDE_PATTERN_MIN) return days;
-  const s = habit;
+  // 0211 live check: a results day we settled ourselves outranks the feed's hour, which can be a projection's guess
+  // (ABBV's projected Feb 2 row read "amc"; its Oct 30 report, in settled-days, was before the open).
+  const s = days.find((d) => d.from === "settled" && d.session)?.session ?? habit;
   if (s !== "bmo" && s !== "amc") return days;
   const fits = pairs.every(([later, earlier]) => later.session === s && earlier.session != null && earlier.session !== s && earlier.from === "edgar" && dayNum(later.date) - dayNum(earlier.date) >= SIDE_FILING_LEAD_MIN);
   if (!fits) return days;

@@ -77,6 +77,16 @@ describe("0211: a side 2.02 every quarter doesn't hide the results day", () => {
     expect(dates(dateQuarters("TSLA", feed(ENDS, CAL), src(oldest, "amc"), TODAY, { next: { date: "2027-01-27", quarter: 4, year: 2026 } }))).toEqual(["2026-10-21", "2026-07-22", "2026-04-22", "2026-01-28"]);
   });
 
+  it("live check: our own settled results day's session outranks a projected feed hour (ABBV's projected Feb 2 read amc)", () => {
+    const days = { days: { "2026-10-30": [{ s: "ABBV", d: "2026-10-30", h: "bmo", q: 3, y: 2026, eE: 3.74, eA: 3.82 }] } } as any;
+    const abbv = { settled: {}, days, filed: { dates: { ABBV: FILE.dates.ABBV } }, habit: "amc" as const };
+    const out = dateQuarters("ABBV", feed(ENDS, CAL), abbv, TODAY, { next: { date: "2027-02-02", quarter: 4, year: 2026 } });
+    expect(dates(out)).toEqual(["2026-10-30", "2026-07-31", "2026-04-29", "2026-02-04"]);
+    expect(out.map((x) => x?.session)).toEqual(["bmo", "bmo", "bmo", "bmo"]);
+    // without our settled day, the feed's wrong hour still blocks the drop (nothing guessed)
+    expect(dates(dateQuarters("ABBV", feed(ENDS, CAL), { ...abbv, days: null }, TODAY, { next: { date: "2027-02-02", quarter: 4, year: 2026 } }))).toEqual([null, null, null, null]);
+  });
+
   it("the dates file keeps six filings, or up to eight until they span four reports", () => {
     expect(reportDatesToKeep(["2026-10-21", "2026-10-02", "2026-07-22", "2026-07-02", "2026-04-22", "2026-04-02", "2026-01-28", "2026-01-02"])).toBe(8);
     // review: with the next deliveries 8-K already out, eight still reach the fourth results day
