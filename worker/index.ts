@@ -46,7 +46,7 @@ import { parseWatchShare, WATCH_SHARE_LOOKUP, watchShareText, type ShareNext } f
 import { dayCardData, dayCardInRange, dayCardSvg, dayLabel, isRealDay, SHARE_DAY } from "../shared/dayCard";
 import { unconfirmedRow } from "../shared/closedRows";
 import { periodEndOf, periodWords } from "../shared/quarterLabel";
-import { alreadyReported, daysApart, isDated, lookbackDays, LOOKBACK_DAYS, tickerShareTitle, tradingDaysSince, nqDate, passedQuarter, SAME_REPORT_AFTER, skippedQuarter, undatedQuarter } from "../shared/pending";
+import { alreadyReported, daysApart, isDated, lookbackDays, LOOKBACK_DAYS, tickerShareTitle, tradingDaysSince, nqDate, passedQuarter, SAME_REPORT_AFTER, skippedQuarter, undatedQuarter, filedCadence, unlistedQuarter } from "../shared/pending";
 import { beatRecord, estWord, JUST_DAYS, pendingLine, reportedCard, reportedLine, recordLine, reportOutcome, sessionPassed, surprisePct, tickerShareDesc, type DayRow, type Outcome } from "../shared/reported";
 import { holdUnchecked, settleContested, shownSession } from "../shared/contestedTime";
 import { applyLeads, leadFor, LEAD_MEMO_DAYS, nasdaqSessionLeads, noteLead, type SessionLeads } from "../shared/sessionLead";
@@ -2067,17 +2067,33 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   // only), so `nextE` may be the quarter after it. Keep the unreported quarter as the next report instead,
   // with its passed date and estimates when the cached calendar still holds its row.
   const reportedDates = rows.map((r) => nqDate(r.dateReported)).filter((d): d is string => d != null);
+  // 0214: with Nasdaq's dates missing, the company's own results 8-Ks (data/report-dates.json) give the cadence, so a skipped
+  // quarter is still caught (RTX: the feed's next is April's Q1; its December quarter is due late January). Never when the
+  // feed holds a report newer than the committed file's newest (a stale file would call that quarter skipped).
+  const filedDays = reportedDates.length >= 2 ? [] : filedCadence(REPORT_DATES.dates?.[symbol] as any, today);
+  const cadence = reportedDates.length >= 2 || (lastE && (lastE.epsActual != null || lastE.revenueActual != null) && filedDays[0] && lastE.date > addDays(filedDays[0], 3)) ? reportedDates : filedDays;
   // 0078: no future feed row at all (the quarter's projected day passed and `symbol=` dropped it): the newest cached
   // row after the last report is the quarter still to come, so the sheet never goes blank before Nasdaq's day.
-  const orphan = !nextE && reportedDates.length >= 2 ? await newestRow(symbol, lookbackDays(today, addDays(reportedDates[0], 30))) : null;
-  const skip = skippedQuarter(nextE, reportedDates) ?? passedQuarter(orphan, reportedDates);
+  const orphan = !nextE && cadence.length >= 2 ? await newestRow(symbol, lookbackDays(today, addDays(cadence[0], 30))) : null;
+  const skip = skippedQuarter(nextE, cadence) ?? passedQuarter(orphan, cadence);
+  // 0214: no feed row for the company at all (GLW, AFL, HD, LOW in late December): the quarter after its newest dated report is
+  // the next one, with no date (0182's undated report, usually out when it was a year earlier). The newest report's quarter is
+  // the feed's own last report (calendar row) on that day, else its newest reported quarter whose end stands for that day.
+  const newestFeedQ = (() => {
+    if (nextE || orphan || skip || fhDown || fyDropped || fyChange || cadence.length < 2) return null;
+    if (lastE && Math.abs(daysApart(lastE.date, cadence[0])) <= 3) return { q: { quarter: lastE.quarter, year: lastE.year }, pe: null };
+    if (lastE && lastE.date > addDays(cadence[0], 3)) return null; // the feed knows a newer report than our dates do
+    const f = listOf(surprises)[0];
+    return f && typeof f.period === "string" ? { q: { quarter: f.quarter, year: f.year }, pe: String(f.period).slice(0, 10) } : null;
+  })();
+  const feedless = newestFeedQ ? unlistedQuarter(newestFeedQ.q, cadence, today, newestFeedQ.pe) : null;
   let pending: { quarter: number; year: number; passed: string; hour: Session; eE: number | null; rE: number | null } | null = null;
   let skipRow: EarningsEvent | null = null;
   let companyDated = false;
   let skipContested: { date: string; session: Session } | null = null;
   let skipChecking = false;
   if (skip) {
-    let row = !nextE && orphan ? orphan : await passedRow(symbol, skip, lookbackDays(today, addDays(reportedDates[0], 45)));
+    let row = !nextE && orphan ? orphan : await passedRow(symbol, skip, lookbackDays(today, addDays(cadence[0], 45)));
     // 0080: the cached calendar row keeps the feed's figures; the same history check withholds them here.
     if (row && (row.eA != null || row.rA != null) && phantomReport(row.d, nqHist, today, row.o) && (row.nx || (await nasdaqDayOmits(symbol, row.d, today, ctx)))) row = settleFiguresRow(row, nqHist, today);
     skipRow = row;
@@ -2217,10 +2233,10 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   // ahead (GS: December quarter, feed's next is April's Q1): it's the next report, date not found yet. Never the projection.
   // 0187: Nasdaq's day calendar lists the company between its newest report and the feed's next row: the skipped quarter is
   // still ahead (KBH on its usual day, listed Dec 22), so it stays the next report inside undatedQuarter's lag window.
-  const skipListed = !!nextE && !!nqWin?.idx?.[symbol]?.some((l) => l.d > (reportedDates[0] ?? "") && (l.d > today || (l.d === today && !sessionPassed(l.h, nowMin))) && l.d < nextE.date);
+  const skipListed = (!!nextE || !!feedless) && !!nqWin?.idx?.[symbol]?.some((l) => l.d > (cadence[0] ?? "") && (l.d > today || (l.d === today && !sessionPassed(l.h, nowMin))) && (!nextE || l.d < nextE.date));
   // Review: only a warm window can say so (the ticker path never builds one), so a cold colo still goes quiet in the lag window.
-  const undatedSkip = skip && !nextE?.source && !skipRow && !pending && !companyDated && !skipContested && !reported && !duePending && !checking
-    ? undatedQuarter(skip, reportedDates, today, sameQ?.d, skipListed) : null;
+  const undatedSkip = (skip || feedless) && !nextE?.source && !skipRow && !pending && !companyDated && !skipContested && !reported && !duePending && !checking
+    ? undatedQuarter(skip ?? feedless, cadence, today, sameQ?.d, skipListed) : null;
   // 0185: an early projection (below, before the report-day states) is the next report with no date.
   const early = !undatedSkip && !reported && !duePending && !checking ? earlyNext ?? earlySkip : null;
   const earlyOf = !early ? null : earlyNext ? { quarter: nextE!.quarter, year: nextE!.year } : { quarter: skip!.quarter, year: skip!.year };
@@ -2700,7 +2716,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   if (undated?.late && undated.early) read.push(`${name}'s Q${undated.quarter} report date is not confirmed yet: it reported the same quarter last year on ${longDay(undated.lastYear!)}, that time has passed, and no results are in our data yet.`);
   else if (undated?.late) read.push(`${name}'s Q${undated.quarter} report date is not confirmed yet: our data feed has no date for it${undated.lastYear ? ` (it reported the same quarter last year on ${longDay(undated.lastYear)})` : ""}, and no results are in our data yet.`);
   else if (undated?.early) read.push(`${name}'s Q${undated.quarter} report date hasn't been found yet: it reported the same quarter last year on ${longDay(undated.lastYear!)}, so it's usually out ${undated.around}. Our data feed projects a day weeks before that, and we haven't found a company announcement of the date, so we don't show that day as the report date.`);
-  else if (undated) read.push(`${name}'s Q${undated.quarter} report date hasn't been found yet${undated.lastYear ? `: it reported the same quarter last year on ${longDay(undated.lastYear)}, so it's usually out ${undated.around}` : ""}. Our data feed skips to the quarter after it, so we don't show that date as the next report.`);
+  else if (undated) read.push(`${name}'s Q${undated.quarter} report date hasn't been found yet${undated.lastYear ? `: it reported the same quarter last year on ${longDay(undated.lastYear)}, so it's usually out ${undated.around}` : ""}. ${feedless && !skip ? "Our data feed has no date for it yet, and we haven't found the company's announcement." : "Our data feed skips to the quarter after it, so we don't show that date as the next report."}`);
   const fiscal = fyDropped && !upNext && !undated && !pending && !duePending && !checking ? { note: fiscalNote(name, fyChange, fyShift?.newest), ...(fyChange ? { source: fyChange.source } : {}) } : null;
   if (fiscal) read.push(fiscal.note);
   else if (!upNext && !undated && !pending && !duePending && !checking && !fhDown && (latest || !(activeOverrides(OVERRIDES, today)[symbol]?.date > (history.find((h) => h.date.length === 10)?.date ?? ""))) && history.some((h) => h.date.length === 10))
