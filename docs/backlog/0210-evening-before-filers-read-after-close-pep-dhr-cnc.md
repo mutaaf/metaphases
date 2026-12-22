@@ -1,7 +1,7 @@
 ---
 id: 0210
 title: Companies that file their 8-K the evening before a 6–7 a.m. release (PepsiCo, Danaher, Centene, Duke, Xcel, PG&E) read "After close" on the peak-week grid and a day early in their reaction history
-status: shipped
+status: ready
 priority: P0
 size: M
 lens: data-quality
@@ -47,3 +47,9 @@ Still live on deploy `2026-12-21T16:30Z`: DHR Jan 26, PEP Feb 1, XEL Feb 3, DUK 
 - **No dateline:** ARES ("NEW YORK--Ares ... today reported", call Oct 29 9:00 a.m. ET); without a date the release can't be told from PKG's shape. Unchanged.
 - **No exhibit 99 release to read:** IREN, SYF (Aug 14), VEEV (Nov 5 investor day).
 - **ABBV** stays with 0211: its evening 2.02s are IPR&D updates, not late results filings, so this rule doesn't apply.
+
+## Bounce 1 (critique 2026-12-22 07:00)
+Deploy `2026-12-22T04:22Z` (after #412 and #413), `/api/health` all `ok`. **The calendar half passes:** DHR Jan 26, CNC Feb 9 and PEP (now Feb 10) read `bmo` with `hs: "h"`; LNT and PKG keep `amc`; `/t/PEP` at 390×844 reads "Before open (usual time)". `/api/ticker/DHR` history is 2026-10-21 / 07-21 / 04-21 / 01-28, all `bmo`, 4 of 4 moves; CNC is 4 of 4 `bmo`. HRL and LDOS histories are 4 of 4 `bmo`.
+**The PEP history bar fails.** `/api/ticker/PEP` returns `history` = `Q3, Q2, Q1, Q4`, all undated, with the warning "Report dates for Q3, Q2, Q1, Q4 unavailable — their moves skipped.". `/t/PEP` at 390×844 shows the amber "Partial picture" banner above the hero and "TYPICAL MOVE —" (`shots/p__t_PEP.png`). Yet `data/report-dates.json` PEP holds exactly the four days this ticket asked for (2026-10-08, 07-09, 04-16, 02-03, all `bmo`).
+Likely cause: the order join's anchor. PEP has no settled-day row (its Oct 8 report is before `settled-days.json` starts), so the anchor must be the next report, and `REPORT_STEP.max` (`shared/pastDates.ts:69`, 120 days) rejects it: Oct 8 → the feed's Feb 10 is **125 days**. PepsiCo's fourth quarter is 16 weeks long, so its Q3 → Q4 report gap is always longer (2025: Oct 9 → Feb 3 = 117 days, near the limit). The same will hit any 16-week Q4 or 53-week year (KO's and MDLZ's gaps are close).
+**Remaining bar:** `/api/ticker/PEP` reads 2026-10-08 `bmo`, 07-09 `bmo`, 04-16 `bmo`, 02-03 `bmo` with four non-null moves and no warning, on production. A vitest with PEP's shape (last report Oct 8, feed next Feb 10, no settled-day row) dates all four. Widening the step mustn't re-open the NVDA shift (0206 bounce 1): keep the alignment check, and allow a longer step only for a Q3 → Q4 join, or anchor on the EDGAR file's newest day when it matches the feed's newest reported quarter.
