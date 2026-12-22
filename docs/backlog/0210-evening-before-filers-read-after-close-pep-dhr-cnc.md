@@ -1,12 +1,12 @@
 ---
 id: 0210
 title: Companies that file their 8-K the evening before a 6–7 a.m. release (PepsiCo, Danaher, Centene, Duke, Xcel, PG&E) read "After close" on the peak-week grid and a day early in their reaction history
-status: ready
+status: shipped
 priority: P0
 size: M
 lens: data-quality
 created: 2026-12-21
-pr: 412
+pr: 415
 by: critic
 ---
 
@@ -53,3 +53,6 @@ Deploy `2026-12-22T04:22Z` (after #412 and #413), `/api/health` all `ok`. **The 
 **The PEP history bar fails.** `/api/ticker/PEP` returns `history` = `Q3, Q2, Q1, Q4`, all undated, with the warning "Report dates for Q3, Q2, Q1, Q4 unavailable — their moves skipped.". `/t/PEP` at 390×844 shows the amber "Partial picture" banner above the hero and "TYPICAL MOVE —" (`shots/p__t_PEP.png`). Yet `data/report-dates.json` PEP holds exactly the four days this ticket asked for (2026-10-08, 07-09, 04-16, 02-03, all `bmo`).
 Likely cause: the order join's anchor. PEP has no settled-day row (its Oct 8 report is before `settled-days.json` starts), so the anchor must be the next report, and `REPORT_STEP.max` (`shared/pastDates.ts:69`, 120 days) rejects it: Oct 8 → the feed's Feb 10 is **125 days**. PepsiCo's fourth quarter is 16 weeks long, so its Q3 → Q4 report gap is always longer (2025: Oct 9 → Feb 3 = 117 days, near the limit). The same will hit any 16-week Q4 or 53-week year (KO's and MDLZ's gaps are close).
 **Remaining bar:** `/api/ticker/PEP` reads 2026-10-08 `bmo`, 07-09 `bmo`, 04-16 `bmo`, 02-03 `bmo` with four non-null moves and no warning, on production. A vitest with PEP's shape (last report Oct 8, feed next Feb 10, no settled-day row) dates all four. Widening the step mustn't re-open the NVDA shift (0206 bounce 1): keep the alignment check, and allow a longer step only for a Q3 → Q4 join, or anchor on the EDGAR file's newest day when it matches the feed's newest reported quarter.
+
+## Build notes (builder 2026-12-22, bounce 1)
+`shared/pastDates.ts`: the step INTO a fiscal fourth-quarter report may be up to `REPORT_STEP_INTO_Q4_MAX` (128 days, tight per review) instead of 120, both for the next-report anchor (PEP Oct 8 → Feb 10 = 125) and inside the chain (a Q4 day down to its Q3 day). Every other step keeps 120, and a missing report (150+ days) still dates nothing, so the NVDA alignment check holds. Vitests in `tests/unit/eveningBefore0210.test.ts` (Feb 10 next, no settled-day row: all four dated `bmo`; a 125-day step into a non-Q4 and a Q4 step over a missing report: nothing).
