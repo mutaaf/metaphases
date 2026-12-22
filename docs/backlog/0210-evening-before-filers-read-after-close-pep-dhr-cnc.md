@@ -1,12 +1,12 @@
 ---
 id: 0210
 title: Companies that file their 8-K the evening before a 6–7 a.m. release (PepsiCo, Danaher, Centene, Duke, Xcel, PG&E) read "After close" on the peak-week grid and a day early in their reaction history
-status: ready
+status: shipped
 priority: P0
 size: M
 lens: data-quality
 created: 2026-12-21
-pr:
+pr: 412
 by: critic
 ---
 
@@ -38,3 +38,12 @@ EDGAR as a runtime host (it stays offline, in the script). Mixed-habit companies
 
 ## Also check (critique 2026-12-21 19:00)
 Still live on deploy `2026-12-21T16:30Z`: DHR Jan 26, PEP Feb 1, XEL Feb 3, DUK Feb 8, CNC Feb 9 and PCG Feb 10 all `amc`. **ABBV** (Feb 2) also reads `amc` with no `hs`, but its results 8-Ks are accepted at 07:50–07:51 ET (10-30, 07-31, 04-29). Its evening 2.02s (10-05 16:07, 07-06 16:12, 04-03 16:05) are IPR&D updates, not results (see 0211). Settle ABBV `bmo` from its own ex. 99.1 in the same sweep.
+
+## Build notes (builder 2026-12-22)
+`npm run settle:habits -- --only` the 17 late filers. The release's dateline is the test: dated the filing date plus a call or webcast before 9:30 a.m. ET that day settles `bmo` on the filing date (`dateline` entries in settled-sessions, `[filing date, accession, minute, "bmo"]` in report-dates); dated the evening it was filed stays an evening filing.
+- **bmo on the filing date:** PEP ("At approximately 6:00 a.m. (Eastern time) on October 8, 2026, the Company will post prepared management remarks"), DHR ("investor conference call today starting at 8:00 a.m. ET", dated Oct 21), CNC ("conference call Tuesday, October 27, 2026, at 8:30 a.m. ET"), HRL ("A conference call will be webcast at 8 a.m. CT on Dec. 3, 2026"), LDOS ("earnings conference call beginning at 8 A.M. eastern time on November 3, 2026"). Each 4 of their last 4 (LDOS 3 of 4).
+- **Evening release (unchanged):** LNT (dated Oct 29, call Fri Oct 30 9 a.m. CT), PKG (dated Oct 21, call Thu Oct 22 9:00am ET), BXP (Jan 27), ES (Jun 30), GWW (May 7), HRL's Feb 17 non-results filing.
+- **Release dated the filing date, but its only time is a market-hours call, so the rule settles nothing:** DUK ("scheduled at 10 a.m. ET today", dated Nov 5), XEL ("At 9:00 a.m. CDT today", dated Oct 29), PCG ("October 22, 2026, at 11:00 a.m. Eastern Time"). They keep the feed's time. A wire time (the 0204 `release` route) would settle them; follow-up.
+- **No dateline:** ARES ("NEW YORK--Ares ... today reported", call Oct 29 9:00 a.m. ET); without a date the release can't be told from PKG's shape. Unchanged.
+- **No exhibit 99 release to read:** IREN, SYF (Aug 14), VEEV (Nov 5 investor day).
+- **ABBV** stays with 0211: its evening 2.02s are IPR&D updates, not late results filings, so this rule doesn't apply.

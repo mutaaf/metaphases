@@ -3,8 +3,8 @@
 // re-checks every entry against the 0127 rule. This file turns one company's submissions JSON into the reports its
 // results 8-Ks (item 2.02) settle, and reads a same-day call time out of the results press release (exhibit 99.1),
 // which the rule needs before an evening 8-K settles "after the close" (HP: evening 8-K, next-morning call).
-import { CALL } from "./dateOverrides";
-import { etClock, filingSession, type SettledSession } from "./settledSessions";
+import { CALL, callSession } from "./dateOverrides";
+import { LATE_ACCEPT_MIN, entrySession, etClock, filingSession, type SettledSession } from "./settledSessions";
 
 /** How many recent results 8-Ks a habit reads (the 0127 rule: the last four quarters). */
 export const HABIT_FILINGS = 4;
@@ -21,6 +21,8 @@ export interface ResultsFiling {
   /** Minutes past midnight, New York time. */
   min: number;
   primaryDocument: string;
+  /** 0210: EDGAR's `filingDate`. A filing accepted after 5:30 p.m. ET is dated (and disseminated) the next business day. */
+  filed?: string;
 }
 
 const dayNum = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 86_400_000;
@@ -52,13 +54,21 @@ export function resultsFilings(submissions: any, today: string, n: number = HABI
     if (day > today || dayNum(today) - dayNum(day) > HABIT_LOOKBACK_DAYS) continue;
     const have = byDay.get(day);
     if (have && have.accepted <= accepted) continue;
-    byDay.set(day, { filing: String(r.accessionNumber[i]), accepted, day, min, primaryDocument: String(r.primaryDocument?.[i] ?? "") });
+    const filed = String(r.filingDate?.[i] ?? "");
+    byDay.set(day, { filing: String(r.accessionNumber[i]), accepted, day, min, primaryDocument: String(r.primaryDocument?.[i] ?? ""), ...(/^\d{4}-\d{2}-\d{2}$/.test(filed) ? { filed } : {}) });
   }
   return [...byDay.values()].sort((a, b) => b.day.localeCompare(a.day)).slice(0, n);
 }
 
 /** True when the 8-K was accepted at or after 4:00 p.m. ET: only then is the release's call time worth reading. */
 export const eveningFiling = (f: ResultsFiling): boolean => f.min >= 16 * 60;
+
+/**
+ * 0210: accepted at or after 5:30 p.m. ET and dated by EDGAR on a later day. EDGAR holds such a filing until the next
+ * business morning, and some companies (PepsiCo, Danaher, Centene) upload the 8-K then for a 6–8 a.m. release.
+ */
+export const LATE_FILING_MIN = LATE_ACCEPT_MIN;
+export const lateFiling = (f: ResultsFiling): boolean => f.min >= LATE_FILING_MIN && !!f.filed && f.filed > f.day;
 
 const ZONES: [RegExp, "ET" | "CT" | "MT" | "PT"][] = [[/^(e|eastern)/i, "ET"], [/^(c|central)/i, "CT"], [/^(m|mountain)/i, "MT"], [/^(p|pacific)/i, "PT"]];
 
@@ -86,6 +96,11 @@ const CALL_WORDS = /(conference call|earnings call|investor call|webcast|call to
  * none (the evening 8-K then settles nothing, as the rule says).
  */
 export function releaseCallTime(text: string, day?: string): string | undefined {
+  return releaseCall(text, day)?.call;
+}
+
+/** `releaseCallTime`, with where in `text` the time stands (0210: the quoted evidence is that sentence). */
+export function releaseCall(text: string, day?: string): { call: string; at: number } | undefined {
   for (const m of text.matchAll(TIME)) {
     const at = m.index ?? 0;
     const before = text.slice(Math.max(0, at - 300), at);
@@ -103,7 +118,7 @@ export function releaseCallTime(text: string, day?: string): string | undefined 
     if (!zone) continue;
     const ap = /^a/i.test(m[3]) ? "a.m." : "p.m.";
     const call = `${Number(m[1])}${m[2] ? `:${m[2]}` : ""} ${ap} ${zone}`;
-    if (CALL.test(call)) return call;
+    if (CALL.test(call)) return { call, at };
   }
   return undefined;
 }
@@ -135,6 +150,8 @@ export function sameDayCall(around: string, day: string): boolean {
   const month = MONTHS[Number(day.slice(5, 7)) - 1], date = Number(day.slice(8, 10));
   let same = /\b(today|this afternoon|this evening)\b/i.test(around);
   for (const m of around.matchAll(MONTH_DATE)) {
+    // 0210: "the third quarter ended September 30, 2026" in the call's sentence (Centene) dates the quarter, not the call.
+    if (/\b(ended|ending)\s+$/i.test(around.slice(Math.max(0, (m.index ?? 0) - 10), m.index))) continue;
     if (!month.startsWith(m[1].toLowerCase().slice(0, 3))) return false;
     if (Number(m[2]) !== date) return false;
     same = true;
@@ -142,10 +159,78 @@ export function sameDayCall(around: string, day: string): boolean {
   return same;
 }
 
+const MONTH_YEAR = /\b(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\.?\s+(\d{1,2}),?\s+(20\d\d)\b/gi;
+
+/**
+ * 0210: the release's own date, its dateline ("PURCHASE, N.Y. - October 8, 2026 - PepsiCo, Inc. (NASDAQ: PEP) today
+ * reported"): the last full date within 250 characters before the release's first "today", else a letterhead date at the
+ * top. Undefined when there is none.
+ * PepsiCo, Danaher and Centene date the release the morning after the 8-K was accepted; Packaging Corp and Alliant
+ * date it the evening they file (a release after the close, with a next-morning call).
+ */
+export function releaseDateline(text: string): string | undefined {
+  for (const t of text.matchAll(/\btoday\b/gi)) {
+    const at = t.index ?? 0;
+    const dates = [...text.slice(Math.max(0, at - 250), at).matchAll(MONTH_YEAR)];
+    const m = dates[dates.length - 1];
+    if (m && !callDate(text, at - 250 + (m.index ?? 0) + m[0].length, at)) return isoOf(m);
+    break;
+  }
+  // A letterhead dateline above the headline (Duke "November 5, 2026 Duke Energy reports…", Xcel, PG&E): the first full
+  // date, near the top and before any "today" (Ares' first date is the quarter's end, after its "today").
+  const first = [...text.matchAll(MONTH_YEAR)][0], today = text.search(/\btoday\b/i);
+  if (!first || (first.index ?? 0) >= LETTERHEAD_CHARS || (today >= 0 && (first.index ?? 0) >= today)) return undefined;
+  return callDate(text, (first.index ?? 0) + first[0].length) ? undefined : isoOf(first);
+}
+/**
+ * Review: a date followed closely by a call word or a clock time is the call's date, never the release's ("XYZ REPORTS
+ * Q3 RESULTS; CONFERENCE CALL OCTOBER 22, 2026 AT 9:00 A.M. ET"): an evening release would read as the next morning's.
+ * Also a date preceded by a call word ("to Host Conference Call on October 22, 2026").
+ */
+function callDate(text: string, end: number, todayAt?: number): boolean {
+  const after = text.slice(Math.max(0, end), Math.min(text.length, todayAt ?? end + 60, end + 60));
+  const before = text.slice(Math.max(0, end - 80), end);
+  return CALL_WORDS.test(before) || CALL_WORDS.test(after) || /\b(1[0-2]|0?[1-9])(:[0-5]\d)?\s*[ap]\.?\s?m\b/i.test(after);
+}
+const LETTERHEAD_CHARS = 400;
+const isoOf = (m: RegExpMatchArray) => {
+  const mo = MONTHS.findIndex((x) => x.startsWith(m[1].toLowerCase().slice(0, 3))) + 1;
+  return `${m[3]}-${String(mo).padStart(2, "0")}-${String(Number(m[2])).padStart(2, "0")}`;
+};
+
+/** 0210: what an evening-before release settles: the release's dateline and its morning call or webcast on that day. */
+export interface MorningRelease {
+  /** The release's dateline, which is EDGAR's filing date (the report day). */
+  dateline: string;
+  /** The morning call, remarks or webcast time on that day ("8:00 a.m. ET"), before 9:30 a.m. ET. */
+  call: string;
+  /** The release's sentence that names it (evidence). */
+  quote: string;
+}
+
+/**
+ * 0210: a late filing (`lateFiling`) whose release is dated the filing date and names a call or webcast before 9:30 a.m.
+ * ET that day was a before-the-open report on the filing date (PepsiCo: accepted 5:57 p.m. Oct 7, "At approximately 6:00
+ * a.m. (Eastern time) on October 8, 2026, the Company will post prepared management remarks"). A release dated the
+ * acceptance day is an evening release (Packaging Corp's 9:00 a.m. call is the next morning's): undefined.
+ */
+export function morningRelease(f: ResultsFiling, text: string): MorningRelease | undefined {
+  if (!lateFiling(f) || releaseDateline(text) !== f.filed) return undefined;
+  const found = releaseCall(text, f.filed);
+  if (!found || callSession(found.call) !== "bmo") return undefined;
+  const quote = callSentence(text, found.at).trim().replace(/\s+/g, " ");
+  return { dateline: f.filed!, call: found.call, quote: quote.length > 240 ? `…${quote.slice(-239)}` : quote };
+}
+
+const onlyOne = (xs: string[]): string | undefined => (xs.length === 1 ? xs[0] : undefined);
+
 /** The exhibit 99 press release among a filing's documents (EDGAR's index.json `directory.item[].name`). */
 export function releaseDocument(names: string[], primary: string): string | undefined {
   const htm = names.filter((n) => /\.html?$/i.test(n) && n !== primary && !/^R\d+\.htm$/i.test(n) && !/index/i.test(n));
-  return htm.find((n) => /ex[-_]?99[-_.]?0?1(?!\d)|ex991|dex991|exhibit991/i.test(n)) ?? htm.find((n) => /ex[-_]?99(?![-_.]?0?[2-9])/i.test(n));
+  // 0210: Duke, Xcel, PG&E, Hormel and Leidos name the exhibit after what it is ("er-20260930xearningsreleas.htm",
+  // "pge-q32026pressrelease.htm"), never "ex99".
+  return htm.find((n) => /ex[-_]?99[-_.]?0?1(?!\d)|ex991|dex991|exhibit991/i.test(n)) ?? htm.find((n) => /ex[-_]?99(?![-_.]?0?[2-9])/i.test(n))
+    ?? onlyOne(htm.filter((n) => /(earnings|press)[-_]?releas/i.test(n) && !/ex[-_]?99[-_.]?0?[2-9]|presentation|supplement|dividend/i.test(n)));
 }
 
 /** The archive folder (filing index) URL for an accession number. */
@@ -155,7 +240,16 @@ export const filingUrl = (cik: number, filing: string): string => `https://www.s
  * One filing as a settled-sessions entry, when the 0127 rule settles it: accepted before 9:30 a.m. ET on its day
  * (`bmo`), or at/after 4:00 p.m. ET with a same-day release call at/after 4:00 p.m. ET (`amc`). Otherwise undefined.
  */
-export function settledEntry(cik: number, f: ResultsFiling, call?: string): SettledSession | undefined {
+export function settledEntry(cik: number, f: ResultsFiling, call?: string, morning?: MorningRelease): SettledSession | undefined {
+  const hm0 = `${String(Math.floor(f.min / 60)).padStart(2, "0")}:${String(f.min % 60).padStart(2, "0")}`;
+  // 0210: the evening-before route, re-checked by `validateSettled` (entrySession) like every other entry.
+  if (morning) {
+    const e: SettledSession = {
+      date: morning.dateline, hour: "bmo", filing: f.filing, accepted: f.accepted, source: filingUrl(cik, f.filing), call: morning.call, dateline: morning.dateline,
+      note: `settle:habits (0210): item 2.02 8-K accepted ${hm0} ET on ${f.day}, EDGAR filing date ${morning.dateline}; release dated ${morning.dateline}: "${morning.quote}"`,
+    };
+    return entrySession(e) === "bmo" ? e : undefined;
+  }
   const hour = filingSession(f.day, f.accepted, call);
   if (!hour) return undefined;
   const hm = `${String(Math.floor(f.min / 60)).padStart(2, "0")}:${String(f.min % 60).padStart(2, "0")}`;

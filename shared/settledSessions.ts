@@ -8,6 +8,7 @@
 import type { EarningsEvent, Session } from "./types";
 import { callSession, CALL } from "./dateOverrides";
 import { eventProjected } from "./projected";
+import { HOLIDAYS } from "./market";
 
 export interface SettledSession {
   date: string; // YYYY-MM-DD, the report day
@@ -28,6 +29,12 @@ export interface SettledSession {
   release?: string;
   /** https URL of a copy of the wire release that shows its publication time. Required with `release`. */
   releaseSource?: string;
+  /**
+   * 0210: the results release's own dateline (YYYY-MM-DD), for an 8-K accepted after 5:30 p.m. ET the business evening
+   * before `date` (EDGAR dates and disseminates it on `date`). PepsiCo, Danaher and Centene file so, for a 6–8 a.m.
+   * release. With `dateline` equal to `date` and a `call` before 9:30 a.m. ET, the entry settles `bmo` on `date`.
+   */
+  dateline?: string;
   note?: string;
 }
 export type SettledSessions = Record<string, SettledSession[]>;
@@ -35,6 +42,7 @@ export type SettledSessions = Record<string, SettledSession[]>;
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
 const ACCESSION = /^\d{10}-\d{2}-\d{6}$/;
+const dayNum = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 86_400_000;
 
 /** A UTC instant as New York's calendar day and minutes past midnight (daylight saving included). */
 export function etClock(utc: string): { day: string; min: number } {
@@ -63,12 +71,48 @@ export function filingSession(date: string, accepted: string, call?: string): "b
  * acceptance time; the same rule either way. A release entry still needs its 8-K accepted on the report day itself, so
  * the filing ties the release to that report.
  */
-export function entrySession(v: Pick<SettledSession, "date" | "accepted" | "call" | "release">): "bmo" | "amc" | undefined {
+export function entrySession(v: Pick<SettledSession, "date" | "accepted" | "call" | "release" | "dateline">): "bmo" | "amc" | undefined {
+  if (v.dateline !== undefined) return v.release === undefined ? eveningBeforeSession(v) : undefined;
   if (v.release === undefined) return filingSession(v.date, v.accepted, v.call);
   if (typeof v.release !== "string" || !UTC.test(v.release) || !UTC.test(v.accepted) || etClock(v.accepted).day !== v.date) return undefined;
   // Review: the route is for a release that came out before (or with) its 8-K; a later "release" can't move the session.
   if (Date.parse(v.release) > Date.parse(v.accepted)) return undefined;
   return filingSession(v.date, v.release, v.call);
+}
+
+/** Federal holidays EDGAR closes on: the market's (shared/market.ts), plus Columbus Day (2nd Monday of October) and Veterans Day. */
+function edgarHoliday(d: string): boolean {
+  // Review: EDGAR is open on Good Friday (a market holiday, not a federal one).
+  if (HOLIDAYS.some((h) => h.date === d && !/good friday/i.test(h.name))) return true;
+  const day = Number(d.slice(8, 10)), wd = new Date(`${d}T12:00:00Z`).getUTCDay();
+  return (d.slice(5, 7) === "10" && wd === 1 && day >= 8 && day <= 14) || d.slice(5) === "11-11";
+}
+
+/** 0210: an 8-K this late is dated (and disseminated) by EDGAR the next business day. */
+export const LATE_ACCEPT_MIN = 17 * 60 + 30;
+/** The next business day can be up to four days on (a Thursday evening before a Monday holiday). */
+const EVENING_BEFORE_MAX_DAYS = 4;
+
+/**
+ * 0210: the evening-before route. The 8-K was accepted at or after 5:30 p.m. ET on the business day before `date` (at
+ * most EVENING_BEFORE_MAX_DAYS, with only weekend days or holidays between), the release is dated `date` (`dateline`), and it names a call or webcast
+ * before 9:30 a.m. ET (`call`; the release names it on `date`, which the script checks): the results came out before the
+ * open on `date`. Anything else settles nothing.
+ */
+export function eveningBeforeSession(v: Pick<SettledSession, "date" | "accepted" | "call" | "dateline">): "bmo" | undefined {
+  if (typeof v.dateline !== "string" || v.dateline !== v.date || typeof v.accepted !== "string" || !UTC.test(v.accepted)) return undefined;
+  const { day, min } = etClock(v.accepted);
+  const gap = dayNum(v.date) - dayNum(day);
+  if (min < LATE_ACCEPT_MIN || gap < 1 || gap > EVENING_BEFORE_MAX_DAYS) return undefined;
+  // Review: the report day is a business day (a Saturday "report" passed).
+  const rw = new Date(`${v.date}T12:00:00Z`).getUTCDay();
+  if (rw === 0 || rw === 6 || edgarHoliday(v.date)) return undefined;
+  // The days strictly between are a weekend or a holiday EDGAR is closed on (EDGAR's filing date is the next business day).
+  for (let k = 1; k < gap; k++) {
+    const d = new Date((dayNum(day) + k) * 86_400_000), wd = d.getUTCDay();
+    if (wd !== 0 && wd !== 6 && !edgarHoliday(d.toISOString().slice(0, 10))) return undefined;
+  }
+  return callSession(v.call) === "bmo" ? "bmo" : undefined;
 }
 
 /** The settled session of `sym`'s report on `date`, once that day has come. */
@@ -107,7 +151,6 @@ export function applySettledEvents(events: EarningsEvent[], all: SettledSessions
 
 /** 0184: the newest settled report must be this close before the row's day to be "the last report" (a quarter, plus slack). */
 export const HABIT_REACH_DAYS = 135;
-const dayNum = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 86_400_000;
 
 /**
  * 0184: the session the company's filings settled for the reports before `date`, read from the file alone (the calendar
@@ -177,13 +220,16 @@ export function validateSettled(raw: unknown): string[] {
     if (s.startsWith("_")) continue;
     if (!/^[A-Z][A-Z0-9.\-]{0,9}$/.test(s)) errs.push(`${s}: symbol must be upper case`);
     if (!Array.isArray(list)) { errs.push(`${s}: must be a list of reports`); continue; }
-    const seen = new Set<string>();
+    const seen = new Set<string>(), filings = new Set<string>();
     for (const v of list) {
       const bad = (m: string) => errs.push(`${s} ${v?.date ?? "?"}: ${m}`);
       if (!v || typeof v !== "object") { bad("entry must be an object"); continue; }
       if (typeof v.date !== "string" || !ISO.test(v.date)) { bad("date must be YYYY-MM-DD"); continue; }
       if (seen.has(v.date)) bad("listed twice");
       seen.add(v.date);
+      // 0210 review: one 8-K settles one report (an old acceptance-day entry beside a new dateline one can't both stand).
+      if (typeof v.filing === "string" && filings.has(v.filing)) bad("filing settles two reports");
+      if (typeof v.filing === "string") filings.add(v.filing);
       if (!["bmo", "amc"].includes(v.hour)) bad("hour must be bmo or amc");
       if (typeof v.filing !== "string" || !ACCESSION.test(v.filing)) bad("filing must be the 8-K's accession number (0001104659-26-131741)");
       if (typeof v.accepted !== "string" || !UTC.test(v.accepted)) bad("accepted must be EDGAR's acceptanceDateTime in UTC (2026-11-25T11:00:47Z)");
@@ -197,6 +243,11 @@ export function validateSettled(raw: unknown): string[] {
         else if (okAcc && okRel && Date.parse(v.release) > Date.parse(v.accepted)) bad("release must come before (or with) the 8-K's acceptance");
         else if (okAcc && okRel && entrySession(v) !== v.hour) bad(`the release settles ${entrySession(v) ?? "nothing"}, not ${v.hour}`);
       } else if (v.releaseSource !== undefined) bad("releaseSource needs release");
+      if (v.dateline !== undefined) {
+        if (typeof v.dateline !== "string" || !ISO.test(v.dateline)) bad("dateline must be the release's date, YYYY-MM-DD");
+        else if (v.dateline !== v.date) bad("dateline must be the report day (the release's own date)");
+        if (v.release !== undefined) bad("dateline and release are separate routes");
+      }
       if (v.release === undefined && typeof v.accepted === "string" && UTC.test(v.accepted) && entrySession(v) !== v.hour)
         bad(`the filing settles ${entrySession(v) ?? "nothing"}, not ${v.hour}`);
     }
