@@ -19,13 +19,13 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { HABIT_FILINGS, SIDE_FILING_DAYS, filingsHabit, preliminaryOnly, sideFiling, resultsFilingsAcross, eveningFiling, formatSettled, lateFiling, morningRelease, plainText, releaseCallTime, releaseDateline, releaseDocument, settledEntry, type MorningRelease, type ResultsFiling } from "../shared/edgarHabits";
 import { validateSettled, type SettledSession, type SettledSessions } from "../shared/settledSessions";
-import { validateReportDates, type FiledReport, type ReportDatesFile } from "../shared/pastDates";
+import { REPORT_DATE_FILINGS_MAX, reportDatesToKeep, validateReportDates, type FiledReport, type ReportDatesFile } from "../shared/pastDates";
 
 const FILE = new URL("../data/settled-sessions.json", import.meta.url);
 const UNIVERSE = new URL("../data/universe.json", import.meta.url);
 const DATES = new URL("../data/report-dates.json", import.meta.url);
-/** Results 8-Ks kept per company: four quarters plus room for a non-results 2.02 filing (Tesla's deliveries). */
-const REPORT_DATE_FILINGS = 6;
+// Results 8-Ks kept per company: shared/pastDates.ts `reportDatesToKeep` (six, or up to eight when a side 2.02 every
+// quarter, Tesla's deliveries, would leave fewer than four reports: 0211).
 /** 0206: companies that moved under a new holding company file under a new CIK; their earlier results sit under the old
  *  one (EDGAR's submissions file names no predecessor, so this is a curated list). */
 const PREDECESSOR_CIK: Record<string, number[]> = { XOM: [34088] };
@@ -85,7 +85,7 @@ for (const sym of symbols) {
     if (subJson) subs.push({ cik: c, submissions: subJson });
   }
   const filerOf = new Map<string, number>();
-  const candidates = resultsFilingsAcross(subs, today, REPORT_DATE_FILINGS + 2);
+  const candidates = resultsFilingsAcross(subs, today, REPORT_DATE_FILINGS_MAX + 2);
   for (const f of candidates) filerOf.set(f.filing, f.cik);
   const at = (f: ResultsFiling) => filerOf.get(f.filing) ?? cik;
   const releaseText = async (f: ResultsFiling): Promise<string | undefined> => {
@@ -116,7 +116,8 @@ for (const sym of symbols) {
     const side = sideFiling(a, b, pa, pb);
     if (side && !dropped.has(side.filing)) { dropped.add(side.filing); report.push(`${sym}\t${side.day}\tside 2.02 dropped (${pa !== pb ? "preliminary" : "deal 8-K, item 1.01"}: ${side.filing})`); }
   }
-  const recent: ResultsFiling[] = candidates.filter((f) => !dropped.has(f.filing)).slice(0, REPORT_DATE_FILINGS).map(({ cik: _c, agreement: _a, ...f }) => f);
+  const kept = candidates.filter((f) => !dropped.has(f.filing));
+  const recent: ResultsFiling[] = kept.slice(0, reportDatesToKeep(kept.map((f) => f.day))).map(({ cik: _c, agreement: _a, ...f }) => f);
   // 0210: each late filing's release, read once (the dates file and the habit both use it). In --dates-only, a late
   // filing keeps the session the last full run stored for the same accession.
   const morning = new Map<string, MorningRelease>();
@@ -173,7 +174,7 @@ if (!flag("dry") && added && !datesOnly) {
 }
 const sortedDates = Object.fromEntries(Object.keys(dates).sort().map((k) => [k, dates[k]]));
 const outDates: ReportDatesFile = {
-  _readme: "0206: each universe company's last results 8-Ks (form 8-K, item 2.02), newest first, as [New York day, accession number, acceptance minute past New York midnight]. 0210: an 8-K accepted after 5:30 p.m. ET whose release is dated the next business day (EDGAR's filing date) and names a call or webcast before 9:30 a.m. ET that day is [filing date, accession, acceptance minute, \"bmo\"]: a before-the-open report on the filing date (PepsiCo, Danaher, Centene). Written by `npm run settle:habits` (scripts/settle-habits.ts) from EDGAR offline; EDGAR is never a runtime host. The sheet dates its reaction history from these only when Nasdaq's past dates fail and our own settled data (settled-sessions, settled-days) has nothing for that quarter (shared/pastDates.ts). Not every 2.02 filing is a results release (Tesla's deliveries): a quarter with two candidates stays undated.",
+  _readme: "0206: each universe company's last results 8-Ks (form 8-K, item 2.02), newest first, as [New York day, accession number, acceptance minute past New York midnight]. 0210: an 8-K accepted after 5:30 p.m. ET whose release is dated the next business day (EDGAR's filing date) and names a call or webcast before 9:30 a.m. ET that day is [filing date, accession, acceptance minute, \"bmo\"]: a before-the-open report on the filing date (PepsiCo, Danaher, Centene). Written by `npm run settle:habits` (scripts/settle-habits.ts) from EDGAR offline; EDGAR is never a runtime host. The sheet dates its reaction history from these only when Nasdaq's past dates fail and our own settled data (settled-sessions, settled-days) has nothing for that quarter (shared/pastDates.ts). Not every 2.02 filing is a results release (Tesla's deliveries): a quarter with two candidates stays undated unless the pattern repeats (0211: the earlier filing of each pair, in the other session, is the side one), and a company with a side filing every quarter keeps up to eight.",
   asOf: today,
   dates: sortedDates,
 };
