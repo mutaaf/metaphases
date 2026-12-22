@@ -175,3 +175,29 @@ describe("0210: the sheet's history (pastDates) uses the stored day and session"
     expect(out.map((x) => x && `${x.date} ${x.session}`)).toEqual(["2026-10-08 bmo", "2026-07-09 bmo", "2026-04-16 bmo", "2026-02-03 bmo"]);
   });
 });
+
+describe("0210 bounce 1: a 16-week fourth quarter (PepsiCo Oct 8 → Feb 10, 125 days) still anchors", () => {
+  const src = { settled: {}, days: null, filed: DATES };
+  const rows = [
+    { period: "2026-09-30", quarter: 3, year: 2026, actual: 2.29 }, { period: "2026-06-30", quarter: 2, year: 2026, actual: 2.12 },
+    { period: "2026-03-31", quarter: 1, year: 2026, actual: 1.48 }, { period: "2025-12-31", quarter: 4, year: 2025, actual: 1.96 },
+  ];
+  const at = (next: { date: string; quarter: number; year: number }, r = rows, f = src) => dateQuarters("PEP", r, f, TODAY, { next }).map((x) => x && `${x.date} ${x.session}`);
+  it("no settled-day row, the feed's next is Feb 10: all four dated before the open", () => {
+    expect(at({ date: "2027-02-10", quarter: 4, year: 2026 })).toEqual(["2026-10-08 bmo", "2026-07-09 bmo", "2026-04-16 bmo", "2026-02-03 bmo"]);
+  });
+  it("the longer step is only into a fourth quarter, and never across a missing report", () => {
+    // A 125-day step into any other quarter is still refused (shape only: a Q3 next after a Q2 row).
+    const q2 = rows.map((r) => ({ ...r, quarter: r.quarter === 1 ? 4 : r.quarter - 1, year: r.quarter === 1 ? 2025 : 2026 }));
+    expect(at({ date: "2027-02-10", quarter: 3, year: 2026 }, q2)).toEqual([null, null, null, null]);
+    // A report missing between the newest known day and a Q4 next (Jul 9 → Feb 10, 216 days) dates nothing.
+    const noOct = { ...src, filed: { dates: { PEP: (DATES.dates.PEP ?? []).slice(1) } } };
+    expect(at({ date: "2027-02-10", quarter: 4, year: 2026 }, rows, noOct)).toEqual([null, null, null, null]);
+    expect(at({ date: "2027-03-01", quarter: 4, year: 2026 })).toEqual([null, null, null, null]); // 144 days
+  });
+  it("inside the chain, the step down from a Q4 report may be as long (Feb 10 → Oct 8)", () => {
+    const f = { ...src, filed: { dates: { PEP: [["2027-02-10", "0000077476-27-000009", 1092, "bmo"], ...(DATES.dates.PEP ?? [])] as any } } };
+    const r = [{ period: "2026-12-31", quarter: 4, year: 2026, actual: 2.0 }, ...rows.slice(0, 3)];
+    expect(dateQuarters("PEP", r, f, "2027-03-01", { next: { date: "2027-04-21", quarter: 1, year: 2027 } }).map((x) => x?.date ?? null)).toEqual(["2027-02-10", "2026-10-08", "2026-07-09", "2026-04-16"]);
+  });
+});

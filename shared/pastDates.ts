@@ -67,6 +67,11 @@ const FEED_STEP = { min: 75, max: 105 } as const;
 /** Report days one quarter apart. Any two known days closer than `REPORT_STEP.min` (Tesla's deliveries 8-K 19 days
  *  before its results, a second 2.02 a week after Nike's) leave both ambiguous: the chain stops before them. */
 export const REPORT_STEP = { min: 56, max: 120 } as const;
+/** 0210 bounce 1: the step INTO a fiscal fourth-quarter report may be longer. The year-end audit and 10-K push it out, and
+ *  PepsiCo's 16-week fourth quarter puts its Q3 → Q4 gap at 117–125 days (Oct 8 → Feb 10). A missing report between two
+ *  known days is still 150+ days, so the alignment check (0206 bounce 1, NVDA) holds. */
+export const REPORT_STEP_INTO_Q4_MAX = 135;
+const stepMax = (laterQuarter: unknown) => (laterQuarter === 4 ? REPORT_STEP_INTO_Q4_MAX : REPORT_STEP.max);
 export interface FeedQuarter { period?: unknown; quarter?: unknown; year?: unknown; actual?: unknown }
 /** The calendar's last past row with an actual in, when there is one (it dates its own report). */
 export interface CalendarAnchor { date: string; quarter?: unknown; year?: unknown; epsActual?: unknown }
@@ -138,7 +143,7 @@ export function dateQuarters(sym: string, rows: FeedQuarter[], src: Sources, tod
   } else {
     if (!next || !ISO.test(String(next.date)) || !days.length || !followsOn(next, rows[0])) return out;
     const step = dayNum(next.date) - dayNum(days[0].date);
-    if (step < REPORT_STEP.min || step > REPORT_STEP.max) return out;
+    if (step < REPORT_STEP.min || step > stepMax(num(next.quarter))) return out;
     k = 0;
   }
   // A day with a neighbour closer than a quarter is ambiguous (which of the two was the results?).
@@ -148,7 +153,7 @@ export function dateQuarters(sym: string, rows: FeedQuarter[], src: Sources, tod
     if (j >= days.length || !lone(j)) break;
     if (i > 0) {
       const step = dayNum(days[j - 1].date) - dayNum(days[j].date);
-      if (step < REPORT_STEP.min || step > REPORT_STEP.max) break;
+      if (step < REPORT_STEP.min || step > stepMax(num(rows[i - 1].quarter))) break;
       const pa = String(rows[i - 1].period ?? "").slice(0, 10), pb = String(rows[i].period ?? "").slice(0, 10);
       if (!ISO.test(pa) || !ISO.test(pb)) break;
       const fstep = dayNum(pa) - dayNum(pb);
