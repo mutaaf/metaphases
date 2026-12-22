@@ -58,9 +58,11 @@ export function resultsFilings(submissions: any, today: string, n: number = HABI
     const { day, min } = etClock(accepted);
     if (day > today || dayNum(today) - dayNum(day) > HABIT_LOOKBACK_DAYS) continue;
     const have = byDay.get(day);
-    if (have && have.accepted <= accepted) continue;
+    const agreement = items.includes("1.01");
+    // 0206 review: on one day a plain results 8-K beats a deal 8-K (a 7 a.m. 1.01 filing mustn't make a 4 p.m. report "bmo").
+    if (have && (have.agreement && !agreement ? false : !have.agreement && agreement ? true : have.accepted <= accepted)) continue;
     const filed = String(r.filingDate?.[i] ?? "");
-    byDay.set(day, { filing: String(r.accessionNumber[i]), accepted, day, min, primaryDocument: String(r.primaryDocument?.[i] ?? ""), ...(/^\d{4}-\d{2}-\d{2}$/.test(filed) ? { filed } : {}), ...(items.includes("1.01") ? { agreement: true as const } : {}) });
+    byDay.set(day, { filing: String(r.accessionNumber[i]), accepted, day, min, primaryDocument: String(r.primaryDocument?.[i] ?? ""), ...(/^\d{4}-\d{2}-\d{2}$/.test(filed) ? { filed } : {}), ...(agreement ? { agreement: true as const } : {}) });
   }
   return [...byDay.values()].sort((a, b) => b.day.localeCompare(a.day)).slice(0, n);
 }
@@ -90,6 +92,7 @@ export function resultsFilingsAcross(subs: { cik: number; submissions: any }[], 
  * it only when that other one isn't preliminary too.
  */
 export function preliminaryOnly(text: string): boolean {
+  text = text.replace(/[\u200b\u200c\u200d\ufeff]/g, "");
   const head = /Item\s*2\.02\.?\s*Results of Operations and Financial Condition\.?\s*/i.exec(text);
   if (!head) return false;
   const first = text.slice(head.index + head[0].length, head.index + head[0].length + 500).split(/(?<=\.)\s+(?=[A-Z])/)[0] ?? "";
@@ -102,14 +105,16 @@ export const SIDE_FILING_DAYS = 56;
 
 /**
  * 0206: of two results 8-Ks closer than `SIDE_FILING_DAYS` (`a` newer), the one that isn't the results release, else
- * undefined (both stay, and the sheet leaves that stretch undated). One that carries item 1.01 beside one that doesn't is
- * a deal 8-K with figures attached (GameStop, Plug Power, IonQ, Regeneron's IPR&D charge); otherwise one whose item 2.02
- * says it furnishes only preliminary results beside one that doesn't (`preliminaryOnly`: Nike's Jun 23 CFO 8-K).
+ * undefined (both stay, and the sheet leaves that stretch undated). One whose item 2.02 says it furnishes preliminary
+ * results beside one that doesn't (`preliminaryOnly`: Nike's Jun 23 CFO 8-K, Hasbro's Apr 23 pre-announcement; the final
+ * release is the report day, as Nasdaq's own table dates it); otherwise one that carries item 1.01 beside one that
+ * doesn't, a deal 8-K with figures attached (GameStop, Plug Power, IonQ, Regeneron's IPR&D charge).
  */
 export function sideFiling<T extends ResultsFiling>(a: T, b: T, prelimA: boolean, prelimB: boolean): T | undefined {
   if (dayNum(a.day) - dayNum(b.day) >= SIDE_FILING_DAYS) return undefined;
-  if (!!a.agreement !== !!b.agreement) return a.agreement ? a : b;
+  // Review: a preliminary filing is the side one first (a 1.01 results release beside a preliminary 2.02 stays).
   if (prelimA !== prelimB) return prelimA ? a : b;
+  if (!!a.agreement !== !!b.agreement) return a.agreement ? a : b;
   return undefined;
 }
 

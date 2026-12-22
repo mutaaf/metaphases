@@ -160,6 +160,9 @@ export function dateQuarters(sym: string, rows: FeedQuarter[], src: Sources, tod
   return out;
 }
 
+/** Review: only a report within about a quarter of today anchors (an older row could pair every feed quarter with the
+ *  report a year earlier once the file holds more than one year). */
+export const SETTLED_ANCHOR_MAX_DAYS = 120;
 /**
  * 0206: our own newest committed report for `sym` before `today` (a `data/settled-days.json` row with its actual in), as
  * an anchor for `dateQuarters` when the calendar has neither a past report nor the next one for the symbol (Home Depot on
@@ -168,7 +171,7 @@ export function dateQuarters(sym: string, rows: FeedQuarter[], src: Sources, tod
 export function settledAnchor(sym: string, days: SettledDaysFile | null | undefined, today: string): CalendarAnchor | null {
   let best: CalendarAnchor | null = null;
   for (const [day, rows] of Object.entries(days?.days ?? {})) {
-    if (!ISO.test(day) || day >= today || (best && day <= best.date)) continue;
+    if (!ISO.test(day) || day >= today || dayNum(today) - dayNum(day) > SETTLED_ANCHOR_MAX_DAYS || (best && day <= best.date)) continue;
     const r = rows?.find((x) => x.s === sym && typeof x.eA === "number");
     if (r) best = { date: day, quarter: r.q, year: r.y, epsActual: r.eA };
   }

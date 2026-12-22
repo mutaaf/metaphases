@@ -96,8 +96,8 @@ for (const sym of symbols) {
     const html = doc ? await sec(`https://www.sec.gov/Archives/edgar/data/${at(f)}/${f.filing.replace(/-/g, "")}/${doc}`) : null;
     return html ? plainText(await html.text()) : undefined;
   };
-  // 0206: of two 2.02s closer than a quarter, drop the side filing (`sideFiling`: a deal 8-K beside plain results, or a
-  // preliminary one beside the release, as Nike's Jun 23 CFO 8-K a week before its Jun 30 results). A pair it can't
+  // 0206: of two 2.02s closer than a quarter, drop the side filing (`sideFiling`: a preliminary one beside the release, or
+  // a deal 8-K beside plain results, as Nike's Jun 23 CFO 8-K a week before its Jun 30 results). A pair it can't
   // tell apart stays, and the sheet leaves that stretch undated.
   const dn = (d: string) => Date.parse(`${d}T00:00:00Z`) / 86_400_000;
   const prelim = new Map<string, boolean>();
@@ -112,9 +112,9 @@ for (const sym of symbols) {
   for (let i = 0; i + 1 < candidates.length; i++) {
     const a = candidates[i], b = candidates[i + 1];
     if (dn(a.day) - dn(b.day) >= SIDE_FILING_DAYS) continue;
-    const agreementOnly = !!a.agreement !== !!b.agreement;
-    const side = sideFiling(a, b, agreementOnly ? false : await isPrelim(a), agreementOnly ? false : await isPrelim(b));
-    if (side && !dropped.has(side.filing)) { dropped.add(side.filing); report.push(`${sym}\t${side.day}\tside 2.02 dropped (${side.agreement ? "deal 8-K, item 1.01" : "preliminary"}: ${side.filing})`); }
+    const [pa, pb] = [await isPrelim(a), await isPrelim(b)];
+    const side = sideFiling(a, b, pa, pb);
+    if (side && !dropped.has(side.filing)) { dropped.add(side.filing); report.push(`${sym}\t${side.day}\tside 2.02 dropped (${pa !== pb ? "preliminary" : "deal 8-K, item 1.01"}: ${side.filing})`); }
   }
   const recent: ResultsFiling[] = candidates.filter((f) => !dropped.has(f.filing)).slice(0, REPORT_DATE_FILINGS).map(({ cik: _c, agreement: _a, ...f }) => f);
   // 0210: each late filing's release, read once (the dates file and the habit both use it). In --dates-only, a late

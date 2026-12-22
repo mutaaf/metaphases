@@ -35,6 +35,14 @@ describe("0206 remaining: which 8-Ks date a report", () => {
     expect(f[1].agreement).toBeUndefined();
   });
 
+  it("review: on one day a plain results 8-K beats an earlier deal 8-K (the session stays the release's)", () => {
+    const f = resultsFilings(sub([
+      ["8-K", "2.02,9.01", "2026-10-21T20:05:00.000Z", "0000000002-26-000002"],
+      ["8-K", "1.01,2.02,9.01", "2026-10-21T11:00:00.000Z", "0000000002-26-000001"],
+    ]), TODAY);
+    expect(f.map((x) => [x.filing, x.agreement])).toEqual([["0000000002-26-000002", undefined]]);
+  });
+
   it("sideFiling: a deal 8-K or a preliminary 2.02 within a quarter of the results is the side filing; else both stay", () => {
     const rf = (day: string, extra: Partial<ResultsFiling> = {}): ResultsFiling => ({ filing: `0000000001-26-${day.replace(/-/g, "").slice(2)}`, accepted: `${day}T20:00:00Z`, day, min: 960, primaryDocument: "x.htm", ...extra });
     const gme = [rf("2026-09-08"), rf("2026-08-31", { agreement: true })];
@@ -43,6 +51,9 @@ describe("0206 remaining: which 8-Ks date a report", () => {
     expect(sideFiling(nke[0], nke[1], false, true)?.day).toBe("2026-06-23");
     expect(sideFiling(nke[0], nke[1], true, true)).toBeUndefined(); // can't tell: both stay, the chain stops there
     expect(sideFiling(nke[0], nke[1], false, false)).toBeUndefined(); // Tesla's deliveries (0211): undecided here
+    // Review: a 1.01 results release beside a preliminary 2.02 keeps the release (the preliminary one is the side filing).
+    const pre = [rf("2027-01-27", { agreement: true }), rf("2027-01-12")];
+    expect(sideFiling(pre[0], pre[1], false, true)?.day).toBe("2027-01-12");
     const meta = [rf("2026-10-21", { agreement: true }), rf("2026-07-29")];
     expect(sideFiling(meta[0], meta[1], false, false)).toBeUndefined(); // a quarter apart: both are reports
   });
@@ -53,6 +64,8 @@ describe("0206 remaining: which 8-Ks date a report", () => {
     expect(preliminaryOnly(nike)).toBe(true);
     expect(preliminaryOnly(results)).toBe(false);
     expect(preliminaryOnly("Item 5.02 Departure of Directors. preliminary")).toBe(false);
+    // Hasbro's Apr 23 pre-announcement (the final release came May 20, the day Nasdaq's table dates Q1), zero-width space and all.
+    expect(preliminaryOnly("Item 2.02\u200b Results of Operations and Financial Condition On April 23, 2026 , Hasbro, Inc. announced certain preliminary financial information for the fiscal quarter ended March 29, 2026.")).toBe(true);
   });
 
   it("XOM: results across the holding company's CIK and its predecessor's, newest first, each with its own CIK", () => {
@@ -81,6 +94,7 @@ describe("0206 remaining: HD, anchored on our own settled day", () => {
     expect(settledAnchor("HD", settledDays, TODAY)).toEqual({ date: "2026-11-17", quarter: 3, year: 2027, epsActual: 3.86 });
     expect(settledAnchor("HD", settledDays, "2026-11-17")).toBeNull();
     expect(settledAnchor("LOW", settledDays, TODAY)).toBeNull();
+    expect(settledAnchor("HD", settledDays, "2027-03-20")).toBeNull(); // review: older than a quarter never anchors
   });
   it("the calendar's 'Q3 2027' and the feed's 'Q3 2026' are one report when the actual matches; otherwise nothing is dated", () => {
     const a = settledAnchor("HD", settledDays, TODAY);
@@ -88,6 +102,8 @@ describe("0206 remaining: HD, anchored on our own settled day", () => {
     expect(d(hdRows((i) => (i < 3 ? 2026 : 2025)))).toEqual(["2026-11-17", "2026-08-18", "2026-05-19", "2026-02-24"]);
     expect(d(hdRows((i) => (i < 3 ? 2027 : 2026)))).toEqual(["2026-11-17", "2026-08-18", "2026-05-19", "2026-02-24"]);
     expect(d(hdRows((i) => (i < 3 ? 2026 : 2025), 3.62))).toEqual([null, null, null, null]); // a year apart, other actual
+    // Review: a feed one report behind (no Oct quarter yet: its newest is Q2) dates nothing from the Nov 17 anchor.
+    expect(d(hdRows((i) => (i < 3 ? 2026 : 2025)).slice(1))).toEqual([null, null, null]);
   });
 });
 
