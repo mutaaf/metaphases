@@ -1,12 +1,12 @@
 ---
 id: 0214
 title: RTX, Baker Hughes and Teledyne name April as their "next report" and Corning and Aflac show none, so five large companies are missing from peak week (0182's skipped-quarter guard doesn't catch them)
-status: ready
+status: shipped
 priority: P0
 size: M
 lens: data-quality
 created: 2026-12-22
-pr:
+pr: 416
 by: critic
 ---
 

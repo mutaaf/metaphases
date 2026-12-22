@@ -93,6 +93,48 @@ export function undatedQuarter(skip: { quarter: number; year: number } | null | 
   return { ...skip, expected, ...(lastYear ? { lastYear, around: partOfMonth(lastYear) } : {}), ...(since > UNDATED_LAG_DAYS && !listed ? { late: true as const } : {}) };
 }
 
+/** 0214: a filing this many days before a newer one is the same report cycle (GS's Jan 8 pre-release before its Jan 15 report). */
+const SAME_CYCLE_DAYS = 30;
+/**
+ * 0214: the company's own results 8-K days (`data/report-dates.json`, newest first) up to `today`, as the report cadence when
+ * Nasdaq's dates don't load. Without it the skipped-quarter guard (0038/0182) had nothing to measure, so RTX, BKR and TDY named
+ * April's Q1 projection as their next report and the December quarter vanished from peak week. A filing within 30 days before a
+ * newer one belongs to that newer report's cycle and is left out.
+ */
+export function filedCadence(filed: ReadonlyArray<readonly [string, ...unknown[]]> | undefined, today: string): string[] {
+  const out: string[] = [];
+  for (const f of filed ?? []) {
+    const d = f?.[0];
+    if (typeof d !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(d) || d > today) continue;
+    if (out.length && daysApart(d, out[out.length - 1]) < SAME_CYCLE_DAYS) continue;
+    out.push(d);
+  }
+  return out.sort().reverse();
+}
+
+/** 0214 review: the filed days read as a quarterly cadence only when the two newest steps are each 60–130 days (a fiscal Q4
+ *  runs to ~128). Other item 2.02 8-Ks (LCID's deliveries 35 days apart, BR's December filing) never pass as reports. */
+export const filedQuarterly = (c: string[]) => c.length >= 3 && [daysApart(c[1], c[0]), daysApart(c[2], c[1])].every((g) => g >= 60 && g <= 130);
+/** 0214 review: the committed 8-K file is trusted as the cadence only while this fresh (it is refreshed offline). */
+export const FILED_FRESH_DAYS = 45;
+
+/**
+ * 0214: the quarter after the company's newest report when the feed lists no row for the company at all (GLW, AFL, HD, LOW in
+ * late December: no `next`, so nothing was said about the report due in January or February). `newest` is the fiscal quarter
+ * the newest dated report (`reported[0]`) was for (the feed's own quarter numbering); `newestPeriod`, when known, the day that
+ * quarter ended, which must stand for that report (0138's rule), or the quarter numbering can't be trusted and null is returned.
+ * Only a quarterly reporter, and only from 30 days after its newest report (sooner, a report just out with the feeds behind
+ * looks the same). The caller hands the result to `undatedQuarter`, which dates the expectation from the same history.
+ */
+export function unlistedQuarter(newest: { quarter: number; year: number } | null | undefined, reported: string[], today: string, newestPeriod?: string | null): { quarter: number; year: number } | null {
+  if (!newest || !(newest.quarter >= 1 && newest.quarter <= 4) || !Number.isFinite(newest.year) || reported.length < 2) return null;
+  const [last, prev] = reported;
+  if (daysApart(prev, last) > QUARTERLY_MAX || daysApart(prev, last) < 30) return null;
+  if (daysApart(last, today) < SAME_REPORT_AFTER.max) return null;
+  if (newestPeriod != null && !standsFor(newestPeriod, last)) return null;
+  return newest.quarter < 4 ? { quarter: newest.quarter + 1, year: newest.year } : { quarter: 1, year: newest.year + 1 };
+}
+
 /** 0123: a projected row this close after the newest report (and past the ±3-day off-by-one match) is that report. */
 export const SAME_REPORT_AFTER = { min: 4, max: 30 };
 /**
