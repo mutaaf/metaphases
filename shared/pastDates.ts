@@ -69,8 +69,9 @@ const FEED_STEP = { min: 75, max: 105 } as const;
 export const REPORT_STEP = { min: 56, max: 120 } as const;
 /** 0210 bounce 1: the step INTO a fiscal fourth-quarter report may be longer. The year-end audit and 10-K push it out, and
  *  PepsiCo's 16-week fourth quarter puts its Q3 → Q4 gap at 117–125 days (Oct 8 → Feb 10). A missing report between two
- *  known days is still 150+ days, so the alignment check (0206 bounce 1, NVDA) holds. */
-export const REPORT_STEP_INTO_Q4_MAX = 135;
+ *  known days is still 150+ days, so the alignment check (0206 bounce 1, NVDA) holds. Review: kept tight (not 135) so a
+ *  late Q2 (an NT 10-Q, mid-September) followed by a missing Q3 and a late-January Q4 (often 129+ days) still stops. */
+export const REPORT_STEP_INTO_Q4_MAX = 128;
 const stepMax = (laterQuarter: unknown) => (laterQuarter === 4 ? REPORT_STEP_INTO_Q4_MAX : REPORT_STEP.max);
 export interface FeedQuarter { period?: unknown; quarter?: unknown; year?: unknown; actual?: unknown }
 /** The calendar's last past row with an actual in, when there is one (it dates its own report). */
