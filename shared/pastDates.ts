@@ -95,7 +95,54 @@ export function knownReportDays(sym: string, src: Sources, today: string): Known
     if (out.some((k) => k.date === f[0])) continue;
     out.push({ date: f[0], from: "edgar", ...pre(f) });
   }
-  return out.sort((a, b) => b.date.localeCompare(a.date));
+  return dropSideFilings(out.sort((a, b) => b.date.localeCompare(a.date)));
+}
+
+/** 0211: a side 2.02 (Tesla's deliveries, AbbVie's IPR&D charges) sits at least this long before the results it precedes.
+ *  Nike's one preliminary 8-K a week before its results (0206) is closer, and stays ambiguous. */
+export const SIDE_FILING_LEAD_MIN = 14;
+/** 0211: the pattern must repeat in at least this many quarters before it's read as one. */
+const SIDE_PATTERN_MIN = 2;
+
+/**
+ * 0211: Tesla files a deliveries 8-K (item 2.02, about 9:00 a.m. ET) about three weeks before each results 8-K (after the
+ * close), and AbbVie an evening IPR&D 8-K about 25 days before each morning results release. Both days of every pair are
+ * closer than a quarter, so `dateQuarters` called each quarter ambiguous and dated none (ticket 0211). When the known
+ * days (newest first) form clusters of at most two days, at least SIDE_PATTERN_MIN clusters are pairs, every pair is a
+ * later day in one session and an earlier EDGAR-only day in the other (at least SIDE_FILING_LEAD_MIN days before), and
+ * every lone day with a session has the later days' session, the earlier day of each pair is the side filing: dropped.
+ * Anything else (a same-session pair, a pair whose later day is the odd session, a three-day cluster, one pair alone,
+ * as Nike's) is left as it is, and the chain still stops at the ambiguous quarter. Never keyed on a symbol.
+ */
+export function dropSideFilings(days: KnownDay[]): KnownDay[] {
+  const clusters: KnownDay[][] = [];
+  for (const d of days) {
+    const c = clusters[clusters.length - 1];
+    if (c && dayNum(c[c.length - 1].date) - dayNum(d.date) < REPORT_STEP.min) c.push(d);
+    else clusters.push([d]);
+  }
+  if (clusters.some((c) => c.length > 2)) return days;
+  const pairs = clusters.filter((c) => c.length === 2);
+  if (pairs.length < SIDE_PATTERN_MIN) return days;
+  const s = pairs[0][0].session;
+  if (!s) return days;
+  const fits = pairs.every(([later, earlier]) => later.session === s && earlier.session != null && earlier.session !== s && earlier.from === "edgar" && dayNum(later.date) - dayNum(earlier.date) >= SIDE_FILING_LEAD_MIN);
+  if (!fits || clusters.some((c) => c.length === 1 && c[0].session != null && c[0].session !== s)) return days;
+  const side = new Set(pairs.map((p) => p[1]));
+  return days.filter((d) => !side.has(d));
+}
+
+/** Results 8-Ks `npm run settle:habits` keeps per company: four quarters plus room for one side filing. */
+export const REPORT_DATE_FILINGS = 6;
+/** 0211: with a side filing every quarter (Tesla, AbbVie), six filings reach only three quarters: keep up to this many. */
+export const REPORT_DATE_FILINGS_MAX = 8;
+/** 0211: how many of `days` (filing days, newest first) the dates file keeps: REPORT_DATE_FILINGS, or more (up to
+ *  REPORT_DATE_FILINGS_MAX) until they span four reports a quarter apart. */
+export function reportDatesToKeep(days: string[]): number {
+  const reports = (n: number) => days.slice(0, n).reduce((k, d, i) => k + (i === 0 || dayNum(days[i - 1]) - dayNum(d) >= REPORT_STEP.min ? 1 : 0), 0);
+  let n = Math.min(REPORT_DATE_FILINGS, days.length);
+  while (n < Math.min(REPORT_DATE_FILINGS_MAX, days.length) && reports(n) < 4) n++;
+  return n;
 }
 
 const num = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? x : null);
