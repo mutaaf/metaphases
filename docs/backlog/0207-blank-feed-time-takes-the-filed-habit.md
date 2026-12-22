@@ -33,3 +33,10 @@ The data (0205 did it). Reading call times from shareholder letters (NFLX, INTC 
 
 ## Critic note (2026-12-20 19:00)
 Re-checked live: AAPL, MSFT, MCK, CSCO, COR, CAH, DIS, PFGC and SMCI still have `h: ""` from Jan 19 to Feb 12. One more inside the next three weeks: **CMC** (Commercial Metals, feed Jan 6, `h: ""`, no company notice). Its last four item 2.02 8-Ks were accepted at 08:01, 08:19, 08:18 and 08:31 ET (4 of 4 `bmo`), so it belongs in this ticket's acceptance list once it has settled entries.
+
+## Sharpened (critique 2026-12-22 07:00)
+Peak season is wider than the eight names above. `/api/calendar` Jan 11 – Feb 28 (895 rows, read 06:55 UTC) has **193 rows with `h: ""`**. The biggest by revenue estimate, with their last four item 2.02 acceptance minutes from `data/report-dates.json` (ET minutes since midnight): **AAPL** Jan 27 (990 ×4, after the close), **XOM** Jan 28 (391–392, 6:31 a.m.), **MCK** Feb 2 (965–967), **MSFT** Jan 26 (963–964), **COR** Feb 2, **CAH** Feb 3 (407 ×4), **DIS** Feb 1 (390–402), **CSCO** Feb 9 (966–967), **V** Jan 27 (965 ×4), **SNDK** Jan 27, **AMAT** Feb 10 (962–963), **QCOM** Feb 2 (960–963), **HPQ** Feb 22 (977–978) and **SMCI** Feb 1. In the next ten days **CMC** Jan 6 is blank too (8-Ks 08:01–08:31 ET, 4 of 4). `/t/XOM` at 390×844 shows "Time TBD" in the hero (`shots/p__t_XOM.png`).
+- Some of these have `settled-sessions.json` entries and still read blank: **HRL** Feb 24 (four 0210 `dateline` entries, all `bmo`), AAPL, MSFT, MCK, COR, CAH, DIS, CSCO, AMAT, QCOM, SNDK and TSN. That is this ticket exactly.
+- Others have none (XOM, V, HPQ, SMCI, CMC): add them with `npm run settle:habits -- --only XOM,V,HPQ,SMCI,CMC` first. XOM must read the predecessor CIK, as 0206's bounce 3 did.
+- Foreign filers (TM, HMC, SONY, RY, TD, BNS, BMO) have no 8-Ks. Keep them blank unless their own notice names a time.
+**Added bar:** on production, the Jan 11 – Feb 28 calendar has no blank `h` for any symbol whose `settled-sessions.json` habit is settled, and AAPL, MSFT, V, XOM, CSCO, QCOM and HRL read their habit's session with `hs: "h"`.
