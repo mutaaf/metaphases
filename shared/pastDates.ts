@@ -10,8 +10,13 @@
 import type { SettledDaysFile } from "./settledDays";
 import type { SettledSessions } from "./settledSessions";
 
-/** One results 8-K: [New York day, accession number, minutes past New York midnight of its acceptance]. */
-export type FiledReport = [string, string, number];
+/**
+ * One results 8-K: [New York day, accession number, minutes past New York midnight of its acceptance]. 0210: an 8-K
+ * accepted after 5:30 p.m. ET whose release is dated the next business morning, with a call before 9:30 a.m. ET (PepsiCo,
+ * Danaher, Centene), is [EDGAR's filing date, accession, acceptance minute (the evening before), "bmo"]: the stored
+ * day and session win over the minute.
+ */
+export type FiledReport = [string, string, number] | [string, string, number, "bmo"];
 export interface ReportDatesFile {
   _readme?: string;
   /** The day the script last ran (New York). */
@@ -75,8 +80,10 @@ type KnownDay = PastDate;
 export function knownReportDays(sym: string, src: Sources, today: string): KnownDay[] {
   const own = settledReportDays(sym, src, today);
   const filedAll = (src.filed?.dates?.[sym] ?? []).filter((x): x is FiledReport => Array.isArray(x) && typeof x[0] === "string" && ISO.test(x[0]) && typeof x[2] === "number" && x[0] < today);
-  const pre = (f: FiledReport | undefined) => (!f ? {} : f[2] < 9 * 60 + 30 ? { session: "bmo" as const } : f[2] >= 16 * 60 ? { session: "amc" as const } : {});
-  const out: KnownDay[] = own.map((d) => ({ date: d, from: "settled" as const, ...pre(filedAll.find((x) => x[0] === d)) }));
+  const pre = (f: FiledReport | undefined) => (!f ? {} : f[3] === "bmo" || f[2] < 9 * 60 + 30 ? { session: "bmo" as const } : f[2] >= 16 * 60 ? { session: "amc" as const } : {});
+  // 0210: a day our settled file holds takes the session that filing settled (the evening-before route, Citi's release).
+  const ownHour = (d: string) => src.settled[sym]?.find((e) => e.date === d)?.hour;
+  const out: KnownDay[] = own.map((d) => { const h = ownHour(d); return { date: d, from: "settled" as const, ...(h ? { session: h } : pre(filedAll.find((x) => x[0] === d))) }; });
   for (const f of filedAll) {
     if (own.some((d) => Math.abs(dayNum(d) - dayNum(f[0])) <= SAME_REPORT_ACROSS_DAYS)) continue;
     if (out.some((k) => k.date === f[0])) continue;
@@ -155,7 +162,9 @@ export function validateReportDates(raw: unknown): string[] {
     if (!Array.isArray(list)) { errs.push(`${sym}: not a list`); continue; }
     let prev = "9999-12-31";
     for (const x of list) {
-      if (!Array.isArray(x) || x.length !== 3 || !ISO.test(String(x[0])) || !/^\d{10}-\d{2}-\d{6}$/.test(String(x[1])) || !Number.isInteger(x[2]) || x[2] < 0 || x[2] >= 1440) { errs.push(`${sym}: bad entry ${JSON.stringify(x)}`); continue; }
+      if (!Array.isArray(x) || (x.length !== 3 && !(x.length === 4 && x[3] === "bmo")) || !ISO.test(String(x[0])) || !/^\d{10}-\d{2}-\d{6}$/.test(String(x[1])) || !Number.isInteger(x[2]) || x[2] < 0 || x[2] >= 1440) { errs.push(`${sym}: bad entry ${JSON.stringify(x)}`); continue; }
+      // 0210 review: the "bmo" form is only for an 8-K accepted after 5:30 p.m. ET (the evening before).
+      if (x.length === 4 && x[2] < 17 * 60 + 30) errs.push(`${sym}: ${x[0]} "bmo" needs an acceptance at or after 17:30 ET`);
       if (x[0] >= prev) errs.push(`${sym}: ${x[0]} not newest first`);
       prev = x[0];
     }
