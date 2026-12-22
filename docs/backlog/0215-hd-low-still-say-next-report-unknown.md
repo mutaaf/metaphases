@@ -28,5 +28,8 @@ The likely cause is the no-row path (`newestFeedQ` in `worker/index.ts`). It nee
 - [ ] A unit test with an HD-shaped `stock/earnings` (offset fiscal year) and Nasdaq down, plus one with Nasdaq up.
 - [ ] Still quiet for LCID (delivery 8-Ks) and for a file behind the feed (0214's review tests stay green).
 
+## Test plan
+Worker vitest in the shape of `tests/unit/filedCadence0214.test.ts`: HD with an offset-fiscal `stock/earnings` (`period` on or after its Nov 17 report), with Nasdaq returning 503 and then answering, and no feed row. Then a live `/api/ticker/HD` read more than 5 minutes after the deploy.
+
 ## Out of scope
 RTX's "Report dates for Q3, Q2, Q1, Q4 unavailable" history note (the 0206 order join), which is a separate ticket if the critic confirms it.
