@@ -65,7 +65,7 @@ import { nasdaqFillRows, nasdaqListsDay } from "../shared/nasdaqFill";
 import { FEED_ACTUAL_MAX, feedQuarterFor, wantsFeedActual, withFeedActual } from "../shared/feedActual";
 import settledDaysFile from "../data/settled-days.json" with { type: "json" };
 import reportDatesFile from "../data/report-dates.json" with { type: "json" };
-import { dateQuarters, filedAnchor, settledAnchor, staleFeedDays, type ReportDatesFile } from "../shared/pastDates";
+import { dateQuarters, filedAnchor, recordHabitBefore, settledAnchor, staleFeedDays, type ReportDatesFile } from "../shared/pastDates";
 import sameQuarterFile from "../data/same-quarter.json" with { type: "json" };
 import { earlyProjection, earlyRow, fileCurrent, nextPeriod, sameQuarterOf, withoutEarly, type SameQuarterFile } from "../shared/sameQuarter";
 import estSnapshotsFile from "../data/est-snapshots.json" with { type: "json" };
@@ -103,6 +103,8 @@ const UNPRINTED_FEED = new WeakMap<object, string>();
 /** 0148 bounce 1: settled past days, the same on every colo (read at call time: tests swap the rows in). */
 const SETTLED_DAYS = settledDaysFile as unknown as SettledDaysFile;
 const REPORT_DATES = reportDatesFile as unknown as ReportDatesFile;
+/** 0219: the session a company's committed record (results 8-Ks, our settled days) settles for a report, when it agrees. */
+const recordHabit = (today: string, reported?: string[]) => (sym: string, date: string) => recordHabitBefore(sym, { settled: SETTLED, days: SETTLED_DAYS, filed: REPORT_DATES }, date, today, reported);
 /** 0185: the day each company reported the same quarter last year (`npm run sameq`), for rows the calendar can't check live. */
 const SAME_Q = sameQuarterFile as unknown as SameQuarterFile;
 /** 0149: estimates on another basis from the company's headline EPS (`data/eps-basis.json`). */
@@ -1722,7 +1724,7 @@ async function calendar(url: URL, env: Env, ctx: ExecutionContext): Promise<Resp
   // 0127: last, so no later step (a past-row move, a hold) can blank it: a report day the company's 8-K settled.
   fixed = applySettledEvents(fixed, SETTLED, today);
   // 0184: and a row ahead the company hasn't dated takes the session its recent 8-Ks settled over the feed's placeholder.
-  fixed = applyFiledHabit(fixed, SETTLED, today, overrideCall(today));
+  fixed = applyFiledHabit(fixed, SETTLED, today, overrideCall(today), recordHabit(today));
   // 0185: a projection weeks before the company's usual day for that quarter isn't its report day: off the calendar.
   fixed = withoutEarly(fixed, SAME_Q, today);
   // 0139: and a report day whose EPS the company's release settled carries that figure, whatever this colo's feed said.
@@ -1999,7 +2001,9 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   // next report's day, as the calendar does (`filedHabitBefore`). Otherwise the feed's projected "after close" came back
   // on the sheet for McCormick, Abbott and Fastenal while the grid drew them before the open.
   const filedHabit = settledHabit(SETTLED, symbol, pastDates, today)
-    ?? (!pastDates.length ? filedHabitBefore(SETTLED, symbol, nextE?.date && nextE.date > today ? nextE.date : addDays(today, 1), today) : undefined);
+    ?? (!pastDates.length ? filedHabitBefore(SETTLED, symbol, nextE?.date && nextE.date > today ? nextE.date : addDays(today, 1), today) : undefined)
+    // 0219: no settled entries (AbbVie): the company's committed record, when its results days and our settled days agree.
+    ?? recordHabit(today, pastDates)(symbol, nextE?.date && nextE.date > today ? nextE.date : addDays(today, 1));
   // 0184: a dated-looking feed time inside the confirm horizon (DAL's Jan 11 "after close" from Dec 21 on) is still the
   // feed's when the company never said it: its filings outrank it unless Nasdaq lists the same time that day. Bounce 1: a
   // projection onto a market holiday too (MMM's Jan 18, MLK Day, read "After close" under the holiday note), where
@@ -3197,7 +3201,7 @@ async function dayShareRows(day: string, env: Env, ctx: ExecutionContext): Promi
   const past = await settlePast(base, today, ctx, false).catch(() => base);
   // 0184: the sessions the company's filings settled, as on the calendar (its 8-K for a report day, its habit for one ahead).
   // 0185: and never a projection weeks before the company's usual day for that quarter.
-  const settled = withoutEarly(applySettledFigures(applyFiledHabit(applySettledEvents(await oneRowInRange(past, day, day, today, ctx).catch(() => oneReportOneRow(past.filter((e) => e.d === day))), SETTLED, today), SETTLED, today, overrideCall(today)), FIGURES, today, estCur), SAME_Q, today);
+  const settled = withoutEarly(applySettledFigures(applyFiledHabit(applySettledEvents(await oneRowInRange(past, day, day, today, ctx).catch(() => oneReportOneRow(past.filter((e) => e.d === day))), SETTLED, today), SETTLED, today, overrideCall(today), recordHabit(today)), FIGURES, today, estCur), SAME_Q, today);
   const byCap = (a: EarningsEvent, b: EarningsEvent) => (U[b.s]?.mc ?? 0) - (U[a.s]?.mc ?? 0);
   // 0109: every dated row counts, popular ones named first, so the unfurl's total is the drawer's "in all".
   const evs = settled.filter((e) => !unconfirmedRow(e, today)).sort((a, b) => (b.t ? 1 : 0) - (a.t ? 1 : 0) || byCap(a, b));
@@ -3472,7 +3476,7 @@ async function ics(url: URL, env: Env, ctx: ExecutionContext): Promise<Response>
       // horizon only when Nasdaq doesn't back the feed), as on the calendar: the usual time, so `expected`.
       let filedH = false;
       if (!e.source && !sl && !closedDay(e.date) && e.epsActual == null && (feedH === "bmo" || feedH === "amc")) {
-        const filed = filedHabitBefore(SETTLED, sym, e.date, today);
+        const filed = filedHabitBefore(SETTLED, sym, e.date, today) ?? recordHabit(today)(sym, e.date); // 0219
         if (filed && filed !== feedH && (isProjected({ date: e.date, session: feedH, source: e.source }, today) || c?.x !== "agree")) {
           feedH = filed; filedH = true;
           if (contestedH && c?.xh === filed) contestedH = false; // Nasdaq's side of the contest is the filings'

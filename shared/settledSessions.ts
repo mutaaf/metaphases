@@ -165,6 +165,9 @@ export function filedHabitBefore(all: SettledSessions, sym: string, date: string
   return settledHabit(all, sym, days, today);
 }
 
+/** 0219: the session a company's committed record settles for its report on a day (`recordHabitBefore`), when it does. */
+export type RecordHabit = (sym: string, date: string) => "bmo" | "amc" | undefined;
+
 /**
  * 0184: calendar rows ahead that the company hasn't dated: a feed session the company's own recent 8-Ks contradict
  * (GE, DAL, TRV: "after close", every results filing before 7 a.m. ET) takes the filed habit, as the sheet's `next`
@@ -174,7 +177,7 @@ export function filedHabitBefore(all: SettledSessions, sym: string, date: string
  * The row is marked `hs: "h"` (the usual time), so no surface states it as the company's announcement. A holiday
  * projection (`c`) keeps its caveat and takes the habit like any other projection.
  */
-export function applyFiledHabit(events: EarningsEvent[], all: SettledSessions, today: string, callOf: (s: string) => string | undefined = () => undefined): EarningsEvent[] {
+export function applyFiledHabit(events: EarningsEvent[], all: SettledSessions, today: string, callOf: (s: string) => string | undefined = () => undefined, record?: RecordHabit): EarningsEvent[] {
   return events.map((e) => {
     // 0189: a company-dated row whose company named no session and whose call time settles none (Cintas: a 10:00 a.m. ET
     // webcast) reads Time TBD on its own report day, where Nasdaq's fill stops (`companyDayFill`). Its own recent 8-Ks
@@ -188,11 +191,12 @@ export function applyFiledHabit(events: EarningsEvent[], all: SettledSessions, t
     // Review: the report day itself too (DAL reports at 06:30 on Jan 11), until its figures are in.
     // Bounce 1: a row projected onto a market holiday (`c`, MMM on MLK Day) too. The caveat about the date stays; the
     // half of the day it states is the filings', never the feed's placeholder.
-    if (e.o || e.od || e.xf || e.eA != null || e.rA != null || e.d < today || !all[e.s]) return e;
+    if (e.o || e.od || e.xf || e.eA != null || e.rA != null || e.d < today || (!all[e.s] && !record)) return e;
     // A row held while Nasdaq's day is checked (0114: `hu`, the feed's time in `fh`) has the filings as its evidence.
     const feed = e.h || (e.hu ? e.fh : undefined);
     if (feed !== "bmo" && feed !== "amc") return e;
-    const habit = filedHabitBefore(all, e.s, e.d, today);
+    // 0219: with no settled entries, the company's committed record (its results 8-Ks and our settled days) when it agrees.
+    const habit = filedHabitBefore(all, e.s, e.d, today) ?? record?.(e.s, e.d);
     if (!habit || (habit === feed && !e.hu)) return e;
     if (!eventProjected(e, today) && (e.x === "agree" || e.hs === "n")) return e;
     const { hs: _hs, fh: _fh, hu: _hu, ...rest } = e;

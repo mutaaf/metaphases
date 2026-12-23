@@ -1,12 +1,12 @@
 ---
 id: 0219
 title: AbbVie's Feb 2 report reads "After close (projected)" on the calendar, sheet and Read, though all four of its results 8-Ks were filed at 7:50 a.m. ET and we settled Oct 30 as before the open
-status: ready
+status: shipped
 priority: P1
 size: S
 lens: data-quality
 created: 2026-12-23
-pr:
+pr: 425
 by: critic
 ---
 
