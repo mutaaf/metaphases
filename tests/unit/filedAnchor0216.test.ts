@@ -216,7 +216,15 @@ describe("0216 bounce 1: Hut 8's feed stopped at 2024, so its own report days st
     expect(t.history.every((h: any) => h.epsA === null && h.epsE === null && h.surprisePct === null)).toBe(true);
     const w = t.warnings.join(" ");
     expect(w).not.toMatch(/unavailable — (their|its) moves? skipped/i);
-    expect(w).toMatch(/Earnings figures for its last 4 reports aren't in our data yet \(our feed stops at the quarter ending Sep 2024\)/);
+    expect(w).toMatch(/Our earnings feed stops at the quarter ending Sep 2024, so EPS for its last 4 reports reads "—"\. The price moves are real\./);
+    expect(t.history.map((h: any) => h.period)).toEqual(["Nov 4", "Aug 4", "May 6", "Feb 25"]);
     expect(JSON.stringify(t.history)).not.toMatch(/2\.75982|-0\.97/);
+  });
+  it("review: the reason is said when Nasdaq answers with an empty table instead of failing", async () => {
+    const prev = (globalThis as any).fetch;
+    vi.stubGlobal("fetch", vi.fn(async (u: string) => (new URL(u).pathname.endsWith("/earnings-surprise") ? new Response(JSON.stringify({ data: { earningsSurpriseTable: { rows: [] } } })) : prev(u))));
+    const t = await get("/api/ticker/HUT");
+    expect(t.history.map((h: any) => h.date)).toEqual(HUT_DAYS);
+    expect(t.warnings.join(" ")).toMatch(/Our earnings feed stops at the quarter ending Sep 2024/);
   });
 });

@@ -2427,14 +2427,19 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
         if (history.some((h) => h.date.length === 10 && Math.abs(daysApart(h.date, pd.date)) <= 3)) continue;
         const session: Session = settledOn(pd.date) ?? pd.session ?? habit;
         if (!session) untimedDays.push(pd.date);
-        history.push(keep(judgeReaction({ date: pd.date, session, period: periodWords(pd.date.slice(0, 7)) || pd.date.slice(0, 7), epsE: null, epsA: null, surprisePct: null, move: reactionMove(session, pd.date, closeOn) } as Reaction, null, reit), null));
+        // Review: the bar's label is the report day ("Nov 4"), never a month that would read as a quarter-end.
+        const label = new Date(pd.date + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+        history.push(keep(judgeReaction({ date: pd.date, session, period: label, epsE: null, epsA: null, surprisePct: null, move: reactionMove(session, pd.date, closeOn) } as Reaction, null, reit), null));
       }
+      // Review: said whenever the path fires (Nasdaq may answer with an empty table instead of failing).
+      const n = history.length, through = periodWords(String(feedRows[0]?.period ?? "").slice(0, 7));
+      const notes = [
+        `${through ? `Our earnings feed stops at the quarter ending ${through}, so EPS` : "EPS"} for ${n > 1 ? `its last ${n} reports` : "its last report"} reads "—".${untimedDays.length ? "" : " The price moves are real."}`,
+        ...(untimedDays.length ? [`Report ${untimedDays.length > 1 ? "times" : "time"} for ${untimedDays.join(", ")} unknown — ${untimedDays.length > 1 ? "their moves" : "its move"} skipped.`] : []),
+      ];
       const at = warnings.indexOf(PAST_DATES_DOWN);
-      if (at >= 0) {
-        const n = history.length, through = periodWords(String(feedRows[0]?.period ?? "").slice(0, 7));
-        warnings.splice(at, 1, `Earnings figures for ${n > 1 ? `its last ${n} reports` : "its last report"} aren't in our data yet${through ? ` (our feed stops at the quarter ending ${through})` : ""}, so they read "—". The price moves are shown.`,
-          ...(untimedDays.length ? [`Report ${untimedDays.length > 1 ? "times" : "time"} for ${untimedDays.join(", ")} unknown — ${untimedDays.length > 1 ? "their moves" : "its move"} skipped.`] : []));
-      }
+      if (at >= 0) warnings.splice(at, 1, ...notes);
+      else warnings.push(...notes);
     }
     let pds = stale ? [] : dateQuarters(symbol, feedRows, dateSrc, today, { last: lastIn ? { date: lastE.date, quarter: lastE.quarter, year: lastE.year, epsActual: lastE.epsActual } : null, next: nextE ? { date: nextE.date, quarter: nextE.quarter, year: nextE.year } : null });
     // 0206: with no calendar report to anchor on (HD: its last report is past the feed's month, its next not listed yet),
