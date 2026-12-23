@@ -67,3 +67,27 @@ test.describe("what they do (0160)", () => {
     await expect(page.locator(".hc-does")).not.toContainText("software");
   });
 });
+
+test.describe("health insurers and the What to watch card (0213)", () => {
+  test.use({ lens: "everyday" });
+
+  test("UnitedHealth's sheet says health insurance and the card uses its short name", async ({ page }) => {
+    await page.route("**/api/ticker/UNH", (r) => r.fulfill({ contentType: "application/json", body: as("UNH", "UnitedHealth Group Incorporated", "Health Care") }));
+    await page.goto("./?t=UNH");
+    const does = page.locator(".sheet .sheet-does");
+    await expect(does).toContainText("health insurance");
+    await expect(does).not.toContainText("medicines");
+    const box = await does.boundingBox();
+    const lh = parseFloat(await does.evaluate((el) => getComputedStyle(el).lineHeight));
+    expect(box!.height).toBeLessThanOrEqual(lh * 3 + 1); // the longest new line; at most three lines at 390
+    await expect(page.locator(".ai-preview .aip-cta")).toContainText("A plain-English preview of UnitedHealth Group's report");
+  });
+
+  test("Meta's What to watch card drops 'Inc.'", async ({ page }) => {
+    await page.route("**/api/ticker/META", (r) => r.fulfill({ contentType: "application/json", body: as("META", "Meta Platforms, Inc.", "Media") }));
+    await page.goto("./?t=META");
+    const cta = page.locator(".ai-preview .aip-cta");
+    await expect(cta).toContainText("preview of Meta Platforms's report");
+    await expect(cta).not.toContainText("Inc.");
+  });
+});

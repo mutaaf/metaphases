@@ -1,12 +1,12 @@
 ---
 id: 0213
 title: UnitedHealth, CVS, Cigna, Elevance, Humana and Centene "work on medicines, healthcare or medical devices"; Carnival "runs hotels"; Charter "runs websites, apps or media"
-status: ready
+status: shipped
 priority: P1
 size: S
 lens: clarity
 created: 2026-12-21
-pr:
+pr: 422
 by: critic
 ---
 

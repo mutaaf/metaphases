@@ -6,6 +6,7 @@ import { brainLabel, cachedPreview, openAiSettings, openAsk, savePreview, stream
 import { tickerContext } from "../../lib/aiContext";
 import { todayISO } from "../../lib/dates";
 import { Markdown } from "./Markdown";
+import { shortName } from "../../lib/plain";
 import { MoonLoader, AiSpark } from "./mount";
 
 export default function AiPreview({ data }: { data: TickerResponse }) {
@@ -43,7 +44,7 @@ export default function AiPreview({ data }: { data: TickerResponse }) {
       </header>
       {!text && !busy && !error && (
         <div className="aip-cta">
-          <p>A plain-English preview of {data.profile?.name ?? data.symbol}'s report, written from the numbers on this page — expectations, track record, setup and what could move it.</p>
+          <p>A plain-English preview of {data.profile?.name ? shortName(data.profile.name) : data.symbol}'s report, written from the numbers on this page — expectations, track record, setup and what could move it.</p>
           <button className="btn btn-box on" onClick={write}><AiSpark /> Write the preview</button>
         </div>
       )}
