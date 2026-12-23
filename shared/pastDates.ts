@@ -316,3 +316,30 @@ export function validateReportDates(raw: unknown): string[] {
   }
   return errs;
 }
+
+/** 0216 bounce 1: the feed's newest quarter ended this many days before the newest known report: the feed stopped covering
+ *  the company (a feed one report behind is under ~190 days, two behind under ~280). */
+export const FEED_STALE_DAYS = 300;
+/**
+ * 0216 bounce 1: Hut 8's `stock/earnings` (like its financials and recommendations) stops at the quarter to Sep 2024, while
+ * its results 8-Ks run to Nov 4, 2026. No anchor can (or should) pair those 2024 figures with 2026 moves. When the feed's
+ * newest `period` is more than FEED_STALE_DAYS before the newest known report day (itself no older than
+ * FILED_ANCHOR_MAX_AGE), the known days stand on their own: up to `n` of them, newest first, each a quarter apart and
+ * unambiguous (no neighbour closer than REPORT_STEP.min), so their moves can be measured with the EPS left unknown.
+ * Returns null when the feed isn't stale or no day qualifies.
+ */
+export function staleFeedDays(sym: string, rows: FeedQuarter[], src: Sources, today: string, n = 4): PastDate[] | null {
+  const p = String(rows[0]?.period ?? "").slice(0, 10);
+  if (!ISO.test(p)) return null;
+  const days = knownReportDays(sym, src, today), d = days[0];
+  if (!d || dayNum(today) - dayNum(d.date) > FILED_ANCHOR_MAX_AGE || dayNum(d.date) - dayNum(p) <= FEED_STALE_DAYS) return null;
+  const out: PastDate[] = [];
+  for (let j = 0; j < days.length && out.length < n; j++) {
+    const gapNewer = j === 0 ? Infinity : dayNum(days[j - 1].date) - dayNum(days[j].date);
+    const gapOlder = j === days.length - 1 ? Infinity : dayNum(days[j].date) - dayNum(days[j + 1].date);
+    if (gapNewer < REPORT_STEP.min || gapOlder < REPORT_STEP.min) break;
+    if (j > 0 && gapNewer > REPORT_STEP_INTO_Q4_MAX) break;
+    out.push({ ...days[j] });
+  }
+  return out.length ? out : null;
+}
