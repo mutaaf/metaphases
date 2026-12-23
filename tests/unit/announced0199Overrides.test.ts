@@ -18,7 +18,7 @@ import worker from "../../worker/index";
 //  CFG, STT: Jan 15 notices; the feed's day and session are right, the entries add the company's link.
 // USB's Nov 24 notice (Jan 15 before the open) matches what the sheet already shows from its filings (0183); no entry,
 // so 0183's real-world contested-session test keeps its subject.
-// CMC's Dec 7 notice names only the call (Thu Jan 7 11:00 a.m. ET), not the release day, so it gets no entry.
+// CMC's Dec 7 notice names only the call (Thu Jan 7 11:00 a.m. ET); 0220 later read it as the release day ("in conjunction with" the release, 8-Ks each morning) and added an entry.
 
 const FILE = overridesFile as unknown as DateOverrides;
 const U = universe as Record<string, unknown>;

@@ -1,12 +1,12 @@
 ---
 id: 0220
 title: Commercial Metals reads "around Wed, Jan 6, Time TBD" on the calendar, sheet and unfurl, but its own Dec 7 notice puts the results and call on Thu, Jan 7 (call 11:00 a.m. ET, results before the open)
-status: ready
+status: shipped
 priority: P0
 size: S
 lens: data-quality
 created: 2026-12-23
-pr:
+pr: 427
 by: critic
 ---
 
@@ -32,3 +32,6 @@ The existing date-overrides validator. Add a fixture assertion that a company ov
 
 ## Out of scope
 CMC's blank reaction history (it isn't in `data/universe.json`, so `settle:habits` never reads it). Blank feed hours in general (0207).
+
+## Shipped
+Builder 2026-12-23. `data/date-overrides.json` gains CMC (Thu Jan 7, call 11:00 a.m. ET, no `hour`: the notice names no release time and a market-hours call settles nothing, 0108; CMC has no settled or recorded filings, so it reads Time TBD until Nasdaq times it), plus two notices found in the Jan 4–15 sweep: CNXC (Tue Jan 12 after market close, call 5:00 p.m. ET; feed said Mon Jan 11) and DAL (call Tue Jan 12 10 a.m. ET; feed said Mon Jan 11; no `hour`, its filed habit supplies "usually before the open", 0184). BLK, BMNR, JBHT, TSM, BAC: no notice yet. Test: `tests/unit/announced0220Overrides.test.ts`.

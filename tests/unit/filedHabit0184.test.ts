@@ -176,16 +176,34 @@ describe("0184 through the worker", () => {
     expect(t.expectedMove).toBeCloseTo(0.4, 1);
   });
 
-  it("inside the confirm horizon (Dec 28, Jan 11 is 14 days out) DAL still reads before the open on the calendar and the sheet", async () => {
-    vi.unstubAllGlobals(); vi.useRealTimers(); at("2026-12-28");
-    expect((await sessions("2027-01-11", "2027-01-11")).DAL).toBe("bmo");
-    expect((await get(`/api/ticker/DAL`)).next.session).toBe("bmo");
+  // 0220: Delta's Dec 22 notice dates the report Tue Jan 12 (call 10 a.m. ET, no session named), so its row now sits on
+  // the company's day with no stated hour, and the filed habit must still read before the open there.
+  it("inside the confirm horizon (Dec 29, Jan 12 is 14 days out) DAL still reads before the open on the calendar and the sheet", async () => {
+    vi.unstubAllGlobals(); vi.useRealTimers(); at("2026-12-29");
+    expect((await sessions("2027-01-11", "2027-01-11")).DAL).toBeUndefined();
+    expect((await sessions("2027-01-12", "2027-01-12")).DAL).toBe("bmo");
+    // The sheet states the company's date with no session of its own and the filings' habit as the usual time (0091).
+    expect((await get(`/api/ticker/DAL`)).next).toMatchObject({ date: "2027-01-12", session: "", usual: "bmo" });
   });
 
-  it("review: on the report day (Jan 11, before figures) DAL still reads before the open on the calendar and the sheet", async () => {
-    vi.unstubAllGlobals(); vi.useRealTimers(); at("2027-01-11");
-    expect((await sessions("2027-01-11", "2027-01-11")).DAL).toBe("bmo");
-    expect((await get(`/api/ticker/DAL`)).next.session).toBe("bmo");
+  it("review: on the report day (Jan 12, before figures) DAL still reads before the open on the calendar and the sheet", async () => {
+    vi.unstubAllGlobals(); vi.useRealTimers(); at("2027-01-12");
+    expect((await sessions("2027-01-12", "2027-01-12")).DAL).toBe("bmo");
+    // The sheet states the company's date with no session of its own and the filings' habit as the usual time (0091).
+    expect((await get(`/api/ticker/DAL`)).next).toMatchObject({ date: "2027-01-12", session: "", usual: "bmo" });
+  });
+
+  // 0220 review: DAL is company-dated now, so GE's projected timed row carries the horizon and report-day cases.
+  it("inside the confirm horizon (Jan 8, Jan 20 is 12 days out) GE's projected row reads before the open on the calendar and the sheet", async () => {
+    vi.unstubAllGlobals(); vi.useRealTimers(); at("2027-01-08");
+    expect((await sessions("2027-01-20", "2027-01-20")).GE).toBe("bmo");
+    expect((await get(`/api/ticker/GE`)).next).toMatchObject({ date: "2027-01-20", session: "bmo", hs: "h" });
+  });
+
+  it("on GE's projected report day (Jan 20, before figures) it still reads before the open on the calendar and the sheet", async () => {
+    vi.unstubAllGlobals(); vi.useRealTimers(); at("2027-01-20");
+    expect((await sessions("2027-01-20", "2027-01-20")).GE).toBe("bmo");
+    expect((await get(`/api/ticker/GE`)).next).toMatchObject({ date: "2027-01-20", session: "bmo" });
   });
 
   it("the ICS (Dec 28, inside the horizon, where it states a time) puts DAL before the open and UAL after the close", async () => {
