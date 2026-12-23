@@ -2424,7 +2424,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     if (own) pds = dateQuarters(symbol, feedRows, dateSrc, today, { last: own });
     // 0216: with no anchor at all (RTX: undated next, no settled day; DPZ: its next 132 days on), the committed filing
     // days anchor themselves when the feed's newest calendar quarter ended 1–95 days before the newest one.
-    const filed = !lastIn && pds.every((x) => !x) ? filedAnchor(symbol, feedRows, dateSrc, today) : null;
+    const filed = !lastIn && pds.every((x) => !x) ? filedAnchor(symbol, feedRows, dateSrc, today, nextE ? { date: nextE.date, quarter: nextE.quarter, year: nextE.year } : null) : null;
     if (filed) pds = dateQuarters(symbol, feedRows, dateSrc, today, { last: filed });
     for (const [fi, f] of feedRows.entries()) {
       if (lastIn && lastE.quarter === f.quarter && lastE.year === f.year) continue;

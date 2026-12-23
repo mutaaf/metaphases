@@ -267,15 +267,36 @@ const calendarPeriod = (f: FeedQuarter): string | null => {
  * before the feed's quarter-end, a feed a report behind puts it 98+ days after. Returns an anchor `dateQuarters` reads as
  * the feed's newest quarter, or null.
  */
-export function filedAnchor(sym: string, rows: FeedQuarter[], src: Sources, today: string): CalendarAnchor | null {
+export function filedAnchor(sym: string, rows: FeedQuarter[], src: Sources, today: string, next?: NextReport | null): CalendarAnchor | null {
   const f = rows[0], p = f && calendarPeriod(f);
   if (!p) return null;
-  const d = knownReportDays(sym, src, today)[0];
+  const days = knownReportDays(sym, src, today), d = days[0];
   if (!d || dayNum(today) - dayNum(d.date) > FILED_ANCHOR_MAX_AGE) return null;
   const after = dayNum(d.date) - dayNum(p);
   if (after < FILED_ANCHOR_AFTER_PERIOD.min || after > FILED_ANCHOR_AFTER_PERIOD.max) return null;
+  // Review: a dated next report under a quarter after the newest day says that day isn't the last report (HON's side 2.02
+  // of Dec 22 before its Jan 29 results): the next anchor's refusal stands.
+  if (next && ISO.test(String(next.date)) && dayNum(next.date) - dayNum(d.date) < REPORT_STEP.min) return null;
+  // Review: a side 2.02 in the weeks before the results (HON Dec 22, BIIB Jul 1, APO's operating updates) is 1–95 days past
+  // a quarter-end too. A results day falls about as long after its quarter-end as the company's other reports do: the
+  // newest must sit within FILED_ANCHOR_LAG_SLACK of the older days' lags behind the feed's older quarters (a fourth quarter,
+  // with its audit, may run FILED_ANCHOR_Q4_EXTRA later). At least two older lags are needed to judge.
+  const lags: number[] = [];
+  for (let i = 1; i < Math.min(rows.length, days.length); i++) {
+    const pi = calendarPeriod(rows[i]);
+    if (!pi) break;
+    const lag = dayNum(days[i].date) - dayNum(pi);
+    if (lag < FILED_ANCHOR_AFTER_PERIOD.min || lag > FILED_ANCHOR_AFTER_PERIOD.max) break;
+    lags.push(lag);
+  }
+  if (lags.length < 2) return null;
+  const hi = Math.max(...lags) + FILED_ANCHOR_LAG_SLACK + (num(f.quarter) === 4 ? FILED_ANCHOR_Q4_EXTRA : 0);
+  if (after < Math.min(...lags) - FILED_ANCHOR_LAG_SLACK || after > hi) return null;
   return { date: d.date, quarter: f.quarter, year: f.year, epsActual: f.actual };
 }
+/** Review (0216): how far the newest day's lag behind its quarter-end may stray from the company's other reports'. */
+export const FILED_ANCHOR_LAG_SLACK = 12;
+export const FILED_ANCHOR_Q4_EXTRA = 30;
 
 /** Gate for the committed file: problems as "SYM: message". */
 export function validateReportDates(raw: unknown): string[] {
