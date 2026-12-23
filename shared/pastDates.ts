@@ -343,3 +343,41 @@ export function staleFeedDays(sym: string, rows: FeedQuarter[], src: Sources, to
   }
   return out.length ? out : null;
 }
+
+/** 0219: a record habit needs at least this many of the company's last four results days timed, all in one session. */
+export const RECORD_HABIT_MIN = 3;
+/** 0219: the newest results day must be the last quarter's report (as `filedHabitBefore`'s HABIT_REACH_DAYS). */
+const RECORD_REACH_DAYS = 135;
+/** 0219: only the last year's days count (four quarters and slack, as `filedHabitBefore`). */
+const RECORD_YEAR_DAYS = 400;
+
+/**
+ * 0219: the session the company's own record settles for the report on `date`, when `data/settled-sessions.json` has no
+ * entries for it (AbbVie: four results 8-Ks accepted 07:50–07:54 ET, its Oct 30 report committed in settled-days as
+ * before the open, yet the feed's projected Feb 2 row read "after close"). Read from the known report days
+ * (`knownReportDays`: ours, then EDGAR's, with 0211's side filings dropped) before `date` within the last year: the newest
+ * is within RECORD_REACH_DAYS of `date` and has a session, at least RECORD_HABIT_MIN of the last four have one and they
+ * all agree, and the newest is one we settled ourselves (a settled-sessions entry or a committed settled-days row with
+ * figures). None of our own committed sessions may disagree (the settled-sessions hour, else the committed row's `h`, which
+ * is production's calendar session for that day, mostly the feed's: a veto and a check, not independent evidence). Anything mixed, thin or
+ * without a settled day of ours: undefined, and the feed's hour stays. Never keyed on a symbol.
+ */
+export function recordHabitBefore(sym: string, src: Sources, date: string, today: string): "bmo" | "amc" | undefined {
+  if (!ISO.test(date)) return undefined;
+  const cut = date <= today ? date : today;
+  const days = knownReportDays(sym, src, cut).filter((d) => dayNum(date) - dayNum(d.date) <= RECORD_YEAR_DAYS).slice(0, 4);
+  // Review: the newest day must be a report we settled ourselves (a settled-sessions entry or a committed settled-days
+  // row with figures), so a side filing or a missing 8-K can't pose as the last report, and every surface reads one rule.
+  if (!days[0]?.session || days[0].from !== "settled" || dayNum(date) - dayNum(days[0].date) > RECORD_REACH_DAYS) return undefined;
+  const timed = days.filter((d) => d.session);
+  const hours = new Set(timed.map((d) => d.session));
+  if (timed.length < RECORD_HABIT_MIN || hours.size !== 1) return undefined;
+  const h = days[0].session;
+  // Our own settled side: each settled day's settled-sessions hour, else its committed calendar row's `h`. A committed
+  // session that differs (dmh, the other half of the day) is a veto; at least one must agree.
+  const ours = days.filter((d) => d.from === "settled")
+    .map((d) => src.settled[sym]?.find((e) => e.date === d.date)?.hour ?? src.days?.days?.[d.date]?.find((r) => r.s === sym)?.h)
+    .filter((x) => !!x);
+  if (!ours.length || ours.some((x) => x !== h)) return undefined;
+  return h;
+}
