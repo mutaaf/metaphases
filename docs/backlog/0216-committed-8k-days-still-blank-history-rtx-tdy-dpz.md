@@ -1,7 +1,7 @@
 ---
 id: 0216
 title: RTX, Teledyne, Domino's and Hut 8 show no reaction history though data/report-dates.json holds all four of their report days (an undated next report leaves no anchor; a 132-day Q4 step is past the 128 cap)
-status: ready
+status: in-progress
 priority: P1
 size: M
 lens: data-quality
@@ -41,3 +41,8 @@ The worker vitest and the universe-wide unit test above, plus a DPZ case in `tes
 
 ## Out of scope
 Getting Nasdaq to answer for these symbols. RTX's January date (0013 override path, once RTX announces it).
+
+## Builder notes (2026-12-23)
+- `shared/pastDates.ts` `filedAnchor`: with no calendar report, no dated `next` that passes, and no settled-days row, the newest known day (settled sessions, then `report-dates.json`) anchors the order join when the feed's newest quarter is a calendar quarter (label agrees with `period`: offset fiscal years never do, LESSONS 2026-12-20) and the day falls 1–95 days after its end. A file missing its newest 8-K puts it before the quarter-end; a feed a report behind puts it 98+ days after. The day must be ≤135 days old.
+- DPZ: the 128-day into-Q4 cap is kept (LESSONS 2026-12-22). Its 132-day next anchor still fails, and the filed anchor dates all four instead (its Q3 ends Sep 6; Oct 13 is 37 days on).
+- HAS, HON, CCI have a different cause, so they're not fixed here. Each has a second report day within 56 days, which is ambiguous by design (0206/0211). HAS: `settled-sessions.json` holds both Apr 23 and **May 20** 2026 as `bmo` reports. May 20 is likely a side 2.02 (Q1 was Apr 23), so settling it was a mistake; drop it in a follow-up once the exhibit is read. HON: an EDGAR 2.02 on 2025-12-22, 38 days before its Jan 29 results. CCI: one on 2026-01-12, 23 days before Feb 4. In both, only the oldest quarter is undated.
