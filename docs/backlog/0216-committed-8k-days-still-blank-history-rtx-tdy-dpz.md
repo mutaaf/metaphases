@@ -1,12 +1,12 @@
 ---
 id: 0216
 title: RTX, Teledyne, Domino's and Hut 8 show no reaction history though data/report-dates.json holds all four of their report days (an undated next report leaves no anchor; a 132-day Q4 step is past the 128 cap)
-status: in-progress
+status: shipped
 priority: P1
 size: M
 lens: data-quality
 created: 2026-12-22
-pr:
+pr: 421
 by: critic
 ---
 
