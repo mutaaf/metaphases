@@ -62,7 +62,7 @@ describe("whatTheyDo over the universe plus KBH and TOL (0208)", () => {
 
 describe("legal suffixes (0208)", () => {
   it("strips Incorporated", () => {
-    expect(whatTheyDo("UnitedHealth Group Incorporated", "Health Care", "UNH")).toMatch(/^UnitedHealth Group works/);
+    expect(whatTheyDo("UnitedHealth Group Incorporated", "Health Care", "UNH")).toMatch(/^UnitedHealth Group sells /);
     expect(whatTheyDo("Mastercard Incorporated", "Financial Services", "MA")).toMatch(/^Mastercard handles/);
   });
   it("strips Company, '& Company', 'and Company' and a leading 'The' that came with it", () => {

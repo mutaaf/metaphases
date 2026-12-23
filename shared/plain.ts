@@ -39,6 +39,7 @@ const INDUSTRY: [RegExp, string][] = [
 
 const HOMES = "builds and sells new homes";
 const MINES = "mines bitcoin in large data centers";
+const CRUISE = "runs cruise lines";
 const MINES_AI = "runs data centers that mine bitcoin or power AI";
 
 /** 0160: companies whose listed industry misdescribes them. Keep this short; each line follows the company's own description. */
@@ -85,17 +86,27 @@ const BY_SYMBOL: Record<string, string> = {
   UBER: "runs apps for rides and food delivery",
   LYFT: "runs an app for booking rides",
   GRAB: "runs an app for rides, food delivery and payments",
+  // 0213: health insurers in the Health Care bucket don't make medicines; cruise lines and cable aren't hotels or apps.
+  UNH: "sells health insurance and runs clinics and pharmacy services",
+  ELV: "sells health insurance, including Anthem Blue Cross plans",
+  CNC: "runs government health plans like Medicaid and Medicare",
+  HUM: "sells health insurance, mostly Medicare plans",
+  CI: "sells health insurance and runs Express Scripts' drug benefits",
+  CVS: "runs CVS drugstores and Aetna health insurance",
+  CCL: CRUISE, RCL: CRUISE, NCLH: CRUISE,
+  CHTR: "runs the Spectrum cable TV, internet and phone network",
 };
 
 /** "Apple Inc." → "Apple". One legal suffix only ("UnitedHealth Group Incorporated" → "UnitedHealth Group").
  *  0208: also "Incorporated", "Limited", "Company" ("& Co.", "& Company", "and Company", "& Company, Incorporated", "Public Limited
- *  Company"), and the "The" that comes with "Company" ("The Clorox Company" → "Clorox"). */
+ *  Company"), and the "The" that comes with "Company" or "Group" ("The Clorox Company" → "Clorox"). */
 const SUFFIX = /(?:,?\s+(?:and|&)\s+(?:Company|Co\.?)(?:,?\s+Incorporated)?|\s+Public Limited Company|,?\s+(?:Inc\.?|Incorporated|Corporation|Corp\.?|Co\.?|Company|Ltd\.?|Limited|plc|Holdings?|Group))$/i;
-function shortName(name: string): string {
+export function shortName(name: string): string {
   const m = name.match(SUFFIX);
   if (!m) return name;
   let n = name.slice(0, m.index).trim();
-  if (/company/i.test(m[0])) n = n.replace(/^The\s+/, "");
+  // 0213: "The Cigna Group" → "Cigna", not "The Cigna".
+  if (/company|group/i.test(m[0])) n = n.replace(/^The\s+/, "");
   return n || name;
 }
 
