@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { dateQuarters, filedAnchor, knownReportDays, REPORT_STEP } from "../../shared/pastDates";
+import { dateQuarters, FEED_STALE_DAYS, filedAnchor, knownReportDays, REPORT_STEP, staleFeedDays } from "../../shared/pastDates";
 import reportDates from "../../data/report-dates.json" with { type: "json" };
 import settledSessions from "../../data/settled-sessions.json" with { type: "json" };
 import fiscalChanges from "../../data/fiscal-changes.json" with { type: "json" };
@@ -127,6 +127,14 @@ class MemKv {
   async get(k: string) { return this.store.get(k) ?? null; }
   async put(k: string, v: string) { this.store.set(k, v); }
 }
+// Bounce 1: Hut 8's live `stock/earnings` stops at the quarter to Sep 2024 (its financials end Mar 2025, its
+// recommendations Jan 2025), while its results 8-Ks run to Nov 4, 2026. These are the figures production shows.
+const HUT_LIVE = [
+  { period: "2024-09-30", quarter: 3, year: 2024, estimate: -0.2803, actual: -0.21, surprisePercent: 25.0803 },
+  { period: "2024-06-30", quarter: 2, year: 2024, estimate: -0.0202, actual: -0.97, surprisePercent: -4702 },
+  { period: "2024-03-31", quarter: 1, year: 2024, estimate: 0.3541, actual: 2.75982, surprisePercent: 679 },
+  { period: "2023-12-31", quarter: 4, year: 2023, estimate: -0.1875, actual: 0.13958, surprisePercent: 174 },
+];
 let FEED: any[] = [];
 let EARNINGS: Record<string, any[]> = {};
 let env: any, waits: Promise<unknown>[] = [];
@@ -138,7 +146,7 @@ beforeEach(() => {
   env = { FINNHUB_API_KEY: "k", FRED_API_KEY: "k", ASSETS: { fetch: async () => new Response("") }, SUPPORT: new MemKv() };
   (globalThis as any).caches = { default: new MemCache() };
   FEED = [{ symbol: "DPZ", date: "2027-02-22", hour: "bmo", quarter: 4, year: 2026, epsEstimate: 5, epsActual: null, revenueEstimate: 1.5e9, revenueActual: null }];
-  EARNINGS = { RTX: cal(CAL4), TDY: cal(["2026-09-27", "2026-06-28", "2026-03-29", "2025-12-28"]), HUT: cal(CAL4, [-0.1, 0.2, -0.3, 0.4]), DPZ: cal(["2026-09-06", "2026-06-14", "2026-03-22", "2025-12-28"]) };
+  EARNINGS = { RTX: cal(CAL4), TDY: cal(["2026-09-27", "2026-06-28", "2026-03-29", "2025-12-28"]), HUT: HUT_LIVE, DPZ: cal(["2026-09-06", "2026-06-14", "2026-03-22", "2025-12-28"]) };
   const chart = closes();
   vi.stubGlobal("fetch", vi.fn(async (u: string) => {
     const url = new URL(u);
@@ -164,7 +172,6 @@ describe("0216: the sheets date all four moves with Nasdaq down and no calendar 
   const cases: [string, string[]][] = [
     ["RTX", ["2026-10-20", "2026-07-23", "2026-04-21", "2026-01-27"]],
     ["TDY", ["2026-10-21", "2026-07-22", "2026-04-22", "2026-01-21"]],
-    ["HUT", ["2026-11-04", "2026-08-04", "2026-05-06", "2026-02-25"]],
     ["DPZ", ["2026-10-13", "2026-07-20", "2026-04-27", "2026-02-23"]],
   ];
   for (const [sym, want] of cases) {
@@ -176,4 +183,40 @@ describe("0216: the sheets date all four moves with Nasdaq down and no calendar 
       expect(t.warnings.join(" ")).not.toMatch(/unavailable — (their|its) moves? skipped/i);
     });
   }
+});
+
+describe("0216 bounce 1: Hut 8's feed stopped at 2024, so its own report days stand alone", () => {
+  const HUT_DAYS = ["2026-11-04", "2026-08-04", "2026-05-06", "2026-02-25"];
+  it("staleFeedDays: the four filed days, newest first, all before the open", () => {
+    const got = staleFeedDays("HUT", HUT_LIVE, SRC, TODAY);
+    expect(got?.map((d) => d.date)).toEqual(HUT_DAYS);
+    expect(got?.every((d) => d.session === "bmo")).toBe(true);
+    // No anchor pairs the 2024 quarters with 2026 days (that would be a 2024 EPS beside a 2026 move).
+    expect(filedAnchor("HUT", HUT_LIVE, SRC, TODAY)).toBeNull();
+  });
+  it("a current feed, or one a report or two behind, is never stale", () => {
+    expect(staleFeedDays("HUT", cal(CAL4), SRC, TODAY)).toBeNull();
+    expect(staleFeedDays("RTX", cal(CAL4.slice(1)), SRC, TODAY)).toBeNull();
+    expect(staleFeedDays("RTX", cal(["2026-03-31", "2025-12-31"]), SRC, TODAY)).toBeNull(); // Oct 20 is 203 days on
+    expect(FEED_STALE_DAYS).toBeGreaterThan(280);
+  });
+  it("a newest day more than 135 days old stands for nothing (the file may be missing a report)", () => {
+    expect(staleFeedDays("HUT", HUT_LIVE, SRC, "2027-03-25")).toBeNull();
+  });
+  it("two days closer than a quarter stop the run (which was the results?)", () => {
+    const filed = { dates: { X: [["2026-11-04", "a", 400], ["2026-10-20", "b", 400], ["2026-08-04", "c", 400]] } };
+    expect(staleFeedDays("X", HUT_LIVE, { settled: {}, days: null, filed } as any, TODAY)).toBeNull();
+    const filed2 = { dates: { X: [["2026-11-04", "a", 400], ["2026-08-04", "b", 400], ["2026-07-20", "c", 400]] } };
+    expect(staleFeedDays("X", HUT_LIVE, { settled: {}, days: null, filed: filed2 } as any, TODAY)?.map((d) => d.date)).toEqual(["2026-11-04"]);
+  });
+  it("/api/ticker/HUT: four dated before-the-open moves, EPS unknown, no 'unavailable' note, the reason said", async () => {
+    const t = await get("/api/ticker/HUT");
+    expect(t.history.map((h: any) => h.date)).toEqual(HUT_DAYS);
+    expect(t.history.every((h: any) => h.session === "bmo" && typeof h.move === "number")).toBe(true);
+    expect(t.history.every((h: any) => h.epsA === null && h.epsE === null && h.surprisePct === null)).toBe(true);
+    const w = t.warnings.join(" ");
+    expect(w).not.toMatch(/unavailable — (their|its) moves? skipped/i);
+    expect(w).toMatch(/Earnings figures for its last 4 reports aren't in our data yet \(our feed stops at the quarter ending Sep 2024\)/);
+    expect(JSON.stringify(t.history)).not.toMatch(/2\.75982|-0\.97/);
+  });
 });

@@ -65,7 +65,7 @@ import { nasdaqFillRows, nasdaqListsDay } from "../shared/nasdaqFill";
 import { FEED_ACTUAL_MAX, feedQuarterFor, wantsFeedActual, withFeedActual } from "../shared/feedActual";
 import settledDaysFile from "../data/settled-days.json" with { type: "json" };
 import reportDatesFile from "../data/report-dates.json" with { type: "json" };
-import { dateQuarters, filedAnchor, settledAnchor, type ReportDatesFile } from "../shared/pastDates";
+import { dateQuarters, filedAnchor, settledAnchor, staleFeedDays, type ReportDatesFile } from "../shared/pastDates";
 import sameQuarterFile from "../data/same-quarter.json" with { type: "json" };
 import { earlyProjection, earlyRow, fileCurrent, nextPeriod, sameQuarterOf, withoutEarly, type SameQuarterFile } from "../shared/sameQuarter";
 import estSnapshotsFile from "../data/est-snapshots.json" with { type: "json" };
@@ -2417,16 +2417,35 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     const undated: string[] = [], untimed: string[] = [], periods: string[] = [];
     // Bounce 1: aligned by order from the calendar's last report (or the newest known day), never by the feed's `period`.
     const feedRows = surprises.slice(0, 4);
-    let pds = dateQuarters(symbol, feedRows, dateSrc, today, { last: lastIn ? { date: lastE.date, quarter: lastE.quarter, year: lastE.year, epsActual: lastE.epsActual } : null, next: nextE ? { date: nextE.date, quarter: nextE.quarter, year: nextE.year } : null });
+    // 0216 bounce 1: a feed that stopped covering the company (HUT: its quarters end at Sep 2024, its 8-Ks run to Nov 2026)
+    // can't be paired with any report day. The company's own report days stand alone: their moves are real, the EPS is
+    // unknown ("—"), and the note says why, never a 2024 figure beside a 2026 move.
+    const stale = !lastIn ? staleFeedDays(symbol, feedRows, dateSrc, today) : null;
+    if (stale) {
+      const untimedDays: string[] = [];
+      for (const pd of stale) {
+        if (history.some((h) => h.date.length === 10 && Math.abs(daysApart(h.date, pd.date)) <= 3)) continue;
+        const session: Session = settledOn(pd.date) ?? pd.session ?? habit;
+        if (!session) untimedDays.push(pd.date);
+        history.push(keep(judgeReaction({ date: pd.date, session, period: periodWords(pd.date.slice(0, 7)) || pd.date.slice(0, 7), epsE: null, epsA: null, surprisePct: null, move: reactionMove(session, pd.date, closeOn) } as Reaction, null, reit), null));
+      }
+      const at = warnings.indexOf(PAST_DATES_DOWN);
+      if (at >= 0) {
+        const n = history.length, through = periodWords(String(feedRows[0]?.period ?? "").slice(0, 7));
+        warnings.splice(at, 1, `Earnings figures for ${n > 1 ? `its last ${n} reports` : "its last report"} aren't in our data yet${through ? ` (our feed stops at the quarter ending ${through})` : ""}, so they read "—". The price moves are shown.`,
+          ...(untimedDays.length ? [`Report ${untimedDays.length > 1 ? "times" : "time"} for ${untimedDays.join(", ")} unknown — ${untimedDays.length > 1 ? "their moves" : "its move"} skipped.`] : []));
+      }
+    }
+    let pds = stale ? [] : dateQuarters(symbol, feedRows, dateSrc, today, { last: lastIn ? { date: lastE.date, quarter: lastE.quarter, year: lastE.year, epsActual: lastE.epsActual } : null, next: nextE ? { date: nextE.date, quarter: nextE.quarter, year: nextE.year } : null });
     // 0206: with no calendar report to anchor on (HD: its last report is past the feed's month, its next not listed yet),
     // our own committed report day with its actual anchors the chain instead.
-    const own = !lastIn && pds.every((x) => !x) ? settledAnchor(symbol, SETTLED_DAYS, today) : null;
+    const own = !stale && !lastIn && pds.every((x) => !x) ? settledAnchor(symbol, SETTLED_DAYS, today) : null;
     if (own) pds = dateQuarters(symbol, feedRows, dateSrc, today, { last: own });
     // 0216: with no anchor at all (RTX: undated next, no settled day; DPZ: its next 132 days on), the committed filing
     // days anchor themselves when the feed's newest calendar quarter ended 1–95 days before the newest one.
-    const filed = !lastIn && pds.every((x) => !x) ? filedAnchor(symbol, feedRows, dateSrc, today, nextE ? { date: nextE.date, quarter: nextE.quarter, year: nextE.year } : null) : null;
+    const filed = !stale && !lastIn && pds.every((x) => !x) ? filedAnchor(symbol, feedRows, dateSrc, today, nextE ? { date: nextE.date, quarter: nextE.quarter, year: nextE.year } : null) : null;
     if (filed) pds = dateQuarters(symbol, feedRows, dateSrc, today, { last: filed });
-    for (const [fi, f] of feedRows.entries()) {
+    for (const [fi, f] of (stale ? [] : feedRows).entries()) {
       if (lastIn && lastE.quarter === f.quarter && lastE.year === f.year) continue;
       // 0053: never the feed's fiscal year ("Q3 2027" for a quarter HD calls fiscal 2026), and Finnhub's `period` is a
       // calendar quarter-end for offset fiscal years, so with Nasdaq unreachable a row is named by its number alone.

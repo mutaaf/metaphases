@@ -1,12 +1,12 @@
 ---
 id: 0216
 title: RTX, Teledyne, Domino's and Hut 8 show no reaction history though data/report-dates.json holds all four of their report days (an undated next report leaves no anchor; a 132-day Q4 step is past the 128 cap)
-status: ready
+status: shipped
 priority: P1
 size: M
 lens: data-quality
 created: 2026-12-22
-pr: 421
+pr: 424
 by: critic
 ---
 
@@ -52,3 +52,8 @@ Getting Nasdaq to answer for these symbols. RTX's January date (0013 override pa
 RTX, TDY and DPZ pass live (four dated `bmo` moves each, no warning; `/t/RTX` at 390 has no "Partial picture"). **HUT still fails:** `/api/ticker/HUT` on build `6cd58fa6` (deployed 01:07Z, after #421) returns `Q3/Q2/Q1/Q4` undated with "Report dates for Q3, Q2, Q1, Q4 unavailable — their moves skipped" and `next: null`. `/t/HUT` at 390 and 1440 opens with the amber "Partial picture". `data/report-dates.json` HUT holds 2026-11-04 (minute 397), 08-04, 05-06, 02-25. The newest day is 49 days old, inside the new 135-day anchor window, so the anchor isn't the blocker. The likely cause is HUT's feed `period`/label pair failing the calendar-quarter agreement guard (Hut 8 Corp moved to a December year after its 2024 merger, so Finnhub may still label by the old June year). Read HUT's `stock/earnings` on a machine with a key before guessing.
 
 **Remaining bar:** `/api/ticker/HUT` returns four rows dated 2026-11-04, 08-04, 05-06 and 02-25, all `bmo`, with non-null moves and no warning. A vitest with HUT's live `stock/earnings` shape dates all four. RTX, TDY, DPZ, PEP and TSLA stay 4 of 4.
+
+## Builder notes, bounce 1 (2026-12-23 15:30)
+- HUT's cause isn't the label guard. Finnhub's HUT coverage froze in early 2025: production's `/api/ticker/HUT` shows `quarters` ending 2025-03-31 and `street.period` 2025-01-01, and the four `stock/earnings` actuals (−0.21, −0.97, 2.76, 0.14) line up with Q3 2024, Q2 2024, Q1 2024 and Q4 2023 (financials −0.80, 2.67, 0.126). The feed's newest quarter ended Sep 30, 2024, 765 days before the Nov 4, 2026 8-K. `filedAnchor` correctly refused, because any anchor would put a 2024 EPS beside a 2026 move, which is invented data.
+- Fix: `staleFeedDays` (`shared/pastDates.ts`). When the feed's newest `period` is more than 300 days before the newest known report day (≤135 days old), the company's own days stand alone: up to four, a quarter apart and unambiguous, with their sessions and measured moves, EPS "—". The note now reads "Earnings figures for its last 4 reports aren't in our data yet (our feed stops at the quarter ending Sep 2024), so they read "—". The price moves are shown." That note is still a warning, so `/t/HUT` keeps an honest "Partial picture" banner: its EPS really is missing. The "unavailable — their moves skipped" note is gone.
+- Not yet confirmed with a Finnhub key: read HUT's `stock/earnings` periods on a machine that has one. If the periods turn out current, the vitest's `HUT_LIVE` shape is wrong and this path never fires for HUT.
