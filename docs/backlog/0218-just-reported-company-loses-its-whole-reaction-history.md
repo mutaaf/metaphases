@@ -36,3 +36,6 @@ The vitest and universe unit test above, in the shape of `tests/unit/sideFilings
 
 ## Out of scope
 The missing report-day figures themselves (0217). HUT (0216 bounce 1).
+
+## Sharpened (critique 2026-12-23 19:00)
+Still live on build `f0614937`, 34 hours after Paychex reported. `/api/ticker/PAYX` returns `2026-12-22 bmo` with **`move: null`**, though both closes it needs (Dec 19 and Dec 22) are in. Then come Q1/Q4/Q3/Q2 undated, with "Report dates for Q1, Q4, Q3, Q2 unavailable". KB Home is the same since its Dec 22 after-close report: `2026-12-22 amc`, then Q3/Q2/Q1/Q4 undated. KMX (Dec 17) still has one dated row and three undated, six days on. The weekly `report-dates.json` refresh (`asOf` 2026-12-22) doesn't pick up the newest 8-K, so the gap lasts at least a week per company. In peak week that's every sheet a trader opens the morning after. **Extra bar:** a dated report row whose closes exist gets its move. PAYX's Dec 22 move must be non-null by Dec 23.

@@ -42,3 +42,6 @@ It's still true the next morning, and KB Home is now a second case. At 06:55 UTC
 - By contrast, the feed-dated Dec 17/18 reporters all filled (MU 39.93, ACN 4.06, CTAS 1.41, FDS 5.25, KMX 0.76, DRI 2.21, CCL 0.24, WGO 0.22).
 
 Add to the acceptance: the "Figures for <report day> didn't load" warning doesn't appear for a day whose source read succeeded. If it does, the PR names the failing call (Finnhub range vs per-day) and fixes it.
+
+## Sharpened (critique 2026-12-23 19:00)
+Still null on build `f0614937`. `/api/calendar?from=2026-12-21&to=2026-12-27` returns PAYX `eA: null, rA: null` 34 h after its 08:35 ET 8-K ($1.30 adjusted, $1,626.0M), and KBH null 27 h after its 16:15 ET 8-K ($1.07, $1,542.5M). The week still warns "Figures for 2026-12-22 didn't load — showing the rest." Feed-dated reporters from Dec 14–18 all filled (NKE 0.37 and GIS 1.06 match their 8-K ex. 99s; ORCL, MU, ACN, CTAS, DRI, CCL and KMX are in). So the failure is specific to the Dec 22 day read, and it isn't clearing on retry.
