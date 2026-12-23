@@ -39,7 +39,6 @@ const INDUSTRY: [RegExp, string][] = [
 
 const HOMES = "builds and sells new homes";
 const MINES = "mines bitcoin in large data centers";
-const CRUISE = "runs cruise lines";
 const MINES_AI = "runs data centers that mine bitcoin or power AI";
 
 /** 0160: companies whose listed industry misdescribes them. Keep this short; each line follows the company's own description. */
@@ -91,9 +90,11 @@ const BY_SYMBOL: Record<string, string> = {
   ELV: "sells health insurance, including Anthem Blue Cross plans",
   CNC: "runs government health plans like Medicaid and Medicare",
   HUM: "sells health insurance, mostly Medicare plans",
-  CI: "sells health insurance and runs Express Scripts' drug benefits",
-  CVS: "runs CVS drugstores and Aetna health insurance",
-  CCL: CRUISE, RCL: CRUISE, NCLH: CRUISE,
+  CI: "sells health insurance and runs Express Scripts, which manages drug benefits",
+  CVS: "runs CVS drugstores, Aetna health insurance and Caremark drug benefits",
+  CCL: "runs Carnival, Princess and other cruise lines",
+  RCL: "runs Royal Caribbean, Celebrity and Silversea cruises",
+  NCLH: "runs Norwegian, Oceania and Regent cruises",
   CHTR: "runs the Spectrum cable TV, internet and phone network",
 };
 

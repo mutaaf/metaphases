@@ -77,6 +77,9 @@ test.describe("health insurers and the What to watch card (0213)", () => {
     const does = page.locator(".sheet .sheet-does");
     await expect(does).toContainText("health insurance");
     await expect(does).not.toContainText("medicines");
+    const box = await does.boundingBox();
+    const lh = parseFloat(await does.evaluate((el) => getComputedStyle(el).lineHeight));
+    expect(box!.height).toBeLessThanOrEqual(lh * 3 + 1); // the longest new line; at most three lines at 390
     await expect(page.locator(".ai-preview .aip-cta")).toContainText("A plain-English preview of UnitedHealth Group's report");
   });
 

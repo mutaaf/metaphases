@@ -30,6 +30,14 @@ describe("whatTheyDo for insurers, cruise lines and Charter (0213)", () => {
     expect(line("CI")).toMatch(/^Cigna /);
   });
 
+  it("read exactly as written", () => {
+    expect(line("UNH")).toBe("UnitedHealth Group sells health insurance and runs clinics and pharmacy services.");
+    expect(line("HUM")).toBe("Humana sells health insurance, mostly Medicare plans.");
+    expect(line("CVS")).toBe("CVS Health runs CVS drugstores, Aetna health insurance and Caremark drug benefits.");
+    expect(line("RCL")).toBe("Royal Caribbean Cruises runs Royal Caribbean, Celebrity and Silversea cruises.");
+    expect(line("CHTR")).toBe("Charter Communications runs the Spectrum cable TV, internet and phone network.");
+  });
+
   it("drug makers keep the medicines line", () => {
     expect(line("LLY")).toMatch(/works on medicines/);
     expect(line("JNJ")).toMatch(/works on medicines/);
@@ -43,5 +51,7 @@ describe("shortName (0213)", () => {
   });
   it("drops the 'The' that came with 'Group'", () => {
     expect(shortName("The Cigna Group")).toBe("Cigna");
+    expect(shortName("The Clorox Company")).toBe("Clorox");
+    expect(shortName("The Goldman Sachs Group, Inc.")).toBe("The Goldman Sachs Group");
   });
 });
