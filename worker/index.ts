@@ -104,7 +104,7 @@ const UNPRINTED_FEED = new WeakMap<object, string>();
 const SETTLED_DAYS = settledDaysFile as unknown as SettledDaysFile;
 const REPORT_DATES = reportDatesFile as unknown as ReportDatesFile;
 /** 0219: the session a company's committed record (results 8-Ks, our settled days) settles for a report, when it agrees. */
-const recordHabit = (today: string, reported?: string[]) => (sym: string, date: string) => recordHabitBefore(sym, { settled: SETTLED, days: SETTLED_DAYS, filed: REPORT_DATES }, date, today, reported);
+const recordHabit = (today: string) => (sym: string, date: string) => recordHabitBefore(sym, { settled: SETTLED, days: SETTLED_DAYS, filed: REPORT_DATES }, date, today);
 /** 0185: the day each company reported the same quarter last year (`npm run sameq`), for rows the calendar can't check live. */
 const SAME_Q = sameQuarterFile as unknown as SameQuarterFile;
 /** 0149: estimates on another basis from the company's headline EPS (`data/eps-basis.json`). */
@@ -2003,7 +2003,8 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   const filedHabit = settledHabit(SETTLED, symbol, pastDates, today)
     ?? (!pastDates.length ? filedHabitBefore(SETTLED, symbol, nextE?.date && nextE.date > today ? nextE.date : addDays(today, 1), today) : undefined)
     // 0219: no settled entries (AbbVie): the company's committed record, when its results days and our settled days agree.
-    ?? recordHabit(today, pastDates)(symbol, nextE?.date && nextE.date > today ? nextE.date : addDays(today, 1));
+    // Only against a feed-dated row with a feed time, as the calendar's `applyFiledHabit` reads it, so both surfaces agree.
+    ?? (nextE && !nextE.source && (nextE.hour === "bmo" || nextE.hour === "amc") && nextE.date >= today ? recordHabit(today)(symbol, nextE.date) : undefined);
   // 0184: a dated-looking feed time inside the confirm horizon (DAL's Jan 11 "after close" from Dec 21 on) is still the
   // feed's when the company never said it: its filings outrank it unless Nasdaq lists the same time that day. Bounce 1: a
   // projection onto a market holiday too (MMM's Jan 18, MLK Day, read "After close" under the holiday note), where
@@ -3368,7 +3369,9 @@ async function kidsWhy(url: URL, env: Env, ctx: ExecutionContext): Promise<Respo
   const contested = !!up && !up.source && isContested(up.hour, nqUp);
   const closeOn = (day: string, off: number) => { const d = stock?.d ?? [], i = d.indexOf(day); return i < 0 ? null : stock?.c[i + off] ?? null; };
   const nqDates = nqRows.map((r) => nqDate(r.dateReported)).filter((d): d is string => d != null);
-  const filedHabit = settledHabit(SETTLED, s, nqDates, today); // 0183: the company's own filings first, as on the sheet
+  // 0183: the company's own filings first, as on the sheet (0219: then its committed record, for a feed-timed row).
+  const filedHabit = settledHabit(SETTLED, s, nqDates, today)
+    ?? (up && !up.source && (up.hour === "bmo" || up.hour === "amc") ? recordHabit(today)(s, up.date) : undefined);
   // 0086: a projected session the last dated report contradicts is settled the same way as on the sheet.
   const upLast = !contested && projectedTimed(up, today) ? await lastReportedHour(s, last, today, nqDates) : undefined;
   const upFix = !contested && projectedTimed(up, today) ? projectedSession(up.hour, upLast, nqDates, closeOn, filedHabit) : null;

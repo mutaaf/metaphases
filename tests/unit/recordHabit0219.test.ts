@@ -159,10 +159,12 @@ describe("0219 through the worker", () => {
   });
 });
 
-describe("0219 review: beside Nasdaq's report days", () => {
-  it("the record speaks only when its newest day is Nasdaq's newest report too", () => {
-    expect(recordHabitBefore("ABBV", SRC, "2027-02-02", TODAY, ["2026-10-30", "2026-07-31"])).toBe("bmo");
-    expect(recordHabitBefore("ABBV", SRC, "2027-02-02", TODAY, ["2026-11-20", "2026-08-20"])).toBeUndefined();
-    expect(recordHabitBefore("ABBV", SRC, "2027-02-02", TODAY, [])).toBe("bmo");
+
+describe("0219 review: one rule on every surface", () => {
+  it("the newest day must be one we settled (a newer EDGAR-only filing, a side 2.02 or a report we lack, settles nothing)", () => {
+    const src = zz([471, 471, 470, 474], "bmo");
+    // Our committed day is the second-newest: a newer EDGAR-only day of the same session sits in front of it.
+    src.days = { days: { "2026-07-30": [{ s: "ZZ", d: "2026-07-30", h: "bmo", eE: 1, eA: 1.1, rE: 1e9, rA: 1e9 }] } } as unknown as SettledDaysFile;
+    expect(recordHabitBefore("ZZ", src, "2027-01-28", TODAY)).toBeUndefined();
   });
 });
