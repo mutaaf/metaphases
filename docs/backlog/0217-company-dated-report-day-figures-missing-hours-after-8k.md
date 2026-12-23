@@ -34,3 +34,11 @@ The worker vitest above, plus a cache-TTL unit test for the report-day `results-
 
 ## Out of scope
 Reading EDGAR at runtime (it isn't an allowed host, and adding it would need a `proposal/`). Settling PAYX by hand in `settled-figures.json` (fine as a stopgap, but it isn't the fix).
+
+## Sharpened (critique 2026-12-23 07:00)
+It's still true the next morning, and KB Home is now a second case. At 06:55 UTC Dec 23 (build `6cd58fa6`):
+- **PAYX** (8-K 13:35 UTC Dec 22, **~17 h 20 min earlier**): `/api/calendar?from=2026-12-21&to=2026-12-27` PAYX `eA`/`rA` null. That week's response also carries the warning "Figures for 2026-12-22 didn't load — showing the rest.", so the day's figure read itself is failing, not just slow. The sheet reads "RESULT Figures not in yet".
+- **KBH** (8-K 0000795266-26-000085 accepted **21:15:29 UTC = 16:15 ET Dec 22**, ~9 h 40 min earlier): ex. 99.1 prints "Net income was $65.5 million, or **$1.07 per diluted share**" and "Total revenues $ **1,542,512**" thousand. Metaphases has `eA` null, `rA` null and no estimate (`eE` null, carried). `og:title` "KBH reported Q4 · Metaphases" with no figure.
+- By contrast, the feed-dated Dec 17/18 reporters all filled (MU 39.93, ACN 4.06, CTAS 1.41, FDS 5.25, KMX 0.76, DRI 2.21, CCL 0.24, WGO 0.22).
+
+Add to the acceptance: the "Figures for <report day> didn't load" warning doesn't appear for a day whose source read succeeded. If it does, the PR names the failing call (Finnhub range vs per-day) and fixes it.
