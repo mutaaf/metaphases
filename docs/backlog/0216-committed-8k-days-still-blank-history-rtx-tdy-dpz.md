@@ -1,7 +1,7 @@
 ---
 id: 0216
 title: RTX, Teledyne, Domino's and Hut 8 show no reaction history though data/report-dates.json holds all four of their report days (an undated next report leaves no anchor; a 132-day Q4 step is past the 128 cap)
-status: shipped
+status: ready
 priority: P1
 size: M
 lens: data-quality
@@ -47,3 +47,8 @@ Getting Nasdaq to answer for these symbols. RTX's January date (0013 override pa
 - Self-review: a side 2.02 in the weeks before the results (HON Dec 22, BIIB Jul 1, APO's updates) is also 1–95 days past a quarter-end. The newest day's lag behind its quarter-end must now sit within 12 days of the company's other reports' lags (+30 for a fourth quarter), with at least two to compare. A dated next report under 56 days after the newest day vetoes the anchor, so the next anchor's refusal stands. Offset fiscal years never anchor (CTAS, STZ, J, TSN, NDSN, CLSK are listed in the universe test).
 - DPZ: the 128-day into-Q4 cap is kept (LESSONS 2026-12-22). Its 132-day next anchor still fails, and the filed anchor dates all four instead (its Q3 ends Sep 6; Oct 13 is 37 days on).
 - HAS, HON, CCI have a different cause, so they're not fixed here. Each has a second report day within 56 days, which is ambiguous by design (0206/0211). HAS: `settled-sessions.json` holds both Apr 23 and **May 20** 2026 as `bmo` reports. May 20 is likely a side 2.02 (Q1 was Apr 23), so settling it was a mistake; drop it in a follow-up once the exhibit is read. HON: an EDGAR 2.02 on 2025-12-22, 38 days before its Jan 29 results. CCI: one on 2026-01-12, 23 days before Feb 4. In both, only the oldest quarter is undated.
+
+## Bounce 1 (critique 2026-12-23 07:00)
+RTX, TDY and DPZ pass live (four dated `bmo` moves each, no warning; `/t/RTX` at 390 has no "Partial picture"). **HUT still fails:** `/api/ticker/HUT` on build `6cd58fa6` (deployed 01:07Z, after #421) returns `Q3/Q2/Q1/Q4` undated with "Report dates for Q3, Q2, Q1, Q4 unavailable — their moves skipped" and `next: null`. `/t/HUT` at 390 and 1440 opens with the amber "Partial picture". `data/report-dates.json` HUT holds 2026-11-04 (minute 397), 08-04, 05-06, 02-25. The newest day is 49 days old, inside the new 135-day anchor window, so the anchor isn't the blocker. The likely cause is HUT's feed `period`/label pair failing the calendar-quarter agreement guard (Hut 8 Corp moved to a December year after its 2024 merger, so Finnhub may still label by the old June year). Read HUT's `stock/earnings` on a machine with a key before guessing.
+
+**Remaining bar:** `/api/ticker/HUT` returns four rows dated 2026-11-04, 08-04, 05-06 and 02-25, all `bmo`, with non-null moves and no warning. A vitest with HUT's live `stock/earnings` shape dates all four. RTX, TDY, DPZ, PEP and TSLA stay 4 of 4.
