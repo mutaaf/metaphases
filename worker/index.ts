@@ -65,7 +65,7 @@ import { nasdaqFillRows, nasdaqListsDay } from "../shared/nasdaqFill";
 import { FEED_ACTUAL_MAX, feedQuarterFor, wantsFeedActual, withFeedActual } from "../shared/feedActual";
 import settledDaysFile from "../data/settled-days.json" with { type: "json" };
 import reportDatesFile from "../data/report-dates.json" with { type: "json" };
-import { dateQuarters, settledAnchor, type ReportDatesFile } from "../shared/pastDates";
+import { dateQuarters, filedAnchor, settledAnchor, type ReportDatesFile } from "../shared/pastDates";
 import sameQuarterFile from "../data/same-quarter.json" with { type: "json" };
 import { earlyProjection, earlyRow, fileCurrent, nextPeriod, sameQuarterOf, withoutEarly, type SameQuarterFile } from "../shared/sameQuarter";
 import estSnapshotsFile from "../data/est-snapshots.json" with { type: "json" };
@@ -2422,6 +2422,10 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     // our own committed report day with its actual anchors the chain instead.
     const own = !lastIn && pds.every((x) => !x) ? settledAnchor(symbol, SETTLED_DAYS, today) : null;
     if (own) pds = dateQuarters(symbol, feedRows, dateSrc, today, { last: own });
+    // 0216: with no anchor at all (RTX: undated next, no settled day; DPZ: its next 132 days on), the committed filing
+    // days anchor themselves when the feed's newest calendar quarter ended 1–95 days before the newest one.
+    const filed = !lastIn && pds.every((x) => !x) ? filedAnchor(symbol, feedRows, dateSrc, today, nextE ? { date: nextE.date, quarter: nextE.quarter, year: nextE.year } : null) : null;
+    if (filed) pds = dateQuarters(symbol, feedRows, dateSrc, today, { last: filed });
     for (const [fi, f] of feedRows.entries()) {
       if (lastIn && lastE.quarter === f.quarter && lastE.year === f.year) continue;
       // 0053: never the feed's fiscal year ("Q3 2027" for a quarter HD calls fiscal 2026), and Finnhub's `period` is a
