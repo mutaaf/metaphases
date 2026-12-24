@@ -73,6 +73,8 @@ import { committedBar, withBundledSnap, type EstSnapshotsFile } from "../shared/
 import { settledDayRows, settledPulls, SETTLED_FINAL_AGE_DAYS, type SettledDaysFile } from "../shared/settledDays";
 import { rsiLine, trendLine } from "../shared/trend";
 import { macroKnownThrough } from "../shared/macroGap";
+import delistedFile from "../data/delisted.json" with { type: "json" };
+import { goneRow, goneTitle, settleSheet, withoutGone, type DelistedFile } from "../shared/delisted";
 
 interface Env {
   FINNHUB_API_KEY: string;
@@ -102,6 +104,8 @@ const OFF_BASIS_FEED = new WeakSet<object>();
 const UNPRINTED_FEED = new WeakMap<object, string>();
 /** 0148 bounce 1: settled past days, the same on every colo (read at call time: tests swap the rows in). */
 const SETTLED_DAYS = settledDaysFile as unknown as SettledDaysFile;
+/** 0224: symbols that stopped trading or were renamed (EDGAR, `npm run settle:delisted`). */
+const DELISTED = delistedFile as unknown as DelistedFile;
 const REPORT_DATES = reportDatesFile as unknown as ReportDatesFile;
 /** 0219: the session a company's committed record (results 8-Ks, our settled days) settles for a report, when it agrees. */
 const recordHabit = (today: string) => (sym: string, date: string) => recordHabitBefore(sym, { settled: SETTLED, days: SETTLED_DAYS, filed: REPORT_DATES }, date, today);
@@ -1758,6 +1762,8 @@ async function calendar(url: URL, env: Env, ctx: ExecutionContext): Promise<Resp
   fixed = applyFiledHabit(fixed, SETTLED, today, overrideCall(today), recordHabit(today));
   // 0185: a projection weeks before the company's usual day for that quarter isn't its report day: off the calendar.
   fixed = withoutEarly(fixed, SAME_Q, today);
+  // 0224: and never a report for a company that had stopped trading by then (acquired, delisted: data/delisted.json).
+  fixed = withoutGone(fixed, DELISTED);
   // 0139: and a report day whose EPS the company's release settled carries that figure, whatever this colo's feed said.
   fixed = applySettledFigures(fixed, FIGURES, today, estCur);
   // 0201: a company-dated row still bare a trading day after its report takes the feed's actual for that quarter.
@@ -1830,7 +1836,13 @@ const MIN_BEAT_RECORD = 2;
  * 0043: a sheet that lost its date or history to a rate limit is cached for 30 s only, and the last good copy
  * (`tk:stale:v17:SYM`, 24 h) stands in for it, marked as an earlier read. `ttl` is what both cache layers use. Bumped for 0139 (copies from before it carry BMO/BNS feed actuals as a beat; v14: RY/TD/CM and any unsettled non-dollar feed actual; v15: Nasdaq's dollar pair as CM/RY's beat; v16: 0149, copies from before it quote CHWY's GAAP estimate unlabelled; v17: 0151, copies from before it count in-line reports as beats or misses; v18: 0162, copies from before it quote Costco's $4.93 without the $5.66 its release prints), 0106 (copies from before it carry Finnhub's raw cap label) and 0073 (the cap scaled to the last close, with `capAt`).
  */
+/** 0224: every copy of a sheet, cached or fresh, says when the company stopped trading, points a renamed ticker to its new
+ *  one, and shows an old quote as a last trade (shared/delisted.ts `settleSheet`). */
 async function tickerEntry(symbol: string, env: Env, ctx: ExecutionContext): Promise<{ data: TickerResponse; ttl: number }> {
+  const { data, ttl } = await tickerEntryCached(symbol, env, ctx);
+  return { data: settleSheet(data, symbol, data.profile?.name ?? U[symbol]?.n ?? symbol, DELISTED, iso(todayNY())), ttl };
+}
+async function tickerEntryCached(symbol: string, env: Env, ctx: ExecutionContext): Promise<{ data: TickerResponse; ttl: number }> {
   const key = new Request(`https://cache.metaphases.internal/${encodeURIComponent(`tk:v12:${symbol}`)}`);
   const staleKey = new Request(`https://cache.metaphases.internal/${encodeURIComponent(`tk:stale:v18:${symbol}`)}`);
   const hit = await caches.default.match(key);
@@ -3251,9 +3263,9 @@ async function dayShareRows(day: string, env: Env, ctx: ExecutionContext): Promi
   const settled = withoutEarly(applySettledFigures(applyFiledHabit(applySettledEvents(await oneRowInRange(past, day, day, today, ctx).catch(() => oneReportOneRow(past.filter((e) => e.d === day))), SETTLED, today), SETTLED, today, overrideCall(today), recordHabit(today)), FIGURES, today, estCur), SAME_Q, today);
   const byCap = (a: EarningsEvent, b: EarningsEvent) => (U[b.s]?.mc ?? 0) - (U[a.s]?.mc ?? 0);
   // 0109: every dated row counts, popular ones named first, so the unfurl's total is the drawer's "in all".
-  const evs = settled.filter((e) => !unconfirmedRow(e, today)).sort((a, b) => (b.t ? 1 : 0) - (a.t ? 1 : 0) || byCap(a, b));
+  const evs = withoutGone(settled, DELISTED).filter((e) => !unconfirmedRow(e, today)).sort((a, b) => (b.t ? 1 : 0) - (a.t ? 1 : 0) || byCap(a, b));
   // 0067: on a holiday the title says the market is closed and the feed's rows there are named as unconfirmed.
-  const unconfirmed = settled.filter((e) => e.t && e.c).sort(byCap).map((e) => e.s);
+  const unconfirmed = withoutGone(settled, DELISTED).filter((e) => e.t && e.c).sort(byCap).map((e) => e.s);
   return { evs, unconfirmed };
 }
 
@@ -3265,6 +3277,8 @@ export async function shareMeta(url: URL, env: Env, ctx: ExecutionContext): Prom
     try {
       const { data: d, ttl } = await tickerEntry(sym, env, ctx);
       const name = d.profile?.name ?? U[sym]?.n ?? sym;
+      // 0224: a company that stopped trading (or a renamed ticker) unfurls as that, never as a report to come.
+      if (d.gone) return { title: goneTitle(sym, d.gone), desc: d.gone.note, image: `${SITE}${BASE}/og/t/${sym}.png`, ttl };
       const title = tickerShareTitle(sym, name, d.next, d.justReported);
       const desc = tickerShareDesc(name, d);
       // 0043: an unfurl built from a degraded sheet (or a stand-in) is cached no longer than the sheet itself.
@@ -3474,7 +3488,7 @@ async function feedNext(syms: string[], env: Env, ctx: ExecutionContext, today: 
   const out: ShareNext[] = [];
   results.forEach((r, i) => {
     const sym = look[i];
-    const rows = applyToRows(sym, (r as PromiseFulfilledResult<any>).value?.earningsCalendar ?? [], OVERRIDES, today).filter((e) => e.date >= today && !listedDrop(FISCAL, sym, { date: e.date, session: e.hour || "", source: e.source }, today)).sort((a, b) => a.date.localeCompare(b.date));
+    const rows = applyToRows(sym, (r as PromiseFulfilledResult<any>).value?.earningsCalendar ?? [], OVERRIDES, today).filter((e) => e.date >= today && !goneRow(DELISTED, sym, e.date) && !listedDrop(FISCAL, sym, { date: e.date, session: e.hour || "", source: e.source }, today)).sort((a, b) => a.date.localeCompare(b.date));
     const e = rows[0];
     // 0185: a projection weeks before the company's usual day for that quarter: no "next up" date for it.
     if (e && !e.source && earlyRow({ s: sym, d: e.date, eA: e.epsActual ?? null, rA: e.revenueActual ?? null }, SAME_Q, today)) return;
@@ -3503,6 +3517,8 @@ async function ics(url: URL, env: Env, ctx: ExecutionContext): Promise<Response>
     const sym = syms[i];
     for (const e of applyToRows(sym, r.value?.earningsCalendar ?? [], OVERRIDES, today)) {
       if (e.date < today) continue;
+      // 0224: a company that stopped trading has no report to subscribe to.
+      if (goneRow(DELISTED, sym, e.date)) continue;
       // 0163: the old habit's projection for a company that changed its fiscal year isn't a date.
       if (listedDrop(FISCAL, sym, { date: e.date, session: e.hour || "", source: e.source }, today)) continue;
       let feedH = (e.hour || "") as Session;
@@ -3551,30 +3567,33 @@ async function cardFor(sym: string, env: Env, ctx: ExecutionContext): Promise<{ 
 function cardFromSheet(sym: string, d: TickerResponse): string {
   const when = isDated(d.next) ? new Date(d.next.date + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" }) : null;
   // 0039: once it's out (or due), the card says so instead of "Reports …" with the estimate.
-  const rc = reportedCard(d, iso(todayNY()));
+  // 0224 review: a company that stopped trading has no report to come: no "reported" headline, no typical move.
+  const rc = d.gone?.day ? null : reportedCard(d, iso(todayNY()));
   // 0059: a date (or time) Nasdaq lists differently is never drawn as fact: no session glyph, and the headline says so.
   // 0180: a projected date whose time is contested the same day is still "Around …" (the date is a projection too).
   const nq = !rc && when && !(d.next?.projected && d.next.nasdaq?.date === d.next.date) ? d.next?.nasdaq : undefined;
   // 0099: Nasdaq's day leads over the feed's timeless projection: drawn as unconfirmed, no session glyph.
-  const contested = !rc && when && d.next?.feedDay ? { headline: `Reports ${when}, date unconfirmed`, session: "" as Session }
+  // 0224: a company that stopped trading is drawn as that, never as a report to come.
+  const contested = d.gone?.day ? { headline: "No longer trading", session: "" as Session }
+    : !rc && when && d.next?.feedDay ? { headline: `Reports ${when}, date unconfirmed`, session: "" as Session }
     : nq ? { headline: `Reports ${when}, ${nq.date === d.next!.date ? "time" : "date"} unconfirmed`, session: "" as Session }
     // 0007: a projected date is "expected around", with no session glyph.
     : !rc && when && d.next?.projected ? { headline: `Around ${when} · unconfirmed`, session: "" as Session }
     // 0050: a time only Nasdaq's calendar gives is expected, not the company's.
     : !rc && !d.justReported && when && d.next?.hs === "n" && d.next.session ? { headline: `Reports ${when}, expected ${SESSION_PLAIN[d.next.session]}` } : {};
-  return cardSvg({ symbol: sym, name: d.profile?.name ?? U[sym]?.n ?? sym, when, session: d.justReported?.session ?? d.next?.session ?? "", ...contested, move: d.expectedMove, beats: d.beatRate?.beats ?? null, total: d.beatRate?.total ?? null, inLine: d.beatRate?.inLine ?? 0, epsE: d.next?.epsBasis ? null : d.next?.epsE ?? null, cur: d.next?.currency, ...(d.next?.estBasis ? { estTag: estWord(d.next).trim() } : {}), ...(rc ?? {}) });
+  return cardSvg({ symbol: sym, name: d.profile?.name ?? U[sym]?.n ?? sym, when, session: d.justReported?.session ?? d.next?.session ?? "", ...contested, move: d.gone?.day ? null : d.expectedMove, beats: d.beatRate?.beats ?? null, total: d.beatRate?.total ?? null, inLine: d.beatRate?.inLine ?? 0, epsE: d.next?.epsBasis ? null : d.next?.epsE ?? null, cur: d.next?.currency, ...(d.next?.estBasis ? { estTag: estWord(d.next).trim() } : {}), ...(rc ?? {}) });
 }
 
 async function ogCard(sym: string, fmt: "svg" | "png", req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const fallback = () => env.ASSETS.fetch(new Request(new URL(`${BASE}/og.png`, req.url), req));
   try {
     const day = iso(todayNY());
-    const key = new Request(`https://cache.metaphases.internal/og-png-v14-${sym}-${day}`);
+    const key = new Request(`https://cache.metaphases.internal/og-png-v15-${sym}-${day}`);
     // A card drawn while degraded is kept 30 s under its own key, so an unfurl burst renders it once, not per request.
-    const shortKey = new Request(`https://cache.metaphases.internal/og-png-v14-${sym}-${day}-d`);
+    const shortKey = new Request(`https://cache.metaphases.internal/og-png-v15-${sym}-${day}-d`);
     if (fmt === "png") { const hit = (await caches.default.match(key)) ?? (await caches.default.match(shortKey)); if (hit) return hit; }
     // 0043: a card drawn while the sheet's date or history failed to load is served briefly and never cached.
-    const svgKey = new Request(`https://cache.metaphases.internal/${encodeURIComponent(`og:svg:v14:${sym}:${day}`)}`);
+    const svgKey = new Request(`https://cache.metaphases.internal/${encodeURIComponent(`og:svg:v15:${sym}:${day}`)}`);
     const svgHit = await caches.default.match(svgKey);
     const { svg, degraded } = svgHit ? { svg: await svgHit.text(), degraded: false } : await cardFor(sym, env, ctx);
     const age = degraded ? SHEET_DEGRADED_TTL : 21600;

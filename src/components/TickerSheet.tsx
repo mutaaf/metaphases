@@ -12,7 +12,8 @@ import { useDialog } from "../lib/dialog";
 import { IcsButtons, Peers, PriceChart, QuarterTrend } from "./Depth";
 import { whatTheyDo } from "../lib/plain";
 import { isEveryday, LensNote } from "./Everyday";
-import { navigate } from "../lib/router";
+import { href, navigate } from "../lib/router";
+import { quoteDay } from "../../shared/delisted";
 import { track } from "../lib/insights";
 import { isDated } from "../../shared/pending";
 import { figuresLate, historyTone, justResult, NOT_GRADED_WHY, recordHead, recordShort, surpriseCell } from "../../shared/reported";
@@ -210,7 +211,10 @@ export function TickerSheet({ symbol, onClose }: { symbol: string; onClose: () =
             <h2>{name}</h2>
             {everyday && <p className="sheet-does">{whatTheyDo(name, data?.profile?.industry ?? c?.ind, symbol)}</p>}
             {data?.quote ? (
-              <span className="quote"><b>${data.quote.price.toFixed(2)}</b> <span className={up ? "pos" : "neg"}>{pct(data.quote.changePct, 2)}</span> <Spark data={data.spark} w={90} h={22} /></span>
+              data.quote.stale
+                // 0224: a last trade days or weeks old (or a company that stopped trading) is never shown as today's move.
+                ? <span className="quote" data-testid="quote-last"><b>${data.quote.price.toFixed(2)}</b> <span className="muted small">Last trade {fmtDay(quoteDay(data.quote.asOf))}</span></span>
+                : <span className="quote"><b>${data.quote.price.toFixed(2)}</b> <span className={up ? "pos" : "neg"}>{pct(data.quote.changePct, 2)}</span> <Spark data={data.spark} w={90} h={22} /></span>
             ) : loading ? <Skeleton w={160} h={18} /> : null}
           </div>
           <div className="sheet-actions">
@@ -277,7 +281,19 @@ export function TickerSheet({ symbol, onClose }: { symbol: string; onClose: () =
               </section>
             )}
 
-            {!data.next && data.fiscal && (
+            {!data.next && data.gone && (
+              <section className="next-card" data-testid="nc-gone">
+                <div className="nc-phase"><Phase h="" size={44} projected /></div>
+                <div>
+                  <span className="eyebrow">Next report</span>
+                  <h3>{data.gone.to ? `Now trades as ${data.gone.to}` : "No longer trading"}</h3>
+                  <span className="muted nc-closed">{data.gone.note}</span>
+                  {data.gone.to && <span className="nc-confirmed small"><a href={href(`/t/${data.gone.to}`)} onClick={(e) => { e.preventDefault(); navigate(`/t/${data.gone!.to}`); }}>Open {data.gone.to}</a></span>}
+                </div>
+              </section>
+            )}
+
+            {!data.next && !data.gone && data.fiscal && (
               <section className="next-card" data-testid="nc-fiscal">
                 <div className="nc-phase"><Phase h="" size={44} projected /></div>
                 <div>
@@ -332,7 +348,7 @@ export function TickerSheet({ symbol, onClose }: { symbol: string; onClose: () =
                   <div><h4 className="eyebrow"><Term k="setup">Setup into the print</Term></h4><span className="muted small">{data.setup.trend}</span></div>
                   <GradeBadge g={data.setup.grade} size="lg" />
                 </header>
-                {data.setup.factors.length ? <FactorList factors={data.setup.factors} /> : <p className="muted">Not enough price history.</p>}
+                {data.setup.factors.length ? <FactorList factors={data.setup.factors} /> : <p className="muted">{data.gone?.day ? "It no longer trades, so there's no setup into a report." : "Not enough price history."}</p>}
               </section>}
               <section className="grade-card">
                 <header>
