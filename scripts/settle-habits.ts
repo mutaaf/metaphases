@@ -20,11 +20,12 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { HABIT_FILINGS, SIDE_FILING_DAYS, filingsHabit, preliminaryOnly, sideFiling, resultsFilingsAcross, eveningFiling, formatSettled, lateFiling, morningRelease, plainText, releaseCallTime, releaseDateline, releaseDocument, settledEntry, type MorningRelease, type ResultsFiling } from "../shared/edgarHabits";
 import { validateSettled, type SettledSession, type SettledSessions } from "../shared/settledSessions";
 import { CIK_OVERRIDE, NO_RESULTS_8K, secCiks, skipKind, type SkipKind } from "../shared/secCik";
-import { REPORT_DATE_FILINGS_MAX, reportDatesToKeep, validateReportDates, type FiledReport, type ReportDatesFile } from "../shared/pastDates";
+import { REPORT_DATE_FILINGS_MAX, companyDatedSymbols, reportDatesToKeep, validateReportDates, type FiledReport, type ReportDatesFile } from "../shared/pastDates";
 
 const FILE = new URL("../data/settled-sessions.json", import.meta.url);
 const UNIVERSE = new URL("../data/universe.json", import.meta.url);
 const DATES = new URL("../data/report-dates.json", import.meta.url);
+const OVERRIDES = new URL("../data/date-overrides.json", import.meta.url);
 // Results 8-Ks kept per company: shared/pastDates.ts `reportDatesToKeep` (six, or up to eight when a side 2.02 every
 // quarter, Tesla's deliveries, would leave fewer than four reports: 0211).
 const SKIPPED = new URL("../data/report-dates-skipped.json", import.meta.url);
@@ -56,8 +57,12 @@ async function sec(url: string): Promise<Response | null> {
 }
 
 const universe: Record<string, unknown> = JSON.parse(readFileSync(UNIVERSE, "utf8"));
+// 0223: plus every company-dated report (date-overrides.json) within 45 days ahead or 14 behind, universe or not. Those
+// outside the universe get report days only (data/report-dates.json); their settled sessions are left alone.
+const companyDated = companyDatedSymbols(JSON.parse(readFileSync(OVERRIDES, "utf8")), today);
+const extra = new Set(companyDated.filter((s) => !(s in universe)));
 const only = arg("only")?.split(",").map((s) => s.trim().toUpperCase());
-let symbols = (only ?? Object.keys(universe)).sort();
+let symbols = (only ?? [...new Set([...Object.keys(universe), ...extra])]).sort();
 if (arg("limit")) symbols = symbols.slice(0, Number(arg("limit")));
 
 const tickers = (await (await sec("https://www.sec.gov/files/company_tickers.json"))?.json()) as Record<string, { cik_str: number; ticker: string }> | undefined;
@@ -151,7 +156,7 @@ for (const sym of symbols) {
     const m = morning.get(f.filing) ?? (keep ? { dateline: f.filed! } : undefined);
     return m ? [m.dateline, f.filing, f.min, "bmo"] : [f.day, f.filing, f.min];
   });
-  if (datesOnly) { report.push(`${sym}\t${recent.map((f) => f.day).join(", ")}`); continue; }
+  if (datesOnly || !(sym in universe)) { report.push(`${sym}\t${recent.map((f) => `${f.day}${morning.has(f.filing) ? " bmo" : ""} ${hhmm(f.min)}`).join(", ")}${sym in universe ? "" : "\t(report days only: outside the universe, 0223)"}`); continue; }
   for (const f of recent) if (lateFiling(f)) late.push(`${sym}\t${f.day} ${hhmm(f.min)} → filed ${f.filed}\t${morning.has(f.filing) ? `bmo ${f.filed}\t"${morning.get(f.filing)!.quote}"` : `evening ${f.day}\t${texts.get(f.filing) ? `release dated ${releaseDateline(texts.get(f.filing)!) ?? "?"}` : "no release read"}`}`);
   const filings = recent.slice(0, HABIT_FILINGS);
   if (filings.length < 3) { report.push(`${sym}\t—\t${filings.length} results 8-Ks (6-K filer or new listing)`); continue; }
@@ -189,7 +194,7 @@ if (!flag("dry") && added && !datesOnly) {
 }
 const sortedDates = Object.fromEntries(Object.keys(dates).sort().map((k) => [k, dates[k]]));
 const outDates: ReportDatesFile = {
-  _readme: "0206: each universe company's last results 8-Ks (form 8-K, item 2.02), newest first, as [New York day, accession number, acceptance minute past New York midnight]. 0210: an 8-K accepted after 5:30 p.m. ET whose release is dated the next business day (EDGAR's filing date) and names a call or webcast before 9:30 a.m. ET that day is [filing date, accession, acceptance minute, \"bmo\"]: a before-the-open report on the filing date (PepsiCo, Danaher, Centene). Written by `npm run settle:habits` (scripts/settle-habits.ts) from EDGAR offline; EDGAR is never a runtime host. The sheet dates its reaction history from these only when Nasdaq's past dates fail and our own settled data (settled-sessions, settled-days) has nothing for that quarter (shared/pastDates.ts). Not every 2.02 filing is a results release (Tesla's deliveries): a quarter with two candidates stays undated unless the pattern repeats (0211: the earlier filing of each pair, in the other session, is the side one), and a company with a side filing every quarter keeps up to eight.",
+  _readme: "0206: each universe company's (and, 0223, each company-dated report's within 45 days ahead or 14 behind) last results 8-Ks (form 8-K, item 2.02), newest first, as [New York day, accession number, acceptance minute past New York midnight]. 0210: an 8-K accepted after 5:30 p.m. ET whose release is dated the next business day (EDGAR's filing date) and names a call or webcast before 9:30 a.m. ET that day is [filing date, accession, acceptance minute, \"bmo\"]: a before-the-open report on the filing date (PepsiCo, Danaher, Centene). Written by `npm run settle:habits` (scripts/settle-habits.ts) from EDGAR offline; EDGAR is never a runtime host. The sheet dates its reaction history from these only when Nasdaq's past dates fail and our own settled data (settled-sessions, settled-days) has nothing for that quarter (shared/pastDates.ts). Not every 2.02 filing is a results release (Tesla's deliveries): a quarter with two candidates stays undated unless the pattern repeats (0211: the earlier filing of each pair, in the other session, is the side one), and a company with a side filing every quarter keeps up to eight.",
   asOf: today,
   dates: sortedDates,
 };
@@ -198,7 +203,7 @@ if (dErrs.length) { console.error(`settle-habits: report dates fail validateRepo
 if (!flag("dry")) {
   const body = Object.entries(sortedDates).map(([k, v]) => `    ${JSON.stringify(k)}: [${v.map((x) => JSON.stringify(x)).join(", ")}]`).join(",\n");
   // Review: a full run also forgets symbols that have left the universe.
-  const sk = Object.fromEntries(Object.keys(skipped).filter((k) => !dates[k] && (only || k in universe)).sort().map((k) => [k, skipped[k]]));
-  writeFileSync(SKIPPED, `${JSON.stringify({ _readme: "0221: universe symbols `npm run settle:habits` found no results 8-Ks for, and why: foreign (6-K/20-F/40-F filer), no-cik (SEC's ticker map and shared/secCik.ts CIK_OVERRIDE both miss it), no-results-8k (a domestic CIK with no item 2.02 8-K in 400 days). Every no-cik and no-results-8k symbol needs a reason in shared/secCik.ts NO_RESULTS_8K, or a CIK fix (tests/unit/secCik0221.test.ts).", asOf: today, skipped: sk }, null, 2)}\n`);
+  const sk = Object.fromEntries(Object.keys(skipped).filter((k) => !dates[k] && (only || k in universe || extra.has(k))).sort().map((k) => [k, skipped[k]]));
+  writeFileSync(SKIPPED, `${JSON.stringify({ _readme: "0221: universe symbols (and, 0223, company-dated reports within 45 days) `npm run settle:habits` found no results 8-Ks for, and why: foreign (6-K/20-F/40-F filer), no-cik (SEC's ticker map and shared/secCik.ts CIK_OVERRIDE both miss it), no-results-8k (a domestic CIK with no item 2.02 8-K in 400 days). Every no-cik and no-results-8k symbol needs a reason in shared/secCik.ts NO_RESULTS_8K, or a CIK fix (tests/unit/secCik0221.test.ts).", asOf: today, skipped: sk }, null, 2)}\n`);
   writeFileSync(DATES, `{\n  "_readme": ${JSON.stringify(outDates._readme)},\n  "asOf": ${JSON.stringify(today)},\n  "dates": {\n${body}\n  }\n}\n`);
 }

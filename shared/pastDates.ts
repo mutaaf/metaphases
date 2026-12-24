@@ -404,3 +404,23 @@ export function recordHabitBefore(sym: string, src: Sources, date: string, today
   if (!ours.length || ours.some((x) => x !== h)) return undefined;
   return h;
 }
+
+/** 0223: company-dated reports (`data/date-overrides.json`, the calendar's `o` rows) this far ahead or behind `today` get
+ *  their results 8-K days read too, universe or not: most early-January reporters (RPM, MSM, JEF, CMC...) are outside it
+ *  and had no reaction history whenever Nasdaq failed. */
+export const COMPANY_DATED_AHEAD_DAYS = 45;
+export const COMPANY_DATED_BEHIND_DAYS = 14;
+
+/** The symbols with a company-announced report date within the window around `today`, sorted. */
+export function companyDatedSymbols(overrides: Record<string, unknown>, today: string): string[] {
+  const t = Date.parse(`${today}T00:00:00Z`) / 86_400_000;
+  const out = new Set<string>();
+  for (const [sym, v] of Object.entries(overrides)) {
+    if (sym.startsWith("_") || !v || typeof v !== "object") continue;
+    const date = (v as { date?: unknown }).date;
+    if (typeof date !== "string") continue;
+    const d = Date.parse(`${date}T00:00:00Z`) / 86_400_000 - t;
+    if (d >= -COMPANY_DATED_BEHIND_DAYS && d <= COMPANY_DATED_AHEAD_DAYS) out.add(sym.toUpperCase());
+  }
+  return [...out].sort();
+}
