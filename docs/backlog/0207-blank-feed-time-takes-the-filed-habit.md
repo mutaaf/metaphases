@@ -40,3 +40,7 @@ Peak season is wider than the eight names above. `/api/calendar` Jan 11 – Feb 
 - Others have none (XOM, V, HPQ, SMCI, CMC): add them with `npm run settle:habits -- --only XOM,V,HPQ,SMCI,CMC` first. XOM must read the predecessor CIK, as 0206's bounce 3 did.
 - Foreign filers (TM, HMC, SONY, RY, TD, BNS, BMO) have no 8-Ks. Keep them blank unless their own notice names a time.
 **Added bar:** on production, the Jan 11 – Feb 28 calendar has no blank `h` for any symbol whose `settled-sessions.json` habit is settled, and AAPL, MSFT, V, XOM, CSCO, QCOM and HRL read their habit's session with `hs: "h"`.
+
+## Sharpened (critique 2026-12-24 07:00)
+Every December reporter's next row has now turned blank. `/api/calendar?from=2027-03-14&to=2027-03-27` (build `f39a9d57`) has 15 popular rows, and **10 have `h: ""`**: GIS Mar 16, MU Mar 16, DRI Mar 17, ACN Mar 18, CTAS Mar 23, **PAYX Mar 23**, CCL Mar 26, plus JBL, BABA and OKLO. KBH (Mar 22) is blank too. These are the sheets people opened this week. `/t/PAYX` at 390×844 shows five `bmo` reaction rows (Dec 22, Sep 23, Jun 24, Mar 25, Dec 19) directly above a hero that says "Around Tuesday, March 23 · **Time TBD**" (`pw/p__t_PAYX.png`). `/api/ticker/KBH` has five `amc` rows above `next.session: ""`. In January, **BLK** (Jan 13, 8-Ks 05:33–06:36 ET ×4) and **BMNR** (Jan 13) are still blank.
+**Added bar:** a projected row whose own sheet shows ≥4 reaction rows in one session reads that session as the usual time (`hs: "h"`). PAYX, KBH, GIS, MU, ACN, CTAS and BLK pass on production.
