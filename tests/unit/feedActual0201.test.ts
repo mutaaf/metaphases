@@ -154,11 +154,11 @@ const nke = (r: any) => (r.events as any[]).find((x) => x.s === "NKE" && x.d ===
     expect(nke(r)).toMatchObject({ eA: 0.37, fa: 1 }); // the failure wasn't cached
   });
 
-  it("on the report day itself the feed isn't read: Nasdaq still has time", async () => {
-    vi.setSystemTime(new Date("2026-12-17T22:00:00Z"));
+  it("on the report day the feed isn't read before the session has passed (0217 moved the start to the session's end)", async () => {
+    vi.setSystemTime(new Date("2026-12-17T20:00:00Z")); // 3 p.m. ET, before Nike's after-the-close release
     const r = await json("/api/calendar?from=2026-12-17&to=2026-12-17");
     expect(nke(r)?.fa).toBeUndefined();
-    expect(earningsCalls).toBe(0);
+    expect(urls).not.toContain("NKE"); // the day's before-the-open company-dated rows may be read; Nike's isn't yet
   });
 
   it("a settled entry wins over the fallback", async () => {

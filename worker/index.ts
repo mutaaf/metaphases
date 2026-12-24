@@ -62,7 +62,7 @@ import { INSIGHTS_TAG, isKidsPath } from "../shared/insights";
 import { borrowHistory, CALENDAR_NEXT, isDegraded, sheetTtl, staleUsable, standIn, SHEET_DEGRADED_TTL, SHEET_STALE_TTL, SHEET_TTL, type StaleSheet } from "../shared/sheetCache";
 import { feedGoneDays, goneWarning, isGoneWarning, mustHaveRows } from "../shared/feedHorizon";
 import { nasdaqFillRows, nasdaqListsDay } from "../shared/nasdaqFill";
-import { FEED_ACTUAL_MAX, feedQuarterFor, wantsFeedActual, withFeedActual } from "../shared/feedActual";
+import { FEED_ACTUAL_MAX, feedListTtl, feedQuarterFor, wantsFeedActual, withFeedActual } from "../shared/feedActual";
 import settledDaysFile from "../data/settled-days.json" with { type: "json" };
 import reportDatesFile from "../data/report-dates.json" with { type: "json" };
 import { dateQuarters, filedAnchor, recordHabitBefore, settledAnchor, staleFeedDays, type ReportDatesFile } from "../shared/pastDates";
@@ -158,7 +158,8 @@ const todayNY = () => new Date(new Date().toLocaleString("en-US", { timeZone: "A
 
 const CAL = (key: string) => new Request(`https://cache.metaphases.internal/${encodeURIComponent(key)}`);
 /** How long a day's list stays fresh: settled history 6 h, the next two weeks 30 min, far-ahead dates 6 h (they rarely move). */
-const calTtl = (day: string, today: string) => (day < addDays(today, -3) || day > addDays(today, 14) ? 21600 : 1800);
+// 0217: today's day is kept 15 minutes, not 30, so a report-day figure the feed posts isn't hidden behind an older copy.
+const calTtl = (day: string, today: string) => (day < addDays(today, -3) || day > addDays(today, 14) ? 21600 : day === today ? 900 : 1800);
 /** Finnhub returns at most ~1500 rows per call; a range at or past this is treated as truncated and re-fetched day by day. */
 const RANGE_CAP = 1400;
 
@@ -507,17 +508,36 @@ type NqDayCopy = { e: Record<string, number>; a: Record<string, number> | null }
  *  the one-day read at the same colo had their figures). Cache only, one read per day (usually 2–4); a miss is
  *  read again later. Not the eve days `preReportMoved` may also read: on the budgeted harness those extra reads took
  *  the budget later steps needed, and more rows ended up "didn't load". */
-async function readMovedDays(from: string, to: string, today: string): Promise<Map<string, NqDayCopy>> {
+/** 0217: what `readMovedDays` found for a day: Nasdaq's copy, `null` (Nasdaq said no: a failure remembered, or an error
+ *  answer just now), "miss" (fetched just now with no answer: an empty day or a timeout, still worth the client's retry, as
+ *  0129 has it), or "open" (no copy and no failure remembered; `preReportMoved` fetches it without reading again). */
+type MovedDay = NqDayCopy | null | "miss" | "open";
+/** 0217: uncopied days a read fetches fresh ahead of the week (newest first); the rest wait for the late path. */
+const MOVED_EARLY_FETCH_MAX = 2;
+async function readMovedDays(from: string, to: string, today: string, ctx: ExecutionContext): Promise<Map<string, MovedDay>> {
   const days = from < today ? movedDaysIn(from, to, today) : [];
   const got = await Promise.all(days.map((d) => readJson<NqDayCopy>(NQ_CAL(d))));
-  return new Map(days.flatMap((d, i) => (got[i] ? [[d, got[i]!] as const] : [])));
+  // 0217: and, for a day with no copy, whether its read failed lately. Read late, after the week's calls had spent the
+  // subrequests, a refused check looked like no failure and the refused fetch like a miss, so every week read warned
+  // "didn't load" for a day no retry fixes (PAYX and KBH on Dec 22, while the cheap one-day read was quiet).
+  const failed = await Promise.all(days.map((d, i) => (got[i] ? Promise.resolve(null) : readJson<number>(NQ_MOVED_FAIL(d)))));
+  // Review: an uncopied day with no failure remembered is fetched here too (at most MOVED_EARLY_FETCH_MAX), while the
+  // budget is whole, or the warning came back each time the 15-minute marker lapsed. An error answer is remembered and
+  // quiet; an empty day or a timeout is remembered too but warns this once (the late path's rule).
+  const open = days.filter((d, i) => !got[i] && failed[i] == null);
+  const fresh = await Promise.all(open.slice(0, MOVED_EARLY_FETCH_MAX).map((d): Promise<MovedDay> => nasdaqDay(d, today, ctx).catch((err) => {
+    ctx.waitUntil(putJson(NQ_MOVED_FAIL(d), 1, 900));
+    return nasdaqAnswered(err) ? null : "miss";
+  })));
+  const early = new Map(open.slice(0, MOVED_EARLY_FETCH_MAX).map((d, i) => [d, fresh[i]] as const));
+  return new Map<string, MovedDay>(days.map((d, i): [string, MovedDay] => [d, got[i] ?? (failed[i] != null ? null : early.has(d) ? early.get(d)! : "open")]));
 }
 /**
  * 0097: run company-dated rows that `applyToEvents` moved onto a past day through that day's Nasdaq figures (the same
  * cached `nasdaqDay` call the day's own pre-report step makes). `fetchFresh: false` reads the cache only (share text).
- * 0143: `early` holds the copies `readMovedDays` read before the week reads.
+ * 0143: `early` holds what `readMovedDays` found before the week reads (0217: `MovedDay`).
  */
-async function preReportMoved(events: EarningsEvent[], today: string, ctx: ExecutionContext, fetchFresh = true, unread?: Map<string, boolean>, early?: Map<string, NqDayCopy>): Promise<EarningsEvent[]> {
+async function preReportMoved(events: EarningsEvent[], today: string, ctx: ExecutionContext, fetchFresh = true, unread?: Map<string, boolean>, early?: Map<string, MovedDay>): Promise<EarningsEvent[]> {
   // Non-dollar rows too: they take Nasdaq's pair whole, in dollars (`ec`, re-review of 0097).
   const want = (e: EarningsEvent) => !!e.o && e.d < today && e.eA == null && e.rA == null && !e.c;
   const days = [...new Set(events.filter((e) => want(e) && e.d >= addDays(today, -14)).map((e) => e.d))].sort().reverse().slice(0, MOVED_DAYS_MAX);
@@ -527,9 +547,12 @@ async function preReportMoved(events: EarningsEvent[], today: string, ctx: Execu
   // 0129: days Nasdaq itself failed (an error answer, or one remembered): no evidence, but no retry will fix it.
   const nqSaidNo = new Set<string>();
   const one = async (d: string) => {
-    const hit = early?.get(d) ?? (await readJson<NqDayCopy>(NQ_CAL(d)));
+    const e = early?.get(d);
+    if (e === null) { nqSaidNo.add(d); return null; } // 0217: failed ahead of the week (remembered, or fetched just now)
+    if (e === "miss") return null; // 0217: tried ahead of the week; no second fetch, still warned
+    const hit = e && e !== "open" ? e : e === "open" ? null : await readJson<NqDayCopy>(NQ_CAL(d));
     if (hit || !fetchFresh) return hit;
-    if ((await readJson<number>(NQ_MOVED_FAIL(d))) != null) { nqSaidNo.add(d); return null; }
+    if (e !== "open" && (await readJson<number>(NQ_MOVED_FAIL(d))) != null) { nqSaidNo.add(d); return null; }
     return nasdaqDay(d, today, ctx).catch((err) => {
       if (nasdaqAnswered(err)) nqSaidNo.add(d);
       ctx.waitUntil(putJson(NQ_MOVED_FAIL(d), 1, 900));
@@ -587,19 +610,27 @@ async function preReportMoved(events: EarningsEvent[], today: string, ctx: Execu
  * request, biggest first; a failed read leaves the row as it was (still `fu` if its Nasdaq read failed).
  */
 async function feedActuals(events: EarningsEvent[], today: string, env: Env, ctx: ExecutionContext): Promise<EarningsEvent[]> {
-  const syms = [...new Set(events.filter((e) => wantsFeedActual(e, today, feedDollars)).map((e) => e.s))]
+  // 0217: from the report day's session on (nowMin), not only a trading day later.
+  const ny = todayNY();
+  const nowMin = ny.getHours() * 60 + ny.getMinutes();
+  const syms = [...new Set(events.filter((e) => wantsFeedActual(e, today, feedDollars, nowMin)).map((e) => e.s))]
     .sort((x, y) => (U[y]?.mc ?? 0) - (U[x]?.mc ?? 0) || x.localeCompare(y)).slice(0, FEED_ACTUAL_MAX);
   if (!syms.length || !env.FINNHUB_API_KEY) return events;
   // One try each, no 429 retries and a short timeout (as the Nasdaq history reads): a fallback must never spend the
   // request's subrequests or hold the response. A refused or failed read leaves the row as it was, and isn't cached.
-  const got = await pool(syms, 4, (s) => cached<any[]>(`fh:stock/earnings?symbol=${s}`, 21600, ctx, async () => {
+  const got = await pool(syms, 4, (s) => cached<any[]>(`fh:stock/earnings?symbol=${s}`, feedListTtlFor(s, today), ctx, async () => {
     const r = await fetch(`${FH}/stock/earnings?symbol=${s}&token=${env.FINNHUB_API_KEY}`, { signal: AbortSignal.timeout(2500) } as RequestInit);
     if (!r.ok) throw new Error(`finnhub.io ${r.status}`);
     return (await r.json()) as any[];
   }));
   const lists = new Map(syms.map((s, i) => [s, got[i].status === "fulfilled" ? (got[i] as PromiseFulfilledResult<any[]>).value : null]));
-  return events.map((e) => (lists.get(e.s) && wantsFeedActual(e, today, feedDollars) ? withFeedActual(e, feedQuarterFor(e, lists.get(e.s)), (v) => shareEps(e.s, v)) : e));
+  return events.map((e) => (lists.get(e.s) && wantsFeedActual(e, today, feedDollars, nowMin) ? withFeedActual(e, feedQuarterFor(e, lists.get(e.s)), (v) => shareEps(e.s, v)) : e));
 }
+/** 0217: the lifetime of a company's `/stock/earnings` copy (the sheet's and the calendar's shared key): 15 min from its
+ *  company-dated report day to the trading day after, else 6 h. */
+const feedListTtlFor = (s: string, today: string) => feedListTtl(activeOverrides(OVERRIDES, today)[s]?.date, today, prevTradingDay(today));
+/** The trading day before `d` (weekends and NYSE holidays skipped). */
+const prevTradingDay = (d: string) => { let p = addDays(d, -1); while (!tradingDay(p)) p = addDays(p, -1); return p; };
 /** 0201: a company whose feed figures are known to be dollars: in the universe, with dollar estimates. */
 const feedDollars = (s: string) => s in U && isUsd(U[s].ec ?? "USD");
 /** 0129: Nasdaq itself answered with a failure (an error status, a body that isn't JSON), as opposed
@@ -1616,7 +1647,7 @@ async function calendar(url: URL, env: Env, ctx: ExecutionContext): Promise<Resp
   // marks those as checking.
   const sestP = hasOverrideIn(from, to, today) ? sheetEstimates(env, ctx).catch(() => null) : Promise.resolve(null);
   // 0143: and the cached Nasdaq copies of the past days company-dated rows sit on, for the same reason.
-  const movedP = readMovedDays(from, to, today).catch(() => new Map<string, NqDayCopy>());
+  const movedP = readMovedDays(from, to, today, ctx).catch(() => new Map<string, MovedDay>());
   // So are the contest memos and session leads (one read each while their 60 s copies hold, 3 when they lapse): read
   // ahead of the week too. Only the window's own day reads wait, and a refusal there is the "still checking" path (0061).
   const none = { m: null, ok: false };
@@ -1730,7 +1761,8 @@ async function calendar(url: URL, env: Env, ctx: ExecutionContext): Promise<Resp
   // 0139: and a report day whose EPS the company's release settled carries that figure, whatever this colo's feed said.
   fixed = applySettledFigures(fixed, FIGURES, today, estCur);
   // 0201: a company-dated row still bare a trading day after its report takes the feed's actual for that quarter.
-  if (from < today) fixed = await feedActuals(fixed, today, env, ctx).catch(() => fixed);
+  // 0217: from the report day's session on, so a range that starts today runs it too.
+  if (from <= today) fixed = await feedActuals(fixed, today, env, ctx).catch(() => fixed);
   // 0140: a dollar row whose actuals came in another currency (VinFast's dong) says so (`ac`): never "$", never graded.
   fixed = tagActualCurrency(fixed, estCur);
   // 0129: after every step that could fill them: a company-dated row still bare because its figures couldn't be read
@@ -1855,7 +1887,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     settle("Live quote unavailable.", fh<any>(`quote?symbol=${symbol}`, 120)),
     settle("Fundamentals unavailable — quality grade skipped.", cached<any>(`fh:metric:slim:v1:${symbol}`, 21600, ctx, async () => slimMetric(await getJson<any>(`${FH}/stock/metric?symbol=${symbol}&metric=all&token=${k}`)))),
     settle("Analyst ratings unavailable.", fh<any[]>(`stock/recommendation?symbol=${symbol}`, 43200)),
-    settle("Earnings history unavailable.", fh<any[]>(`stock/earnings?symbol=${symbol}`, 21600)),
+    settle("Earnings history unavailable.", fh<any[]>(`stock/earnings?symbol=${symbol}`, feedListTtlFor(symbol, today))),
     // 0128 bounce 1: the reading carries when it was fetched, so an older copy at another colo never wins the shared estimate.
     settle("Upcoming date unavailable.", cached<{ at: number; v: any }>(`fh:at:v1:calendar/earnings?symbol=${symbol}&from=${addDays(today, -40)}&to=${addDays(today, 120)}`, 3600, ctx, async () => ({ at: Date.now(), v: await getJson<any>(`${FH}/calendar/earnings?symbol=${symbol}&from=${addDays(today, -40)}&to=${addDays(today, 120)}&token=${k}`) })).then((r) => { calReadAt = r.at; return r.v; })),
     settle(PAST_DATES_DOWN, cached<any>(`nq:surprise:${symbol}`, 43200, ctx, () => getJson(`https://api.nasdaq.com/api/company/${symbol}/earnings-surprise`, UA))),
@@ -2200,6 +2232,17 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
       ...(row && row.nA !== undefined ? { nA: row.nA } : {}),
       ...(row?.pr ? { pr: row.pr } : {}),
     };
+    // 0217: a company-dated report whose session has passed takes the feed's actual for the quarter as soon as the feed
+    // has it (the calendar's own rule, `wantsFeedActual`), so the sheet and its unfurl stop saying "none in yet".
+    if (nextE.source && day.eA == null && day.rA == null && currency === "USD") {
+      // Review: a bar from the pre-report snapshot stays the bar (`pr: "s"`), as on the calendar row.
+      const snapBar = !row?.eE && snapE != null && day.eE === snapE;
+      const ev = { s: symbol, d: today, h: day.hour, q: nextE.quarter, y: nextE.year, eE: day.eE, eA: null, rE: day.rE, rA: null, o: nextE.source, t: 0, ...(day.pr ? { pr: day.pr } : snapBar ? { pr: "s" } : {}) } as unknown as EarningsEvent;
+      if (wantsFeedActual(ev, today, feedDollars, nowMin)) {
+        const f = withFeedActual(ev, feedQuarterFor(ev, listOf(surprises)));
+        if (f.eA != null) { day.eA = f.eA; day.eE = f.eE; }
+      }
+    }
     outcome = reportOutcome(day, today, nowMin);
   } else if (skip && skipRow && !pending && !companyDated && !skipContested && !earlySkip) {
     outcome = reportOutcome({ date: skipRow.d, hour: skipRow.h ?? "", quarter: skip.quarter, year: skip.year, eE: skipRow.eE ?? null, eA: skipRow.eA ?? null, rE: skipRow.rE ?? null, rA: skipRow.rA ?? null, ...(skipRow.nE != null ? { nE: skipRow.nE } : {}), ...(skipRow.nA !== undefined ? { nA: skipRow.nA } : {}), ...(skipRow.pr ? { pr: skipRow.pr } : {}) }, today, nowMin);

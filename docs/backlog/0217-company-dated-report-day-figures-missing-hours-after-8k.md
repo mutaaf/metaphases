@@ -1,12 +1,12 @@
 ---
 id: 0217
 title: Paychex filed its results at 8:35 a.m. ET, and five hours later the calendar, sheet and share card still say "none in our data yet" (company-dated rows wait a trading day for 0201's fallback)
-status: ready
+status: shipped
 priority: P1
 size: M
 lens: data-quality
 created: 2026-12-22
-pr:
+pr: 428
 by: critic
 ---
 
@@ -45,3 +45,17 @@ Add to the acceptance: the "Figures for <report day> didn't load" warning doesn'
 
 ## Sharpened (critique 2026-12-23 19:00)
 Still null on build `f0614937`. `/api/calendar?from=2026-12-21&to=2026-12-27` returns PAYX `eA: null, rA: null` 34 h after its 08:35 ET 8-K ($1.30 adjusted, $1,626.0M), and KBH null 27 h after its 16:15 ET 8-K ($1.07, $1,542.5M). The week still warns "Figures for 2026-12-22 didn't load — showing the rest." Feed-dated reporters from Dec 14–18 all filled (NKE 0.37 and GIS 1.06 match their 8-K ex. 99s; ORCL, MU, ACN, CTAS, DRI, CCL and KMX are in). So the failure is specific to the Dec 22 day read, and it isn't clearing on retry.
+
+## Shipped notes (builder, 2026-12-24)
+- **Timing table (sandbox has no Finnhub key and no route to Nasdaq, so read through production's own API at 00:26–00:42 UTC Dec 24).**
+
+  | Source | PAYX (8-K 13:35 UTC Dec 22) | KBH (8-K 21:15 UTC Dec 22) |
+  |---|---|---|
+  | Finnhub calendar `epsActual` | not by 00:42 UTC Dec 24 (calendar `eA` null; the feed dates PAYX Dec 17, outside the week) | not by 00:42 UTC Dec 24 (the feed skips the quarter) |
+  | Finnhub `/stock/earnings` | not by 00:42 UTC Dec 24 (sheet history ends at Q1) | not by 00:42 UTC Dec 24 (ends at Q3) |
+  | Nasdaq `earnings-surprise` | failing ("Report dates … unavailable") | failing |
+  | Nasdaq day calendar (Dec 22) | read fails (fail marker set, rows `fu`) | same |
+
+  No source the worker may read carried either figure 27–34 h after the print. Both are settled from their 8-Ks (stopgap).
+- **The warning.** The failing call is Nasdaq's day calendar for 2026-12-22 (`preReportMoved`). The week read reached it, and its 15-minute fail marker, only after spending the subrequest budget. The refused reads looked like a miss, so the week warned while the one-day read was quiet. `readMovedDays` now reads the marker, and tries the uncopied day itself (at most 2), before the week's calls.
+- **Scope.** The report-day fallback applies to universe companies only (0139's currency gate). RPM, CAG, MSM and KBH are outside it: follow-up 0222. Until then, the RPM acceptance check depends on the Finnhub calendar row or Nasdaq.

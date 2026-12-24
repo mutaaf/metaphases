@@ -5,15 +5,13 @@
 // the sheet already makes, cached 6 h and shared with it) fills the EPS, marked `fa` so its source is known. A settled
 // figure (data/settled-figures.json) always wins: this runs after it, on rows still bare.
 import { ADS_SHARES } from "./adsBasis";
-import { tradingDaysSince } from "./pending";
+import { sessionPassed } from "./reported";
 
 /** A row of Finnhub's `/stock/earnings` (quarterly EPS history: no revenue, no report day). */
 export interface FeedQuarter { actual?: unknown; estimate?: unknown; period?: unknown; quarter?: unknown; year?: unknown }
 
-interface Row { s: string; d: string; q: number; y: number; eE: number | null; eA: number | null; rA: number | null; o?: string; c?: string; np?: 1; ec?: string; ac?: string; pr?: "s" | "n" }
+interface Row { s: string; d: string; h?: string; q: number; y: number; eE: number | null; eA: number | null; rA: number | null; o?: string; c?: string; np?: 1; ec?: string; ac?: string; pr?: "s" | "n" }
 
-/** Trading days after the report before the feed's actual may stand in: Nasdaq's history normally lags a day at most. */
-export const FEED_ACTUAL_AFTER_DAYS = 1;
 /** Symbols read per calendar request (each `/stock/earnings` call cached 6 h), biggest companies first. A peak report day has
  *  about ten company-dated rows, most filled by Nasdaq, so eight leaves room without spending a read's subrequest budget. */
 export const FEED_ACTUAL_MAX = 8;
@@ -23,11 +21,22 @@ export const FEED_ACTUAL_MAX = 8;
  * companies (`dollars`: in the universe with dollar estimates; an untracked company's currency isn't known, and GOTU's
  * feed figures are RMB): a non-dollar company's feed figure is never shown unvouched (0139), and a per-ADS ADR's needs
  * Nasdaq's scaling (0103). A row graded on Nasdaq's pair (`pr: "n"`) is never paired with the feed's actual (0191).
+ * 0217: from the report day itself once its session has passed in New York (`nowMin`: minutes after NY midnight; the
+ * same rule that starts the sheet's "results expected, none in yet"), not a trading day later: Paychex filed at 08:35 ET
+ * and its row waited for the next day. A report day with no session waits for the next day, as before.
  */
-export function wantsFeedActual(e: Row, today: string, dollars: (s: string) => boolean): boolean {
-  return !!e.o && !e.c && !e.np && e.eA == null && e.rA == null && e.d < today && !!e.q && !!e.y
-    && !(e.s in ADS_SHARES) && !e.ec && e.ac === undefined && e.pr !== "n" && dollars(e.s)
-    && tradingDaysSince(e.d, today) >= FEED_ACTUAL_AFTER_DAYS;
+export function wantsFeedActual(e: Row, today: string, dollars: (s: string) => boolean, nowMin?: number): boolean {
+  return !!e.o && !e.c && !e.np && e.eA == null && e.rA == null && reportOut(e, today, nowMin) && !!e.q && !!e.y
+    && !(e.s in ADS_SHARES) && !e.ec && e.ac === undefined && e.pr !== "n" && dollars(e.s);
+}
+const reportOut = (e: Row, today: string, nowMin?: number) => e.d < today || (e.d === today && nowMin != null && sessionPassed(e.h ?? "", nowMin));
+
+/** 0217: the feed's quarterly list is read fresh (15 min, not 6 h) from a company-dated report's day to the trading day
+ *  after it, so a figure the feed posts on the report day isn't hidden behind a copy fetched before the print. */
+export const FEED_LIST_TTL = 21600;
+export const FEED_LIST_TTL_REPORT = 900;
+export function feedListTtl(reportDay: string | undefined, today: string, prevTradingDay: string): number {
+  return reportDay && reportDay <= today && reportDay >= prevTradingDay ? FEED_LIST_TTL_REPORT : FEED_LIST_TTL;
 }
 
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
