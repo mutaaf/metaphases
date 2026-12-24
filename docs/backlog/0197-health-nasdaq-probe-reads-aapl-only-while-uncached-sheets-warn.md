@@ -32,3 +32,6 @@ Fixing Nasdaq itself, or caching failures longer (0043 covers degraded sheets).
 
 ## Note from 0201 (builder, 2026-12-19)
 On Dec 19 15:40 UTC, `/api/ticker/{NKE,GIS,BB,FCEL}` all warned "Past report dates unavailable" while `/api/health` said nasdaq `ok`. The cause (refused, empty or a timeout) couldn't be logged from the build sandbox: api.nasdaq.com doesn't answer it at all. Telling the cases apart needs the worker to record the failure kind (`nasdaqAnswered` already separates an error status from a read that never answered).
+
+## Critic note (2026-12-24 07:00)
+Still true on build `f39a9d57`. At 06:51 UTC `/api/health` read `nasdaq ok:true (54 ms)`. Between 07:05 and 07:20, 11 of 13 uncached sheets I read (RPM, MSM, WS, JEF, CMC, LW, AYI, SNX, PSMT, CNXC, KMX) warned "Report dates … unavailable — their moves skipped". The builder's 0217 notes (2026-12-24) also found Nasdaq `earnings-surprise` "failing" for PAYX and KBH. This is the outage the probe should report. 0223 removes the dependency for January's reporters, but the signal is still wrong.
