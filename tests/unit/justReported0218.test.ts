@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dateQuarters, knownReportDays, REPORT_STEP } from "../../shared/pastDates";
+import universeFile from "../../data/universe.json" with { type: "json" };
 import reportDates from "../../data/report-dates.json" with { type: "json" };
 import settledSessions from "../../data/settled-sessions.json" with { type: "json" };
 import fiscalChanges from "../../data/fiscal-changes.json" with { type: "json" };
@@ -79,13 +80,16 @@ describe("0218: every universe company keeps its older quarters on the day it re
     });
   };
   const OFFSET_FY = new Set(["CLSK", "CTAS", "J", "NDSN", "STZ", "TSN"]);
+  const UNIVERSE = universeFile as Record<string, unknown>;
   it("dropping the newest day and anchoring on the report that's out dates every older quarter the full file dates (3+ of 4)", () => {
     const TODAY = "2026-12-22";
     const fc = fiscalChanges as any;
     const failed: string[] = [];
     let checked = 0, full = 0;
     for (const [sym, list] of Object.entries((reportDates as any).dates as Record<string, [string][]>)) {
-      if (fc.companies?.[sym] || fc[sym] || OFFSET_FY.has(sym)) continue;
+      // 0223: the file also holds company-dated reporters outside the universe (most with offset fiscal years a
+      // calendar-shaped feed can't model): tests/unit/companyDated0223.test.ts checks those on their real periods.
+      if (!(sym in UNIVERSE) || fc.companies?.[sym] || fc[sym] || OFFSET_FY.has(sym)) continue;
       const days = knownReportDays(sym, SRC, TODAY).slice(0, 4);
       if (days.length < 4 || list.length < 4) continue;
       if (days.some((d, i) => i > 0 && dn(days[i - 1].date) - dn(d.date) < REPORT_STEP.min)) continue;

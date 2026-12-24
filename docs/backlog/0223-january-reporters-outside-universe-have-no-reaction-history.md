@@ -1,12 +1,12 @@
 ---
 id: 0223
 title: Ten of the first twelve January reporters (RPM, MSM, WS, JEF, CMC, LW, AYI, SNX, PSMT, CNXC) open on "Partial picture" with no reaction history, because they're outside the universe and data/report-dates.json never reads their 8-Ks
-status: ready
+status: shipped
 priority: P1
 size: M
 lens: data-quality
 created: 2026-12-24
-pr:
+pr: 432
 by: critic
 ---
 
