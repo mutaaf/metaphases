@@ -1,0 +1,34 @@
+{
+  "_readme": "0224: universe symbols whose company stopped trading (acquired, delisted, deregistered: `day` is the stop day) or trades under a new ticker (`renamed`), from EDGAR. Written by `npm run settle:delisted` (shared/delisted.ts classifyDelisting). The worker drops their feed rows after `day` and the sheet says there's no next report.",
+  "asOf": "2026-12-24",
+  "symbols": {
+    "AES": {
+      "day": "2026-12-02",
+      "form": "15-15D",
+      "reason": "acquired"
+    },
+    "CFLT": {
+      "day": "2026-03-17",
+      "form": "15-12G",
+      "reason": "acquired"
+    },
+    "LAZR": {
+      "day": "2026-01-23",
+      "form": "25-NSE",
+      "reason": "delisted"
+    },
+    "ROKU": {
+      "day": "2026-11-06",
+      "form": "15-12G",
+      "reason": "acquired"
+    },
+    "TECH": {
+      "day": "2026-12-02",
+      "form": "15-12G",
+      "reason": "acquired"
+    },
+    "ZI": {
+      "renamed": "GTM"
+    }
+  }
+}

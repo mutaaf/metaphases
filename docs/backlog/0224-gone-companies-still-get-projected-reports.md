@@ -1,12 +1,12 @@
 ---
 id: 0224
 title: Companies that no longer trade (Confluent, Roku, AES, Bio-Techne) still get projected February reports, a live-looking price and a shareable "earnings expected" card, because nothing checks whether a universe symbol still exists
-status: ready
+status: shipped
 priority: P0
 size: M
 lens: data-quality
 created: 2026-12-24
-pr:
+pr: 434
 by: critic
 ---
 

@@ -22,6 +22,7 @@
     "settle:days": "npx -y tsx scripts/settle-days.ts",
     "snap:est": "npx -y tsx scripts/snap-estimates.ts",
     "settle:habits": "npx -y tsx scripts/settle-habits.ts",
+    "settle:delisted": "npx -y tsx scripts/settle-delisted.ts",
     "sameq": "node scripts/same-quarter.mjs"
   },
   "dependencies": {
