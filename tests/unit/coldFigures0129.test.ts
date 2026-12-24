@@ -180,3 +180,67 @@ describe("0129 markUnreadFigures", () => {
     expect(failedDays([figuresWarning(DAY)], "2026-11-23", "2026-11-27")).toEqual([]);
   });
 });
+
+describe("0217: a day whose Nasdaq read failed lately is quiet on a week read too, not only on a cheap day read", () => {
+  // Live, Dec 23: the one-day read of Dec 22 saw the remembered failure (quiet, `fu`), but the week read warned "Figures for
+  // 2026-12-22 didn't load" every time: it reached the remembered-failure check after spending its subrequests, the refused
+  // read looked like no failure, the refused fetch like a miss, and the client retried a read that can't help.
+  it("the remembered failure is read ahead of the week, so the week marks the rows quietly", async () => {
+    const real = (globalThis as any).fetch;
+    vi.stubGlobal("fetch", async (u: any) => {
+      const url = new URL(String(u));
+      if (url.hostname === "api.nasdaq.com" && url.pathname === "/api/calendar/earnings" && url.searchParams.get("date") === DAY) { spend(); return new Response("down", { status: 503 }); }
+      return real(u);
+    });
+    // The day after the report (as PAYX on Dec 23): too early for the report-history check, so the day read is the only source.
+    vi.setSystemTime(new Date("2026-11-25T19:00:00Z"));
+    BUDGET = 1e6;
+    let r = await run("MRS", `/api/calendar?from=${DAY}&to=${DAY}`); // Nasdaq answers with an error: remembered 15 min
+    for (const s of Object.keys(FIVE)) expect(r.events.find((e: any) => e.s === s)?.fu, s).toBe(1);
+    expect(r.warnings).not.toContain(figuresWarning(DAY));
+    BUDGET = 50;
+    for (const [from, to] of SHAPES) {
+      vi.setSystemTime(new Date(Date.now() + 1000));
+      r = await run("MRS", `/api/calendar?from=${from}&to=${to}`);
+      for (const s of Object.keys(FIVE)) {
+        const e = r.events.find((x: any) => x.s === s);
+        if (e?.eA == null) expect(e?.fu, `${s} ${from}`).toBe(1);
+      }
+      expect(r.warnings, `${from}..${to}`).not.toContain(figuresWarning(DAY));
+    }
+  });
+
+  it("review: a week read alone, with no failure remembered (the marker lapsed), tries the day early and stays quiet", async () => {
+    const real = (globalThis as any).fetch;
+    let dayCalls = 0;
+    vi.stubGlobal("fetch", async (u: any) => {
+      const url = new URL(String(u));
+      if (url.hostname === "api.nasdaq.com" && url.pathname === "/api/calendar/earnings" && url.searchParams.get("date") === DAY) { spend(); dayCalls++; return new Response("down", { status: 503 }); }
+      return real(u);
+    });
+    vi.setSystemTime(new Date("2026-11-25T19:00:00Z"));
+    BUDGET = 50;
+    for (const [from, to] of SHAPES) {
+      colos = {}; // cold each time: no copy, no marker
+      const r = await run("MRS", `/api/calendar?from=${from}&to=${to}`);
+      for (const s of Object.keys(FIVE)) {
+        const e = r.events.find((x: any) => x.s === s);
+        if (e?.eA == null) expect(e?.fu, `${s} ${from}`).toBe(1);
+      }
+      expect(r.warnings, `${from}..${to}`).not.toContain(figuresWarning(DAY));
+    }
+    expect(dayCalls).toBeGreaterThan(0);
+  });
+
+  it("review: a day Nasdaq answers early fills the rows on a cold, budgeted week read", async () => {
+    vi.setSystemTime(new Date("2026-11-25T19:00:00Z"));
+    BUDGET = 50;
+    for (const [from, to] of SHAPES) {
+      colos = {};
+      const r = await run("MRS", `/api/calendar?from=${from}&to=${to}`);
+      for (const [s, [, eA]] of Object.entries(FIVE)) expect(r.events.find((x: any) => x.s === s)?.eA, `${s} ${from}`).toBeCloseTo(eA, 2);
+      // (Other real company-dated rows near these days can still warn through the eve path, 0143; not these five.)
+      for (const s of Object.keys(FIVE)) expect(r.events.find((x: any) => x.s === s)?.fu, s).toBeUndefined();
+    }
+  });
+});

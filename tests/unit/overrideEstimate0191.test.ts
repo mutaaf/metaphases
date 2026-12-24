@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import overridesFile from "../../data/date-overrides.json" with { type: "json" };
 import universe from "../../data/universe.json" with { type: "json" };
+import figuresFile from "../../data/settled-figures.json" with { type: "json" };
 import { ESTIMATE_UNREACHED, fillFromSheets, nasdaqEstimateFor, rememberedNasdaqEstimate, sheetEstimateKnown, sheetEstimateOf, withSheetEstimate, type DateOverrides } from "../../shared/dateOverrides";
 import worker from "../../worker/index";
 import { SHEET_DEGRADED_TTL, sheetTtl } from "../../shared/sheetCache";
@@ -43,8 +44,12 @@ const get = async (path: string) => {
 };
 let dayCalendar: (date: string) => Response;
 const dayCalls: string[] = [];
+// These cases stage the report before any figure is known; 0217 later settled KBH's Dec 22 release, taken out here.
+const FIGS = figuresFile as unknown as Record<string, unknown[]>;
+let savedKbh: unknown[] | undefined;
 
 beforeEach(() => {
+  savedKbh = FIGS.KBH; delete FIGS.KBH;
   pending = [];
   dayCalls.length = 0;
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -65,7 +70,7 @@ beforeEach(() => {
     return new Response("{}", { status: 404 });
   }));
 });
-afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); if (savedKbh) FIGS.KBH = savedKbh; });
 
 describe("nasdaqEstimateFor (0191)", () => {
   const bare = { date: "2026-12-22", source: "https://example.com/kbh", epsEstimate: null, revenueEstimate: null, epsActual: null, revenueActual: null };
