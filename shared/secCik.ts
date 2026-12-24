@@ -13,9 +13,11 @@ export const PREDECESSOR_CIK: Record<string, number[]> = { XOM: [34088], SYY: [9
  *  and says so when it doesn't match. */
 export const CIK_OVERRIDE: Record<string, number> = { TECH: 842023 };
 
-/** The CIKs to read for `sym`, newest filer first: [] when SEC's map and the overrides both miss it. */
+/** The CIKs to read for `sym`, newest filer first: [] when SEC's map and the overrides both miss it. A hand override wins
+ *  over SEC's map (review: if SEC later hands a dropped ticker to another company, the override still names ours; the
+ *  script's ticker check says when the override itself goes stale). */
 export function secCiks(sym: string, cikOf: Map<string, number>): number[] {
-  const cik = cikOf.get(sym) ?? cikOf.get(sym.replace(".", "-")) ?? CIK_OVERRIDE[sym];
+  const cik = CIK_OVERRIDE[sym] ?? cikOf.get(sym) ?? cikOf.get(sym.replace(".", "-"));
   return cik ? [cik, ...(PREDECESSOR_CIK[sym] ?? []).filter((c) => c !== cik)] : [];
 }
 

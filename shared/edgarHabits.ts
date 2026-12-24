@@ -103,11 +103,11 @@ export function preliminaryOnly(text: string, filedDay?: string): boolean {
   // banks, take two weeks), so a quarter named as ended fewer than PRELIMINARY_DAYS before the filing day is a preview.
   if (!filedDay) return false;
   const filed = Date.parse(`${filedDay}T00:00:00Z`);
-  for (const m of para.matchAll(/\bended(?:\s+on)?\s+([A-Z][a-z]+\s+\d{1,2},\s*\d{4})/g)) {
-    const end = Date.parse(`${m[1].replace(/\s+/g, " ")} 00:00:00 UTC`);
-    if (Number.isFinite(end) && filed - end >= 0 && filed - end < PRELIMINARY_DAYS * 86_400_000) return true;
-  }
-  return false;
+  // Review: only the first quarter/period/year "ended" date, so a later "week ended January 3" aside never counts.
+  const m = /\b(?:quarter|period|year|fiscal \d{4})\b[^.]{0,40}?\bended(?:\s+on)?\s+([A-Z][a-z]+\s+\d{1,2},\s*\d{4})/.exec(para);
+  if (!m) return false;
+  const end = Date.parse(`${m[1].replace(/\s+/g, " ")} 00:00:00 UTC`);
+  return Number.isFinite(end) && filed - end >= 0 && filed - end < PRELIMINARY_DAYS * 86_400_000;
 }
 
 /** 0221: a 2.02 naming a quarter that ended fewer days ago than this can only carry preliminary figures. */

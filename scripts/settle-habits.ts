@@ -93,6 +93,7 @@ for (const sym of symbols) {
     if (subJson) subs.push({ cik: c, submissions: subJson });
   }
   // 0221: a hand-mapped CIK must still claim the ticker.
+  if (CIK_OVERRIDE[sym] === cik && cikOf.get(sym) && cikOf.get(sym) !== cik) report.push(`${sym}\t—\tSEC's map now gives ${sym} to CIK ${cikOf.get(sym)}; CIK_OVERRIDE keeps ${cik}: check which is right`);
   if (CIK_OVERRIDE[sym] === cik && subs[0]?.cik === cik && !(subs[0].submissions?.tickers ?? []).includes(sym)) report.push(`${sym}\t—\tCIK_OVERRIDE ${cik} no longer lists ${sym} in its submissions: check it`);
   const filerOf = new Map<string, number>();
   const candidates = resultsFilingsAcross(subs, today, REPORT_DATE_FILINGS_MAX + 2);
@@ -142,7 +143,8 @@ for (const sym of symbols) {
     if (m && settledEntry(at(f), f, undefined, m)) morning.set(f.filing, m);
   }
   if (recent.length) delete skipped[sym];
-  else if (subs.length) { skip(sym, skipKind(subs.map((x) => x.submissions), today)); }
+  // Review: classify only when every CIK answered; a half-read company (SYY's old CIK failing) is no evidence.
+  else if (subs.length === ciks.length) { skip(sym, skipKind(subs.map((x) => x.submissions), today)); }
   if (recent.length) dates[sym] = recent.map((f): FiledReport => {
     // A release we couldn't read this run (or --dates-only) keeps the session the last run stored for that 8-K.
     const keep = (datesOnly || (texts.has(f.filing) && texts.get(f.filing) === undefined)) && prior.get(f.filing)?.[3] === "bmo" && f.filed;
@@ -195,7 +197,8 @@ const dErrs = validateReportDates(outDates);
 if (dErrs.length) { console.error(`settle-habits: report dates fail validateReportDates:\n${dErrs.join("\n")}`); process.exit(1); }
 if (!flag("dry")) {
   const body = Object.entries(sortedDates).map(([k, v]) => `    ${JSON.stringify(k)}: [${v.map((x) => JSON.stringify(x)).join(", ")}]`).join(",\n");
-  const sk = Object.fromEntries(Object.keys(skipped).filter((k) => !dates[k]).sort().map((k) => [k, skipped[k]]));
+  // Review: a full run also forgets symbols that have left the universe.
+  const sk = Object.fromEntries(Object.keys(skipped).filter((k) => !dates[k] && (only || k in universe)).sort().map((k) => [k, skipped[k]]));
   writeFileSync(SKIPPED, `${JSON.stringify({ _readme: "0221: universe symbols `npm run settle:habits` found no results 8-Ks for, and why: foreign (6-K/20-F/40-F filer), no-cik (SEC's ticker map and shared/secCik.ts CIK_OVERRIDE both miss it), no-results-8k (a domestic CIK with no item 2.02 8-K in 400 days). Every no-cik and no-results-8k symbol needs a reason in shared/secCik.ts NO_RESULTS_8K, or a CIK fix (tests/unit/secCik0221.test.ts).", asOf: today, skipped: sk }, null, 2)}\n`);
   writeFileSync(DATES, `{\n  "_readme": ${JSON.stringify(outDates._readme)},\n  "asOf": ${JSON.stringify(today)},\n  "dates": {\n${body}\n  }\n}\n`);
 }
