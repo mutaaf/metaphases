@@ -91,13 +91,27 @@ export function resultsFilingsAcross(subs: { cik: number; submissions: any }[], 
  * paragraph's first sentence decides. The script only asks it of a 2.02 filed within a quarter of another one, and drops
  * it only when that other one isn't preliminary too.
  */
-export function preliminaryOnly(text: string): boolean {
+export function preliminaryOnly(text: string, filedDay?: string): boolean {
   text = text.replace(/[\u200b\u200c\u200d\ufeff]/g, "");
   const head = /Item\s*2\.02\.?\s*Results of Operations and Financial Condition\.?\s*/i.exec(text);
   if (!head) return false;
-  const first = text.slice(head.index + head[0].length, head.index + head[0].length + 500).split(/(?<=\.)\s+(?=[A-Z])/)[0] ?? "";
-  return /\bpreliminary\b/i.test(first);
+  const para = text.slice(head.index + head[0].length, head.index + head[0].length + 500);
+  const first = para.split(/(?<=\.)\s+(?=[A-Z])/)[0] ?? "";
+  if (/\bpreliminary\b/i.test(first)) return true;
+  // 0221: Sysco's Mar 30 deal 8-K furnished "certain information regarding … its third quarter of fiscal 2026, which ended
+  // on March 28, 2026" two days after the quarter closed. No company has full results that soon (the fastest, the big
+  // banks, take two weeks), so a quarter named as ended fewer than PRELIMINARY_DAYS before the filing day is a preview.
+  if (!filedDay) return false;
+  const filed = Date.parse(`${filedDay}T00:00:00Z`);
+  for (const m of para.matchAll(/\bended(?:\s+on)?\s+([A-Z][a-z]+\s+\d{1,2},\s*\d{4})/g)) {
+    const end = Date.parse(`${m[1].replace(/\s+/g, " ")} 00:00:00 UTC`);
+    if (Number.isFinite(end) && filed - end >= 0 && filed - end < PRELIMINARY_DAYS * 86_400_000) return true;
+  }
+  return false;
 }
+
+/** 0221: a 2.02 naming a quarter that ended fewer days ago than this can only carry preliminary figures. */
+export const PRELIMINARY_DAYS = 10;
 
 /** Two 2.02 filings closer than this many days are one results release and one side filing (shared/pastDates.ts
  *  REPORT_STEP.min): a quarter apart is 84–98 days. */

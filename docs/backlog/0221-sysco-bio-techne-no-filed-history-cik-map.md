@@ -1,12 +1,12 @@
 ---
 id: 0221
 title: Sysco ($41B, reports in peak week) and Bio-Techne have no reaction history and no usual time, because SEC's ticker map now points SYY at its new holding company and has dropped TECH, so `settle:habits` never reads their 8-Ks
-status: ready
+status: shipped
 priority: P1
 size: S
 lens: data-quality
 created: 2026-12-23
-pr:
+pr: 431
 by: critic
 ---
 

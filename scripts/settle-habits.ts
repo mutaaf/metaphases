@@ -19,6 +19,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { HABIT_FILINGS, SIDE_FILING_DAYS, filingsHabit, preliminaryOnly, sideFiling, resultsFilingsAcross, eveningFiling, formatSettled, lateFiling, morningRelease, plainText, releaseCallTime, releaseDateline, releaseDocument, settledEntry, type MorningRelease, type ResultsFiling } from "../shared/edgarHabits";
 import { validateSettled, type SettledSession, type SettledSessions } from "../shared/settledSessions";
+import { CIK_OVERRIDE, NO_RESULTS_8K, secCiks, skipKind, type SkipKind } from "../shared/secCik";
 import { REPORT_DATE_FILINGS_MAX, reportDatesToKeep, validateReportDates, type FiledReport, type ReportDatesFile } from "../shared/pastDates";
 
 const FILE = new URL("../data/settled-sessions.json", import.meta.url);
@@ -26,9 +27,7 @@ const UNIVERSE = new URL("../data/universe.json", import.meta.url);
 const DATES = new URL("../data/report-dates.json", import.meta.url);
 // Results 8-Ks kept per company: shared/pastDates.ts `reportDatesToKeep` (six, or up to eight when a side 2.02 every
 // quarter, Tesla's deliveries, would leave fewer than four reports: 0211).
-/** 0206: companies that moved under a new holding company file under a new CIK; their earlier results sit under the old
- *  one (EDGAR's submissions file names no predecessor, so this is a curated list). */
-const PREDECESSOR_CIK: Record<string, number[]> = { XOM: [34088] };
+const SKIPPED = new URL("../data/report-dates-skipped.json", import.meta.url);
 
 const arg = (k: string) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : undefined; };
 const flag = (k: string) => process.argv.includes(`--${k}`);
@@ -73,17 +72,28 @@ const late: string[] = [];
 const hhmm = (min: number) => `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
 const datesFile: ReportDatesFile = (() => { try { return JSON.parse(readFileSync(DATES, "utf8")); } catch { return { dates: {} }; } })();
 const dates: Record<string, FiledReport[]> = { ...datesFile.dates };
+// 0221: why a universe symbol has no report days (foreign filer, no CIK, or a domestic CIK with no results 8-Ks).
+const skippedFile: { skipped?: Record<string, SkipKind> } = (() => { try { return JSON.parse(readFileSync(SKIPPED, "utf8")); } catch { return {}; } })();
+const skipped: Record<string, SkipKind> = { ...skippedFile.skipped };
+const flagged: string[] = [];
+const skip = (sym: string, kind: SkipKind) => {
+  skipped[sym] = kind;
+  if (kind !== "foreign" && !NO_RESULTS_8K[sym]) flagged.push(`${sym}\t${kind === "no-cik" ? "no SEC CIK: deregistered, renamed or dropped from SEC's map? Add CIK_OVERRIDE or a NO_RESULTS_8K reason" : "mapped CIK files no results 8-Ks: check for a predecessor (PREDECESSOR_CIK), or add a NO_RESULTS_8K reason"}`);
+};
 
 for (const sym of symbols) {
-  const cik = cikOf.get(sym) ?? cikOf.get(sym.replace(".", "-"));
-  if (!cik) { report.push(`${sym}\t—\tno SEC CIK (foreign filer or renamed)`); continue; }
+  const ciks = secCiks(sym, cikOf);
+  const cik = ciks[0];
+  if (!cik) { report.push(`${sym}\t—\tno SEC CIK (foreign filer or renamed)`); skip(sym, "no-cik"); continue; }
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const subs: { cik: number; submissions: any }[] = [];
-  for (const c of [cik, ...(PREDECESSOR_CIK[sym] ?? [])]) {
+  for (const c of ciks) {
     const sub = await sec(`https://data.sec.gov/submissions/CIK${String(c).padStart(10, "0")}.json`);
     const subJson = sub ? await sub.json().catch(() => { failed++; return null; }) : null;
     if (subJson) subs.push({ cik: c, submissions: subJson });
   }
+  // 0221: a hand-mapped CIK must still claim the ticker.
+  if (CIK_OVERRIDE[sym] === cik && subs[0]?.cik === cik && !(subs[0].submissions?.tickers ?? []).includes(sym)) report.push(`${sym}\t—\tCIK_OVERRIDE ${cik} no longer lists ${sym} in its submissions: check it`);
   const filerOf = new Map<string, number>();
   const candidates = resultsFilingsAcross(subs, today, REPORT_DATE_FILINGS_MAX + 2);
   for (const f of candidates) filerOf.set(f.filing, f.cik);
@@ -104,7 +114,7 @@ for (const sym of symbols) {
   const isPrelim = async (f: ResultsFiling) => {
     if (!prelim.has(f.filing)) {
       const doc = f.primaryDocument ? await sec(`https://www.sec.gov/Archives/edgar/data/${at(f)}/${f.filing.replace(/-/g, "")}/${f.primaryDocument}`) : null;
-      prelim.set(f.filing, doc ? preliminaryOnly(plainText(await doc.text())) : false);
+      prelim.set(f.filing, doc ? preliminaryOnly(plainText(await doc.text()), f.day) : false);
     }
     return prelim.get(f.filing)!;
   };
@@ -131,6 +141,8 @@ for (const sym of symbols) {
     // Review: only what the settled-sessions gate accepts too (a holiday gap it rejects stores nothing either).
     if (m && settledEntry(at(f), f, undefined, m)) morning.set(f.filing, m);
   }
+  if (recent.length) delete skipped[sym];
+  else if (subs.length) { skip(sym, skipKind(subs.map((x) => x.submissions), today)); }
   if (recent.length) dates[sym] = recent.map((f): FiledReport => {
     // A release we couldn't read this run (or --dates-only) keeps the session the last run stored for that 8-K.
     const keep = (datesOnly || (texts.has(f.filing) && texts.get(f.filing) === undefined)) && prior.get(f.filing)?.[3] === "bmo" && f.filed;
@@ -167,6 +179,7 @@ if (failed > Math.max(5, symbols.length / 50)) { console.error(`settle-habits: $
 const errs = validateSettled(file);
 if (errs.length) { console.error(`settle-habits: the result fails validateSettled:\n${errs.join("\n")}`); process.exit(1); }
 console.log(report.join("\n"));
+if (flagged.length) console.log(`\nNo report days, and no reason on file (0221):\n${flagged.join("\n")}`);
 if (late.length) console.log(`\nLate filings (accepted after 5:30 p.m. ET, 0210):\n${late.join("\n")}`);
 console.log(`settle-habits: ${settledCos} of ${symbols.length} companies settle a habit; ${added} entries added`);
 if (!flag("dry") && added && !datesOnly) {
@@ -182,5 +195,7 @@ const dErrs = validateReportDates(outDates);
 if (dErrs.length) { console.error(`settle-habits: report dates fail validateReportDates:\n${dErrs.join("\n")}`); process.exit(1); }
 if (!flag("dry")) {
   const body = Object.entries(sortedDates).map(([k, v]) => `    ${JSON.stringify(k)}: [${v.map((x) => JSON.stringify(x)).join(", ")}]`).join(",\n");
+  const sk = Object.fromEntries(Object.keys(skipped).filter((k) => !dates[k]).sort().map((k) => [k, skipped[k]]));
+  writeFileSync(SKIPPED, `${JSON.stringify({ _readme: "0221: universe symbols `npm run settle:habits` found no results 8-Ks for, and why: foreign (6-K/20-F/40-F filer), no-cik (SEC's ticker map and shared/secCik.ts CIK_OVERRIDE both miss it), no-results-8k (a domestic CIK with no item 2.02 8-K in 400 days). Every no-cik and no-results-8k symbol needs a reason in shared/secCik.ts NO_RESULTS_8K, or a CIK fix (tests/unit/secCik0221.test.ts).", asOf: today, skipped: sk }, null, 2)}\n`);
   writeFileSync(DATES, `{\n  "_readme": ${JSON.stringify(outDates._readme)},\n  "asOf": ${JSON.stringify(today)},\n  "dates": {\n${body}\n  }\n}\n`);
 }
