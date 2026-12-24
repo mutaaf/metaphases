@@ -1,12 +1,12 @@
 ---
 id: 0218
 title: The day a company reports, its sheet loses its whole reaction history ("Report dates for Q1, Q4, Q3, Q2 unavailable") until data/report-dates.json picks up the new 8-K (PAYX, KMX)
-status: ready
+status: shipped
 priority: P1
 size: M
 lens: data-quality
 created: 2026-12-23
-pr:
+pr: 429
 by: critic
 ---
 
@@ -39,3 +39,10 @@ The missing report-day figures themselves (0217). HUT (0216 bounce 1).
 
 ## Sharpened (critique 2026-12-23 19:00)
 Still live on build `f0614937`, 34 hours after Paychex reported. `/api/ticker/PAYX` returns `2026-12-22 bmo` with **`move: null`**, though both closes it needs (Dec 19 and Dec 22) are in. Then come Q1/Q4/Q3/Q2 undated, with "Report dates for Q1, Q4, Q3, Q2 unavailable". KB Home is the same since its Dec 22 after-close report: `2026-12-22 amc`, then Q3/Q2/Q1/Q4 undated. KMX (Dec 17) still has one dated row and three undated, six days on. The weekly `report-dates.json` refresh (`asOf` 2026-12-22) doesn't pick up the newest 8-K, so the gap lasts at least a week per company. In peak week that's every sheet a trader opens the morning after. **Extra bar:** a dated report row whose closes exist gets its move. PAYX's Dec 22 move must be non-null by Dec 23.
+
+## Shipped notes (builder, 2026-12-24)
+- **Cause.** On PAYX's report day Finnhub's `stock/earnings` still ended at Q1 (the quarter before the report that's out), the calendar's next row was March's Q3 and the calendar's Dec 22 row had no actual. So neither anchor fitted `dateQuarters` (the next report doesn't follow on Q1, and there was no last report). The order join wasn't slipping: it never started.
+- **Fix.** The report that's out (the sheet's `reported` row, or the calendar's last row with its actual) now anchors the chain when it's the quarter right after the feed's newest. Known days under 56 days before it (that report itself once settled, or a side 2.02 in the weeks before it: eBay's Oct 22, HubSpot's, Marvell's) are skipped, and the next day must still be 56–120 days before it and unambiguous. A feed two reports behind, labels a year apart, or a file missing the quarter before still date nothing.
+- **Move.** PAYX's Dec 22 row already had its move live (+1.90%, build `246ab9bd`): `tradingDaysSince` settles a `bmo` row the next trading day. The worker vitest asserts it.
+- **KMX** has no file days (not in `report-dates.json`), so it still needs Nasdaq: outside this fix.
+- 0206 review A (NVDA, feed a report behind) now asserts the right dates (Q2 → Aug 26) and still never Nov 17. Review C (flat EPS) still dates nothing: an anchor whose actual equals the feed's newest may be the same report under another label (self-review), and a feed quarter-end on or after the day it would take refuses too.

@@ -80,7 +80,7 @@ export interface FeedQuarter { period?: unknown; quarter?: unknown; year?: unkno
 /** The calendar's last past row with an actual in, when there is one (it dates its own report). */
 export interface CalendarAnchor { date: string; quarter?: unknown; year?: unknown; epsActual?: unknown }
 /** The calendar's next report (quarter and year as the same feed labels them). */
-export interface NextReport { date: string; quarter?: unknown; year?: unknown }
+export interface NextReport { date: string; quarter?: unknown; year?: unknown; /** 0218: a report that's out, with its actual. */ epsActual?: unknown }
 
 type KnownDay = PastDate;
 
@@ -195,18 +195,41 @@ export function dateQuarters(sym: string, rows: FeedQuarter[], src: Sources, tod
   const out: (PastDate | null)[] = rows.map(() => null);
   if (!rows.length) return out;
   const days = knownReportDays(sym, src, today);
-  let k: number;
-  const anchor = anchors.last, next = anchors.next;
-  if (anchor) {
-    // The calendar's last report is the feed's newest quarter, or the feed may be a report behind: nothing is dated.
-    if (!sameReport(anchor, rows[0])) return out;
+  let k = 0;
+  const anchor = anchors.last;
+  let next = anchors.next;
+  if (anchor && sameReport(anchor, rows[0])) {
     k = days.findIndex((d) => Math.abs(dayNum(d.date) - dayNum(anchor.date)) <= SAME_REPORT_DAYS);
     if (k < 0) return out;
   } else {
+    // 0218: the calendar's last report may be the quarter AFTER the feed's newest (the feed hasn't listed the report that's
+    // just out: PAYX the morning after its Dec 22 release). That report then anchors like a next one: the feed's newest
+    // quarter takes the known day about a quarter before it. Any other mismatch (a feed a report behind, labels a year
+    // apart) dates nothing.
+    if (anchor) {
+      if (!followsOn(anchor, rows[0])) return out;
+      next = anchor;
+    }
     if (!next || !ISO.test(String(next.date)) || !days.length || !followsOn(next, rows[0])) return out;
-    const step = dayNum(next.date) - dayNum(days[0].date);
+    // 0218: a report that's already out may itself be a known day (settled, or the file refreshed), and a side 2.02 in the
+    // weeks before it (eBay's Oct 22 before its Oct 28 results, HubSpot's, Marvell's) can be in the file while the results
+    // 8-K isn't yet. Neither is the quarter before: any known day under REPORT_STEP.min from a report that's out is
+    // skipped. The next one must still be about a quarter before it, and unambiguous (`lone`), or nothing is dated.
+    const nd = next.date;
+    if (nd < today) while (k < days.length && dayNum(nd) - dayNum(days[k].date) < REPORT_STEP.min) k++;
+    if (k >= days.length) return out;
+    const step = dayNum(nd) - dayNum(days[k].date);
     if (step < REPORT_STEP.min || step > stepMax(num(next.quarter))) return out;
-    k = 0;
+    if (nd < today) {
+      // 0218 review: the calendar's labels come from another feed than `stock/earnings` and have drifted (LESSONS: one FDXF
+      // report as three quarters). A report that's out with the feed's newest actual is that same report under another
+      // label, not the quarter after: nothing is dated (a flat quarter fails closed). And a quarter is never reported
+      // before it ends: where the feed's period is a real quarter-end, it must fall before the day it takes.
+      const x = num((next as CalendarAnchor).epsActual), y = num(rows[0].actual);
+      if (x != null && y != null && Math.abs(x - y) < 0.006) return out;
+      const p = calendarPeriod(rows[0]);
+      if (p && p >= days[k].date) return out;
+    }
   }
   // A day with a neighbour closer than a quarter is ambiguous (which of the two was the results?).
   const lone = (j: number) => (j === 0 || dayNum(days[j - 1].date) - dayNum(days[j].date) >= REPORT_STEP.min) && (j === days.length - 1 || dayNum(days[j].date) - dayNum(days[j + 1].date) >= REPORT_STEP.min);

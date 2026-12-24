@@ -2490,6 +2490,9 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
       else warnings.push(...notes);
     }
     let pds = stale ? [] : dateQuarters(symbol, feedRows, dateSrc, today, { last: lastIn ? { date: lastE.date, quarter: lastE.quarter, year: lastE.year, epsActual: lastE.epsActual } : null, next: nextE ? { date: nextE.date, quarter: nextE.quarter, year: nextE.year } : null });
+    // 0218: the report that's just out (PAYX the morning after its Dec 22 release: no calendar actual yet, the feed still
+    // ends at the quarter before, the dates file not refreshed) anchors the chain as the quarter after the feed's newest.
+    if (!stale && !lastIn && pds.every((x) => !x) && reported && /^\d{4}-\d{2}-\d{2}$/.test(String(reported.date))) pds = dateQuarters(symbol, feedRows, dateSrc, today, { next: { date: reported.date, quarter: reported.quarter, year: reported.year, epsActual: reportedUsd ? reported.eA : null } });
     // 0206: with no calendar report to anchor on (HD: its last report is past the feed's month, its next not listed yet),
     // our own committed report day with its actual anchors the chain instead.
     const own = !stale && !lastIn && pds.every((x) => !x) ? settledAnchor(symbol, SETTLED_DAYS, today) : null;

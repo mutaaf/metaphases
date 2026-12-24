@@ -154,11 +154,17 @@ describe("0206 bounce 1: dateQuarters aligns by order, never by the feed's perio
   it("review C: a feed one report behind with a flat EPS (same actual, other quarter) dates nothing", () => {
     const f = F("KO", [["2026-10-27", 380], ["2026-07-28", 380], ["2026-04-28", 380], ["2026-02-10", 380]]);
     const rows = xyRows(3, 1).map((r) => ({ ...r, actual: 0.7 }));
+    // 0218 review: the anchor's actual equals the feed's newest, so it may be the same report under another label: closed.
     expect(dates(dateQuarters("KO", rows, src(f), TODAY, { last: { date: "2026-10-27", quarter: 3, year: 2026, epsActual: 0.7 } }))).toEqual([null, null, null]);
+    // 0218: with a different actual, the last report (Q3) is the quarter after the feed's newest (Q2): each takes its own day.
+    expect(dates(dateQuarters("KO", rows, src(f), TODAY, { last: { date: "2026-10-27", quarter: 3, year: 2026, epsActual: 0.8 } }))).toEqual(["2026-07-28", "2026-04-28", "2026-02-10"]);
   });
   it("review A: NVDA's feed one report behind (no Oct quarter yet) never takes the Nov 17 day", () => {
     expect(dates(dateQuarters("NVDA", nvRows.slice(1), src(NV), "2026-11-26", { next: nvNext }))).toEqual([null, null, null]);
-    expect(dates(dateQuarters("NVDA", nvRows.slice(1), src(NV), "2026-11-26", { last: { date: "2026-11-17", quarter: 3, year: 2027, epsActual: 2.68 } }))).toEqual([null, null, null]);
+    // 0218: the Nov 17 report (Q3 FY2027) is the quarter after the feed's newest (Q2): Q2 takes Aug 26, its own report.
+    const got = dates(dateQuarters("NVDA", nvRows.slice(1), src(NV), "2026-11-26", { last: { date: "2026-11-17", quarter: 3, year: 2027, epsActual: 2.68 } }));
+    expect(got).toEqual(["2026-08-26", "2026-05-20", "2026-02-25"]);
+    expect(got).not.toContain("2026-11-17");
   });
   it("review B: our newest report missing (Nov 5 not known yet) dates nothing, never the report before", () => {
     const f = F("XYZ", [["2026-08-06", 380], ["2026-05-07", 380], ["2026-02-05", 380], ["2025-11-06", 380]]);
