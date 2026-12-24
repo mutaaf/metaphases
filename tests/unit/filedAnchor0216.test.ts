@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dateQuarters, FEED_STALE_DAYS, filedAnchor, knownReportDays, REPORT_STEP, staleFeedDays } from "../../shared/pastDates";
+import universeFile from "../../data/universe.json" with { type: "json" };
 import reportDates from "../../data/report-dates.json" with { type: "json" };
 import settledSessions from "../../data/settled-sessions.json" with { type: "json" };
 import fiscalChanges from "../../data/fiscal-changes.json" with { type: "json" };
@@ -72,10 +73,13 @@ describe("0216: every universe company with four unambiguous committed days gets
   // Fiscal years that don't end in December (10-K): a calendar-shaped feed doesn't fit them, and the real feed's labels fail
   // calendarPeriod, so they never anchor here (null is right). CLSK moved its year end (Sep → Dec) in 2026.
   const OFFSET_FY = new Set(["CLSK", "CTAS", "J", "NDSN", "STZ", "TSN"]);
+  const UNIVERSE = universeFile as Record<string, unknown>;
   const checkedDays = (fn: (sym: string, days: { date: string }[]) => void) => {
     const fc = fiscalChanges as any;
     for (const [sym, list] of Object.entries((reportDates as any).dates as Record<string, [string][]>)) {
-      if (fc.companies?.[sym] || fc[sym] || OFFSET_FY.has(sym)) continue;
+      // 0223: the file also holds company-dated reporters outside the universe (most with offset fiscal years a
+      // calendar-shaped feed can't model): tests/unit/companyDated0223.test.ts checks those on their real periods.
+      if (!(sym in UNIVERSE) || fc.companies?.[sym] || fc[sym] || OFFSET_FY.has(sym)) continue;
       if (list.filter((x) => (Date.parse(TODAY) - Date.parse(x[0])) / 864e5 <= 400).length < 4) continue;
       const days = knownReportDays(sym, SRC, TODAY).slice(0, 4);
       if (days.length < 4) continue;
