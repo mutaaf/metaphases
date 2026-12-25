@@ -9,7 +9,8 @@ import { weekContext } from "../../src/lib/aiContext";
 
 // 0207: rows the feed gives no time at all (AAPL, MSFT, MCK, CSCO; COR, CAH, DIS, PFGC) read "Time TBD" though every
 // recent results 8-K settles the session. They take the filed habit as the usual time (`hs: "h"`), marked `hb` so the
-// blank feed time still makes the date a projection on every surface. A company with no settled habit (INTC) stays blank.
+// blank feed time still makes the date a projection on every surface. A company with no settled habit (WMB: mixed sessions) stays blank. 0225: INTC's four
+// quarter-spaced after-close 8-Ks now settle its habit even without a settled day.
 
 const TODAY = "2026-12-24";
 function flat() {
@@ -42,6 +43,7 @@ const FEED = [
   { symbol: "PFGC", date: "2027-02-03", hour: "" },
   { symbol: "BLK", date: "2027-01-13", hour: "" },
   { symbol: "INTC", date: "2027-01-28", hour: "" },
+  { symbol: "WMB", date: "2027-02-09", hour: "" },
 ].map((r) => ({ ...r, quarter: 4, year: 2026, epsEstimate: 1.42, epsActual: null, revenueEstimate: 8.2e9, revenueActual: null }));
 
 // Nasdaq's day calendar by date (empty unless a test lists rows).
@@ -97,8 +99,9 @@ describe("0207: a blank feed time takes the filed habit, and the date stays proj
       expect(by[s].hb, s).toBe(1);
       expect(eventProjected(by[s], TODAY), s).toBe(true); // BLK is inside the 21-day horizon: still projected
     }
-    expect(by.INTC.h).toBe(""); // no settled habit: no made-up session
-    expect(by.INTC.hs).toBeUndefined();
+    expect(by.WMB.h).toBe(""); // a mixed record (three evenings, one morning): no made-up session
+    expect(by.WMB.hs).toBeUndefined();
+    expect(by.INTC).toMatchObject({ h: "amc", hs: "h", hb: 1 }); // 0225: four of four after the close, a quarter apart
   });
 
   it("the sheet agrees with the grid, Nasdaq failing: usual time, projected, not 'still being checked'", async () => {
@@ -111,9 +114,11 @@ describe("0207: a blank feed time takes the filed habit, and the date stays proj
       expect(t.next.projected, s).toBe(true);
       expect(t.next.unchecked, s).toBeUndefined();
     }
-    const intc = await get(`/api/ticker/INTC`);
-    expect(intc.next.session).toBe("");
-    expect(intc.next.hs).toBeUndefined();
+    const wmb = await get(`/api/ticker/WMB`);
+    expect(wmb.next.session).toBe("");
+    expect(wmb.next.hs).toBeUndefined();
+    const intc = await get(`/api/ticker/INTC`); // 0225
+    expect(intc.next).toMatchObject({ session: cal.INTC, hs: "h", projected: true });
   });
 
   it("Nasdaq's own time for that day leads over the habit (expected, never the usual time), on the grid and the sheet", async () => {

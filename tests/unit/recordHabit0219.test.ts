@@ -57,11 +57,14 @@ describe("0219: the company's committed record settles a projected session", () 
     expect(recordHabitBefore("ZZ", zz([471, 471, 470, 600], "bmo"), "2027-01-28", TODAY)).toBe("bmo"); // 3 of 4, agreeing
   });
 
-  it("needs a day we settled ourselves, and that day's committed session must agree", () => {
-    expect(recordHabitBefore("ZZ", zz([471, 471, 470, 474], "bmo", { days: { days: {} } as SettledDaysFile }), "2027-01-28", TODAY)).toBeUndefined();
+  it("needs a day we settled ourselves (or, 0225, four quarter-spaced filings), and that day's committed session must agree", () => {
+    expect(recordHabitBefore("ZZ", zz([471, 471, 470, 474], "bmo", { days: { days: {} } as SettledDaysFile }), "2027-01-28", TODAY)).toBe("bmo"); // 0225
+    expect(recordHabitBefore("ZZ", zz([471, 471, 470, 600], "bmo", { days: { days: {} } as SettledDaysFile }), "2027-01-28", TODAY)).toBeUndefined(); // 3 of 4 needs a settled day
     expect(recordHabitBefore("ZZ", zz([471, 471, 470, 474], "amc"), "2027-01-28", TODAY)).toBeUndefined();
     expect(recordHabitBefore("ZZ", zz([471, 471, 470, 474], "dmh"), "2027-01-28", TODAY)).toBeUndefined();
-    expect(recordHabitBefore("ZZ", zz([471, 471, 470, 474], ""), "2027-01-28", TODAY)).toBeUndefined();
+    // 0225: a committed row with no session (Visa's Oct 27) neither vetoes nor settles; four quarter-spaced filings do.
+    expect(recordHabitBefore("ZZ", zz([471, 471, 470, 474], ""), "2027-01-28", TODAY)).toBe("bmo");
+    expect(recordHabitBefore("ZZ", zz([471, 471, 470, 600], ""), "2027-01-28", TODAY)).toBeUndefined();
   });
 
   it("an old record (newest day more than a quarter before the row) says nothing", () => {
@@ -161,10 +164,19 @@ describe("0219 through the worker", () => {
 
 
 describe("0219 review: one rule on every surface", () => {
-  it("the newest day must be one we settled (a newer EDGAR-only filing, a side 2.02 or a report we lack, settles nothing)", () => {
+  it("a newer EDGAR-only day settles only when four filings sit a quarter apart (0225); a side 2.02 or a report we lack settles nothing", () => {
     const src = zz([471, 471, 470, 474], "bmo");
-    // Our committed day is the second-newest: a newer EDGAR-only day of the same session sits in front of it.
+    // Our committed day is the second-newest: a newer EDGAR-only day of the same session sits in front of it, a quarter on.
     src.days = { days: { "2026-07-30": [{ s: "ZZ", d: "2026-07-30", h: "bmo", eE: 1, eA: 1.1, rE: 1e9, rA: 1e9 }] } } as unknown as SettledDaysFile;
-    expect(recordHabitBefore("ZZ", src, "2027-01-28", TODAY)).toBeUndefined();
+    expect(recordHabitBefore("ZZ", src, "2027-01-28", TODAY)).toBe("bmo");
+    // A side 2.02 five weeks after the committed day (no quarter between them) settles nothing.
+    const side = zz([471, 471, 470, 474], "bmo");
+    side.days = src.days;
+    side.filed.dates.ZZ = [["2026-09-03", "0000000001-26-000009", 471], ...side.filed.dates.ZZ.slice(1)] as any;
+    expect(recordHabitBefore("ZZ", side, "2026-10-29", TODAY)).toBeUndefined();
+    // A report we lack (a half-year gap between two filings) settles nothing.
+    const gap = zz([471, 471, 470, 474], "bmo", { days: { days: {} } as SettledDaysFile });
+    gap.filed.dates.ZZ = [["2026-10-29", "0000000001-26-000004", 471], ["2026-04-30", "0000000001-26-000003", 470], ["2026-01-29", "0000000001-26-000002", 474], ["2025-10-30", "0000000001-25-000001", 472]] as any;
+    expect(recordHabitBefore("ZZ", gap, "2027-01-28", TODAY)).toBeUndefined();
   });
 });

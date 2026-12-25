@@ -19,8 +19,10 @@ import type { SettledSessions } from "./settledSessions";
 export type FiledReport = [string, string, number] | [string, string, number, "bmo"];
 export interface ReportDatesFile {
   _readme?: string;
-  /** The day the script last ran (New York). */
+  /** The day the script last swept the whole universe (New York). 0225: a partial run never moves it. */
   asOf?: string;
+  /** 0225: the day of the last partial run (`--only`, `--limit`), when it came after the last full one. */
+  partialAsOf?: string;
   dates: Record<string, FiledReport[]>;
 }
 
@@ -394,27 +396,49 @@ const RECORD_YEAR_DAYS = 400;
  * (`knownReportDays`: ours, then EDGAR's, with 0211's side filings dropped) before `date` within the last year: the newest
  * is within RECORD_REACH_DAYS of `date` and has a session, at least RECORD_HABIT_MIN of the last four have one and they
  * all agree, and the newest is one we settled ourselves (a settled-sessions entry or a committed settled-days row with
- * figures). None of our own committed sessions may disagree (the settled-sessions hour, else the committed row's `h`, which
+ * figures), or (0225) all four are timed in one session and a quarter apart. None of our own committed sessions may disagree (the settled-sessions hour, else the committed row's `h`, which
  * is production's calendar session for that day, mostly the feed's: a veto and a check, not independent evidence). Anything mixed, thin or
  * without a settled day of ours: undefined, and the feed's hour stays. Never keyed on a symbol.
  */
 export function recordHabitBefore(sym: string, src: Sources, date: string, today: string): "bmo" | "amc" | undefined {
   if (!ISO.test(date)) return undefined;
   const cut = date <= today ? date : today;
-  const days = knownReportDays(sym, src, cut).filter((d) => dayNum(date) - dayNum(d.date) <= RECORD_YEAR_DAYS).slice(0, 4);
+  const filed = src.filed?.dates?.[sym] ?? [];
+  // 0225: a settled day dated off its 8-K (Atmos's committed row is Nov 16, its results 8-K Nov 4, which knownReportDays
+  // folds into it) has no session of its own: it takes the session of the one results 8-K within SAME_REPORT_ACROSS_DAYS.
+  const sessionOf = (d: PastDate): PastDate => {
+    if (d.session || d.from !== "settled") return d;
+    const near = filed.filter((f) => Array.isArray(f) && typeof f[2] === "number" && Math.abs(dayNum(f[0]) - dayNum(d.date)) <= SAME_REPORT_ACROSS_DAYS);
+    if (near.length !== 1) return d;
+    const f = near[0];
+    const session = f[3] === "bmo" || f[2] < 9 * 60 + 30 ? "bmo" as const : f[2] >= 16 * 60 ? "amc" as const : undefined;
+    return session ? { ...d, session } : d;
+  };
+  const days = knownReportDays(sym, src, cut).filter((d) => dayNum(date) - dayNum(d.date) <= RECORD_YEAR_DAYS).slice(0, 4).map(sessionOf);
   // Review: the newest day must be a report we settled ourselves (a settled-sessions entry or a committed settled-days
   // row with figures), so a side filing or a missing 8-K can't pose as the last report, and every surface reads one rule.
-  if (!days[0]?.session || days[0].from !== "settled" || dayNum(date) - dayNum(days[0].date) > RECORD_REACH_DAYS) return undefined;
+  // 0225: or the four-of-four, quarter-spaced filings below, which leave no room for either.
+  if (!days[0]?.session || dayNum(date) - dayNum(days[0].date) > RECORD_REACH_DAYS) return undefined;
   const timed = days.filter((d) => d.session);
   const hours = new Set(timed.map((d) => d.session));
   if (timed.length < RECORD_HABIT_MIN || hours.size !== 1) return undefined;
   const h = days[0].session;
-  // Our own settled side: each settled day's settled-sessions hour, else its committed calendar row's `h`. A committed
-  // session that differs (dmh, the other half of the day) is a veto; at least one must agree.
-  const ours = days.filter((d) => d.from === "settled")
+  // Our own committed side: each day's settled-sessions hour, else its committed calendar row's `h`. A committed session
+  // that differs (dmh, the other half of the day) is always a veto.
+  const ours = days
     .map((d) => src.settled[sym]?.find((e) => e.date === d.date)?.hour ?? src.days?.days?.[d.date]?.find((r) => r.s === sym)?.h)
     .filter((x) => !!x);
-  if (!ours.length || ours.some((x) => x !== h)) return undefined;
+  if (ours.some((x) => x !== h)) return undefined;
+  // A settled newest day with an agreeing committed session settles it (0219).
+  if (days[0].from === "settled" && ours.length) return h;
+  // 0225: without that (Visa's Oct 27 row has no `h`; Lam, Seagate, Atmos and KB Home have no settled row at all), the
+  // filings alone settle it when they leave no room for doubt: four of four timed in one session, a quarter apart each
+  // (REPORT_STEP.min to the into-Q4 cap), so the newest can't be a side filing beside a report and no report is missing.
+  if (days.length < 4 || timed.length < 4) return undefined;
+  for (let i = 1; i < 4; i++) {
+    const gap = dayNum(days[i - 1].date) - dayNum(days[i].date);
+    if (gap < REPORT_STEP.min || gap > REPORT_STEP_INTO_Q4_MAX) return undefined;
+  }
   return h;
 }
 

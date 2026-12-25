@@ -10,7 +10,7 @@ import worker from "../../worker/index";
 // are company-dated but outside the universe, so data/report-dates.json never read their 8-Ks and, with Nasdaq failing,
 // each sheet opened on "Partial picture" with 0 of 4 moves dated.
 
-const FILE = datesFile as unknown as { asOf: string; dates: Record<string, [string, string, number, string?][]> };
+const FILE = datesFile as unknown as { asOf: string; partialAsOf?: string; dates: Record<string, [string, string, number, string?][]> };
 const SKIPPED = (skippedFile as unknown as { skipped: Record<string, SkipKind> }).skipped;
 const OVERRIDES = overrides as unknown as Record<string, { date?: string }>;
 
@@ -21,7 +21,9 @@ describe("0223: which company-dated reports get their 8-K days read", () => {
   });
 
   it("every company-dated report in the window around the dates file's asOf has report days or a named skip reason", () => {
-    const missing = companyDatedSymbols(OVERRIDES, FILE.asOf).filter((s) => {
+    // 0225: a partial run (`--only SYM`) records its own day; the window follows the later of the two.
+    const ranOn = FILE.partialAsOf && FILE.partialAsOf > FILE.asOf ? FILE.partialAsOf : FILE.asOf;
+    const missing = companyDatedSymbols(OVERRIDES, ranOn).filter((s) => {
       if (FILE.dates[s]?.length) return false;
       const kind = SKIPPED[s];
       return !(kind === "foreign" || (kind && NO_RESULTS_8K[s]));
