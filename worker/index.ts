@@ -66,7 +66,7 @@ import { nasdaqFillRows, nasdaqListsDay } from "../shared/nasdaqFill";
 import { FEED_ACTUAL_MAX, feedListTtl, feedQuarterFor, wantsFeedActual, withFeedActual } from "../shared/feedActual";
 import settledDaysFile from "../data/settled-days.json" with { type: "json" };
 import reportDatesFile from "../data/report-dates.json" with { type: "json" };
-import { dateQuarters, filedAnchor, recordHabitBefore, settledAnchor, staleFeedDays, type ReportDatesFile } from "../shared/pastDates";
+import { dateQuarters, feedNewestOn, filedAnchor, recordHabitBefore, settledAnchor, staleFeedDays, type ReportDatesFile } from "../shared/pastDates";
 import sameQuarterFile from "../data/same-quarter.json" with { type: "json" };
 import { earlyProjection, earlyRow, fileCurrent, nextPeriod, sameQuarterOf, withoutEarly, type SameQuarterFile } from "../shared/sameQuarter";
 import estSnapshotsFile from "../data/est-snapshots.json" with { type: "json" };
@@ -2138,8 +2138,12 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   // ended after the file's newest filing (the file is behind a report the feed already has).
   const filedRaw = reportedDates.length >= 2 || !REPORT_DATES.asOf || daysApart(REPORT_DATES.asOf, today) > FILED_FRESH_DAYS ? [] : filedCadence(REPORT_DATES.dates?.[symbol] as any, today);
   const filedDays = filedQuarterly(filedRaw) ? filedRaw : [];
+  // 0215: whether the feed's newest quarter is our own settled report on a day, by order (never by Finnhub's `period`, which
+  // for an offset fiscal year can fall after the report day: HD's Q3, out Nov 17, as Nov 30).
+  const pastSrc = { settled: SETTLED, days: SETTLED_DAYS, filed: REPORT_DATES };
+  const feedNewest = (day: string | undefined) => (day ? feedNewestOn(symbol, listOf(surprises).slice(0, 4), pastSrc, today, day) : null);
   const fileBehind = !!filedDays[0] && ((!!lastE && (lastE.epsActual != null || lastE.revenueActual != null) && lastE.date > addDays(filedDays[0], 3))
-    || listOf(surprises).some((f: any) => typeof f?.period === "string" && f.period.slice(0, 10) >= filedDays[0]));
+    || (!feedNewest(filedDays[0]) && listOf(surprises).some((f: any) => typeof f?.period === "string" && f.period.slice(0, 10) >= filedDays[0])));
   const fromFiled = reportedDates.length < 2 && !fileBehind && filedDays.length > 0;
   const cadence = fromFiled ? filedDays : reportedDates;
   // 0078: no future feed row at all (the quarter's projected day passed and `symbol=` dropped it): the newest cached
@@ -2153,6 +2157,9 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     if (nextE || orphan || skip || fhDown || fyDropped || fyChange || cadence.length < 2) return null;
     if (lastE && Math.abs(daysApart(lastE.date, cadence[0])) <= 3) return { q: { quarter: lastE.quarter, year: lastE.year }, pe: null };
     if (lastE && lastE.date > addDays(cadence[0], 3)) return null; // the feed knows a newer report than our dates do
+    // 0215: our settled report on the newest day, when it is the feed's newest quarter, names it in the calendar's labels.
+    const own = feedNewest(cadence[0]);
+    if (own) return { q: { quarter: own.quarter, year: own.year }, pe: null };
     const f = listOf(surprises)[0];
     return f && typeof f.period === "string" ? { q: { quarter: f.quarter, year: f.year }, pe: String(f.period).slice(0, 10) } : null;
   })();
