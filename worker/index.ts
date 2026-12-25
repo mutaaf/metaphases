@@ -2591,9 +2591,14 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   // 0087: not the report that's just out: its judged row (below) heads the history instead of the feed's revised estimate.
   if (usd && lastE && lastE.epsActual != null && !history.some((h) => h.date === lastE.date || isLast(h.date)) && !(reported && Math.abs(daysApart(reported.date, lastE.date)) <= 3)) {
     const session: Session = ownSession(lastE);
-    const est = lastSnap ?? lastE.epsEstimate;
-    const row = keep(judgeReaction({ date: lastE.date, session, period: periodOf(lastE.quarter, lastE.year, lastE.date), epsE: est, epsA: lastE.epsActual, surprisePct: est ? ((lastE.epsActual - est) / Math.abs(est)) * 100 : null, move: reactionMove(session, lastE.date, closeOn) } as Reaction, null, reit), lastE.epsActual);
-    if (OFF_BASIS_FEED.has(lastE)) offBasisLast.add(row);
+    // 0227 (live): the calendar row's feed actual (LEN's $0.75) beside our committed settled day's $0.79 reads the
+    // settled pair, as the Nasdaq and fallback paths do; the release's own figure (0152) still wins.
+    const dp = !settledNearDay(symbol, lastE.date, today) ? settledDayPair(SETTLED_DAYS, symbol, lastE.date, today) : null;
+    const own = dp && Math.abs(lastE.epsActual - dp.eA) > 0.01 + 1e-9 ? dp : null;
+    const est = own ? own.eE : lastSnap ?? lastE.epsEstimate;
+    const act: number = own ? own.eA : lastE.epsActual;
+    const row = keep(judgeReaction({ date: lastE.date, session, period: periodOf(lastE.quarter, lastE.year, lastE.date), epsE: est, epsA: act, surprisePct: est ? ((act - est) / Math.abs(est)) * 100 : null, move: reactionMove(session, lastE.date, closeOn) } as Reaction, null, reit), act);
+    if (OFF_BASIS_FEED.has(lastE) && !own) offBasisLast.add(row);
     history.unshift(row);
   }
 

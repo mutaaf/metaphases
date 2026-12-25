@@ -126,3 +126,27 @@ describe("worker /api/ticker/VFS with its settled day filled (0227 review)", () 
     expect((r.read ?? []).join(" ")).not.toContain("12064");
   });
 });
+
+describe("worker /api/ticker/LEN: Nasdaq down and the calendar's report row carries the feed's $0.75 (0227 live)", () => {
+  // Live after #441: Nasdaq failed, the fallback skipped the feed's Q4 (the calendar row has an actual) and the
+  // calendar row's own $0.75 headed the history ("Q4", basis differs), while the calendar showed the settled $0.79.
+  it("the report row takes the settled $0.79 against $1.50", async () => {
+    DAYS.days["2026-12-16"] = [LEN_DAY] as any;
+    calRows = [{ symbol: "LEN", date: "2026-12-16", hour: "amc", quarter: 4, year: 2026, epsEstimate: 1.5028, epsActual: 0.75, revenueEstimate: 8927871305, revenueActual: 7646150000 }, next];
+    surprises = [
+      { period: "2026-11-30", quarter: 4, year: 2026, estimate: 1.5028, actual: 0.75 },
+      { period: "2026-08-31", quarter: 3, year: 2026, estimate: 1.3108, actual: 1.19 },
+      { period: "2026-05-31", quarter: 2, year: 2026, estimate: 1.254, actual: 1.24 },
+      { period: "2026-02-28", quarter: 1, year: 2026, estimate: 0.9682, actual: 0.93 },
+    ];
+    nqSurprise = [];
+    const r = await get("/api/ticker/LEN");
+    expect(r.history.some((h: any) => h.epsA === 0.75)).toBe(false);
+    const top = r.history.find((h: any) => h.date === "2026-12-16");
+    expect(top).toMatchObject({ epsE: 1.5028, epsA: 0.79 });
+    expect(top.basis).toBeUndefined();
+    expect(top.surprisePct).toBeCloseTo(-47.43, 1);
+    expect((r.read as string[]).join(" ")).not.toContain("$0.75");
+    expect(r.beatRate).toMatchObject({ beats: 0, total: 4 });
+  });
+});
