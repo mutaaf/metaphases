@@ -71,7 +71,7 @@ import sameQuarterFile from "../data/same-quarter.json" with { type: "json" };
 import { earlyProjection, earlyRow, fileCurrent, nextPeriod, sameQuarterOf, withoutEarly, type SameQuarterFile } from "../shared/sameQuarter";
 import estSnapshotsFile from "../data/est-snapshots.json" with { type: "json" };
 import { committedBar, withBundledSnap, type EstSnapshotsFile } from "../shared/estSnapshots";
-import { settledDayRows, settledPulls, SETTLED_FINAL_AGE_DAYS, type SettledDaysFile } from "../shared/settledDays";
+import { settledDayPair, settledDayRows, settledPulls, SETTLED_FINAL_AGE_DAYS, type SettledDaysFile } from "../shared/settledDays";
 import { rsiLine, trendLine } from "../shared/trend";
 import { macroKnownThrough } from "../shared/macroGap";
 import delistedFile from "../data/delisted.json" with { type: "json" };
@@ -2478,6 +2478,19 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
       history.push(settledRow);
       return;
     }
+    // 0227: our committed settled day for this report (`data/settled-days.json`, the snapshot bar and an actual) is the
+    // pair the calendar serves. A feed actual more than a cent away from it is another figure (LEN: Nasdaq's $0.75 beside
+    // the calendar's and the 8-K's $0.79, which also pushed 1.5028 / 0.75 past the 2× off-basis cutoff, so a 47% miss
+    // read "basis differs"). The row takes the calendar's pair and is judged by the normal rules.
+    const dayPair = usd ? settledDayPair(SETTLED_DAYS, symbol, date, today) : null;
+    if (dayPair && (h.epsA == null || Math.abs(h.epsA - dayPair.eA) > 0.01 + 1e-9)) {
+      sameRows.delete(h); nasdaqOnly.delete(h); // review: the replaced row is no evidence for 0096's basis test
+      const { basis: _b, ...rest } = h as Reaction & { basis?: "differs" };
+      const own = keep(judgeReaction({ ...rest, epsE: dayPair.eE, epsA: dayPair.eA, surprisePct: surprisePct(dayPair.eE, dayPair.eA) } as Reaction, null, reit), dayPair.eA);
+      if (isLast(date) && lastE.offBasis) Object.assign(own, { surprisePct: null, basis: "differs" as const });
+      history.push(own);
+      return;
+    }
     if (nqSplitA != null && Number.isFinite(nqSplitA)) nqSplitActual.set(h, nqSplitA);
     history.push(h);
   });
@@ -2552,10 +2565,13 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
       if (!pd) undated.push(label + "\u0000" + periods[periods.length - 1]);
       // That day's settled session, else the 8-K's pre-open acceptance (0127), else the habit, as for Nasdaq's days.
       const session: Session = !pd ? "" : settledOn(pd.date) ?? (pd.session ?? (lastE && lastE.date === pd.date ? ownSession(lastE) : habit));
-      const row = keep(judgeReaction({ date: pd ? pd.date : label, session, period: label, epsE: f.estimate, epsA: f.actual, surprisePct: f.surprisePercent, move: pd ? reactionMove(session, pd.date, closeOn) : null, ...(UNPRINTED_FEED.has(f) ? { unprinted: UNPRINTED_FEED.get(f) } : {}) } as Reaction, null, reit), f.actual);
+      // 0227: a dated quarter whose committed settled day holds another actual reads the calendar's pair, as above.
+      const dp = pd && usd && !settledNearDay(symbol, pd.date, today) ? settledDayPair(SETTLED_DAYS, symbol, pd.date, today) : null; // the release's own figure (0152) wins
+      const own = dp && (typeof f.actual !== "number" || Math.abs(f.actual - dp.eA) > 0.01 + 1e-9) ? dp : null;
+      const row = keep(judgeReaction({ date: pd ? pd.date : label, session, period: label, epsE: own ? own.eE : f.estimate, epsA: own ? own.eA : f.actual, surprisePct: own ? surprisePct(own.eE, own.eA) : f.surprisePercent, move: pd ? reactionMove(session, pd.date, closeOn) : null, ...(UNPRINTED_FEED.has(f) ? { unprinted: UNPRINTED_FEED.get(f) } : {}) } as Reaction, null, reit), own ? own.eA : f.actual);
       // Review: a dated report whose session nothing settles has no move either, and the note says so.
       if (pd && !session) untimed.push(label + "\u0000" + periods[periods.length - 1]);
-      if (OFF_BASIS_FEED.has(f)) offBasisLast.add(row);
+      if (OFF_BASIS_FEED.has(f) && !own) offBasisLast.add(row);
       history.push(row);
     }
     // 0206: the partial note names only the quarters still undated (none: no note). Review: labels carry no year (0053),

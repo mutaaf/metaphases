@@ -6,6 +6,7 @@
 // day, and the calendar serves a day from it before any per-colo copy or upstream call. Corrections to a settled
 // figure still go through `data/settled-figures.json` (applied after, on every surface).
 import { isTradingDay } from "./feedHorizon";
+import { actualCurrency } from "./currency";
 import type { EarningsEvent, Session } from "./types";
 
 export interface SettledDaysFile {
@@ -159,4 +160,23 @@ export function validateSettledDays(file: SettledDaysFile): string[] {
     }
   }
   return errs;
+}
+
+/**
+ * 0227: the committed figures for `sym`'s report on `day`, when its settled row is a dollar pair with the pre-report
+ * snapshot as the bar (`pr: "s"`) and an actual in: the pair the calendar serves for that report. The sheet's history
+ * row takes it when a feed's actual differs by more than a cent (LEN's Dec 16 row read Nasdaq's $0.75 beside the
+ * calendar's and the 8-K's $0.79, which also pushed the pair past the 2× off-basis cutoff). Rows the calendar marks off
+ * basis (`ob`), Nasdaq fills (`ns`), other currencies (`ec`, `ac`) and REIT pairs (`nE`) are left to the existing rules.
+ */
+export function settledDayPair(file: SettledDaysFile | null | undefined, sym: string, day: string, today: string): { eE: number; eA: number } | null {
+  // Review: Nasdaq may date a report a day off the settled row (0120's URBN), so the next nearest day is read too.
+  if (!ISO.test(day)) return null; // Nasdaq's "N/A" report date (0138)
+  const row = [0, -1, 1].map((n) => settledDayRows(file, minus(day, n), today)?.find((e) => e.s === sym)).find(Boolean);
+  if (!row || row.pr !== "s" || row.ob || row.ns || row.ec !== undefined || row.ac !== undefined || row.nE !== undefined) return null;
+  if (typeof row.eA !== "number" || !Number.isFinite(row.eA) || typeof row.eE !== "number" || !Number.isFinite(row.eE)) return null;
+  // Review: `ac` isn't kept in the file (the calendar tags it when serving), so a home-currency actual beside a dollar
+  // bar (VinFast's dong −12064.65 against −$0.3569) is caught here, as the calendar's `tagActualCurrency` does.
+  if (actualCurrency(sym, row, "USD") !== undefined) return null;
+  return { eE: row.eE, eA: row.eA };
 }
