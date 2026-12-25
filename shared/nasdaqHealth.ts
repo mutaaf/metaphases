@@ -9,7 +9,7 @@ export function nasdaqProbeSymbol(symbols: string[], bucket: number): string {
   return pool[((bucket % pool.length) + pool.length) % pool.length];
 }
 
-export type SheetRead = { at: number; ok: boolean; error?: string };
+export type SheetRead = { at: number; ok: boolean; sym?: string; error?: string };
 
 /** How many reads the memo keeps, how far back the verdict looks, and how many failures it takes. */
 export const SHEET_READS_KEPT = 10;
@@ -25,10 +25,14 @@ export function noteSheetRead(list: SheetRead[], r: SheetRead): SheetRead[] {
 
 /**
  * The `nasdaq_sheets` source: null with no uncached read in the last 30 minutes (nothing to say). Otherwise ok unless at
- * least 3 of them, and at least half, failed. The error says how many and the newest failure's kind (a status or a timeout).
+ * least 3 companies, and at least half of those read, failed (each company counted once, by its newest read). The error says how many and the newest failure's kind (a status or a timeout).
  */
 export function sheetReadsSource(list: SheetRead[], now: number): { name: "nasdaq_sheets"; ok: boolean; reads: number; failed: number; error?: string } | null {
-  const recent = list.filter((r) => now - r.at <= SHEET_READS_WINDOW_MS && r.at <= now);
+  // Review: one company read again and again (a kid toggling ranges while Nasdaq refuses that symbol) counts once, keeping
+  // its newest outcome, so a single symbol can't turn health red.
+  const newest = new Map<string, SheetRead>();
+  list.forEach((r, i) => { if (now - r.at <= SHEET_READS_WINDOW_MS && r.at <= now) newest.set(r.sym ?? `#${i}`, r); });
+  const recent = [...newest.values()];
   if (!recent.length) return null;
   const bad = recent.filter((r) => !r.ok);
   const down = bad.length >= SHEET_READS_MIN_FAILED && bad.length * 2 >= recent.length;

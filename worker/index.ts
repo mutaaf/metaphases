@@ -1889,9 +1889,10 @@ async function ticker(symbol: string, env: Env, ctx: ExecutionContext): Promise<
 const SHEET_READS: SheetRead[] = [];
 /** Nasdaq's past report dates for one company, counted in SHEET_READS. */
 function nqSurprise(symbol: string): Promise<any> {
-  return getJson(`https://api.nasdaq.com/api/company/${symbol}/earnings-surprise`, UA).then(
-    (v) => { noteSheetRead(SHEET_READS, { at: Date.now(), ok: true }); return v; },
-    (e) => { noteSheetRead(SHEET_READS, { at: Date.now(), ok: false, error: readFailure(e) }); throw e; },
+  // Review: 8 s, so a read that never answers (0201's case) is counted as a timeout instead of vanishing.
+  return getJson(`https://api.nasdaq.com/api/company/${symbol}/earnings-surprise`, UA, 8000).then(
+    (v) => { noteSheetRead(SHEET_READS, { at: Date.now(), ok: true, sym: symbol }); return v; },
+    (e) => { noteSheetRead(SHEET_READS, { at: Date.now(), ok: false, sym: symbol, error: readFailure(e) }); throw e; },
   );
 }
 

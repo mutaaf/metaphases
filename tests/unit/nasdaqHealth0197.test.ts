@@ -32,6 +32,15 @@ describe("sheetReadsSource", () => {
     expect(sheetReadsSource(reads([false, false, false, true, true, true, true]), now)?.ok).toBe(true);
     expect(sheetReadsSource(reads([false, false, false, true, true, true]), now)?.ok).toBe(false);
   });
+  it("review: one company failing again and again counts once", () => {
+    const list: SheetRead[] = [];
+    for (let i = 0; i < 6; i++) noteSheetRead(list, { at: now - 1000, ok: false, sym: "XYZ", error: "api.nasdaq.com 404" });
+    expect(sheetReadsSource(list, now)).toMatchObject({ ok: true, reads: 1, failed: 1 });
+    noteSheetRead(list, { at: now - 500, ok: true, sym: "XYZ" });
+    expect(sheetReadsSource(list, now)).toMatchObject({ ok: true, failed: 0 });
+    for (const sym of ["A", "B", "C"]) noteSheetRead(list, { at: now - 100, ok: false, sym, error: "timeout" });
+    expect(sheetReadsSource(list, now)).toMatchObject({ ok: false, reads: 4, failed: 3 });
+  });
   it("names the kind of failure", () => {
     expect(readFailure(new Error("api.nasdaq.com 503"))).toBe("api.nasdaq.com 503");
     expect(readFailure(new SyntaxError("Unexpected token"))).toBe("unreadable answer");
