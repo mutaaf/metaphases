@@ -192,6 +192,12 @@ export function applyFiledHabit(events: EarningsEvent[], all: SettledSessions, t
     // Bounce 1: a row projected onto a market holiday (`c`, MMM on MLK Day) too. The caveat about the date stays; the
     // half of the day it states is the filings', never the feed's placeholder.
     if (e.o || e.od || e.xf || e.eA != null || e.rA != null || e.d < today || (!all[e.s] && !record)) return e;
+    // 0207: no feed time at all (AAPL, PAYX, XOM) and nothing contesting the row: the usual time its filings settle, marked
+    // `hb` so the date stays a projection (a blank feed time is one of `isProjected`'s two signals).
+    if (!e.h && !e.hu && !e.fh && e.x !== "differs") {
+      const habit = filedHabitBefore(all, e.s, e.d, today) ?? record?.(e.s, e.d);
+      return habit ? { ...e, h: habit as Session, hs: "h" as const, hb: 1 as const } : e;
+    }
     // A row held while Nasdaq's day is checked (0114: `hu`, the feed's time in `fh`) has the filings as its evidence.
     const feed = e.h || (e.hu ? e.fh : undefined);
     if (feed !== "bmo" && feed !== "amc") return e;

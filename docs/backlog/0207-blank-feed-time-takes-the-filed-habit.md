@@ -1,7 +1,7 @@
 ---
 id: 0207
 title: Rows with no feed time (AAPL, MSFT, MCK, CSCO, COR, CAH, DIS, PFGC) show no session though their filings settle one; fill it as the usual time and keep the date projected
-status: ready
+status: shipped
 priority: P1
 size: M
 lens: data-quality

@@ -24,7 +24,9 @@ export function isProjected(r: { date: string; session: string; source?: string 
 }
 
 /** The calendar row form (`d`, `h`, `o`). */
-export const eventProjected = (e: { d: string; h: string; o?: string; fh?: string; c?: string; xf?: 1 }, today: string) => !!e.c || (!!e.xf && !e.o) || isProjected({ date: e.d, session: e.fh || e.h, source: e.o }, today);
+export const eventProjected = (e: { d: string; h: string; o?: string; fh?: string; c?: string; xf?: 1; hb?: 1 }, today: string) => !!e.c || (!!e.xf && !e.o) || isProjected({ date: e.d, session: e.hb ? "" : e.fh || e.h, source: e.o }, today);
+// `hb` (0207): the feed gave no time and the company's filings filled the usual one (`hs: "h"`): the blank feed time is
+// still the evidence that the date is a projection, so the filled session never makes the row read as confirmed.
 // `fh` (0062): a row whose session the two calendars contest shows h "" but still carries the feed's session,
 // and both feeds agree on its date, so it isn't a projection for want of a time.
 // `c` (0064): a row the feed projects onto a market holiday is never a dated report, session or not, and
