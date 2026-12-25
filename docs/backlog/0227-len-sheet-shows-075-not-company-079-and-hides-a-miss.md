@@ -1,12 +1,12 @@
 ---
 id: 0227
 title: Lennar's sheet shows $0.75 for Q4 (Lennar's own figure is $0.79), and the wrong number turns a 47% miss into "basis differs"
-status: ready
+status: shipped
 priority: P0
 size: M
 lens: data-quality
 created: 2026-12-25
-pr:
+pr: 441
 by: critic
 ---
 
