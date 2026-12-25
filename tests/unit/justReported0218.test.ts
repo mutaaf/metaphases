@@ -32,7 +32,7 @@ describe("0218: dateQuarters with the report that's just out as the anchor", () 
     expect(dateQuarters("PAYX", PAYX_FEED, SRC, "2026-12-23", { last: { ...JUST_OUT, epsActual: 1.3 } }).map((x) => x?.date ?? null)).toEqual(PAYX_DAYS);
   });
   it("PAYX: and once the dates file (or our settled sessions) already holds Dec 22, that day is skipped, not paired", () => {
-    const filed = { dates: { PAYX: [["2026-12-22", "0000723531-26-000011", 515], ...(reportDates as any).dates.PAYX] } };
+    const filed = { dates: { PAYX: [["2026-12-22", "0000723531-26-000011", 515], ...(reportDates as any).dates.PAYX.filter((x: [string]) => x[0] !== "2026-12-22")] } };
     expect(dateQuarters("PAYX", PAYX_FEED, { settled: SRC.settled, days: null, filed } as any, "2026-12-23", { next: JUST_OUT }).map((x) => x?.date ?? null)).toEqual(PAYX_DAYS);
   });
   it("a feed two reports behind, or labels that don't follow on, date nothing", () => {
@@ -44,7 +44,7 @@ describe("0218: dateQuarters with the report that's just out as the anchor", () 
     // The feed already lists Dec 22's quarter (actual 1.30); the calendar calls that report "Q2" a quarter on.
     const current = [{ period: "2026-11-30", quarter: 1, year: 2027, actual: 1.3 }, ...PAYX_FEED.slice(0, 3)];
     const mislabelled = { date: "2026-12-22", quarter: 2, year: 2027, epsActual: 1.3 };
-    const filed = { dates: { PAYX: [["2026-12-22", "0000723531-26-000011", 515], ...(reportDates as any).dates.PAYX] } };
+    const filed = { dates: { PAYX: [["2026-12-22", "0000723531-26-000011", 515], ...(reportDates as any).dates.PAYX.filter((x: [string]) => x[0] !== "2026-12-22")] } };
     for (const src of [SRC, { settled: {}, days: null, filed }] as any[]) {
       expect(dateQuarters("PAYX", current, src, "2026-12-23", { last: mislabelled }).every((x) => x === null)).toBe(true);
       expect(dateQuarters("PAYX", current, src, "2026-12-23", { next: mislabelled }).every((x) => x === null)).toBe(true);
@@ -57,7 +57,8 @@ describe("0218: dateQuarters with the report that's just out as the anchor", () 
     expect(dateQuarters("XYZ", cq.slice(1), { settled: {}, days: null, filed: f } as any, "2026-10-21", { next: { date: "2026-10-20", quarter: 3, year: 2026 } }).map((x) => x?.date ?? null)).toEqual(["2026-07-22"]);
   });
   it("a file missing the quarter before the report dates nothing (the step would be two quarters)", () => {
-    const filed = { dates: { PAYX: (reportDates as any).dates.PAYX.slice(1) } };
+    // 0225: the file now holds Dec 22 too; drop it and Sep 23 (the quarter before) to keep the case.
+    const filed = { dates: { PAYX: (reportDates as any).dates.PAYX.filter((x: [string]) => x[0] < "2026-09-01") } };
     expect(dateQuarters("PAYX", PAYX_FEED, { settled: {}, days: null, filed } as any, "2026-12-23", { next: JUST_OUT }).every((x) => x === null)).toBe(true);
   });
 });

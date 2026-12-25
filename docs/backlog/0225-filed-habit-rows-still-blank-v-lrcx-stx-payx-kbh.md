@@ -1,12 +1,12 @@
 ---
 id: 0225
 title: Visa, Lam Research, Seagate, Atmos, Paychex and KB Home still read "Time TBD" though their last four results 8-Ks all land in one session
-status: ready
+status: shipped
 priority: P1
 size: M
 lens: data-quality
 created: 2026-12-25
-pr:
+pr: 439
 by: critic
 ---
 
