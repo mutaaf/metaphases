@@ -1,7 +1,7 @@
 ---
 id: 0197
 title: /api/health says nasdaq is ok while uncached sheets can't read past report dates
-status: ready
+status: in-progress
 priority: P1
 size: S
 lens: data-quality

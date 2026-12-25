@@ -8,6 +8,7 @@ import { profileCap } from "../shared/marketCap";
 import universe from "../data/universe.json";
 import etfHoldings from "../data/etf_holdings.json";
 import { healthData } from "../shared/dataFreshness";
+import { nasdaqProbeSymbol, noteSheetRead, readFailure, sheetReadsSource, type SheetRead } from "../shared/nasdaqHealth";
 import type { CalendarResponse, EarningsEvent, MacroResponse, Session, TickerResponse, Reaction, MoodComponent, MacroEvent } from "../shared/types";
 import { compassGrade, setupGrade, rsi, sma } from "../shared/grades";
 import { FOMC, HOLIDAYS } from "../shared/market";
@@ -1884,6 +1885,16 @@ async function ticker(symbol: string, env: Env, ctx: ExecutionContext): Promise<
   return json(data, ttl);
 }
 
+/** 0197: this isolate's recent uncached Nasdaq history reads (outcome and failure kind only), for /api/health. */
+const SHEET_READS: SheetRead[] = [];
+/** Nasdaq's past report dates for one company, counted in SHEET_READS. */
+function nqSurprise(symbol: string): Promise<any> {
+  return getJson(`https://api.nasdaq.com/api/company/${symbol}/earnings-surprise`, UA).then(
+    (v) => { noteSheetRead(SHEET_READS, { at: Date.now(), ok: true }); return v; },
+    (e) => { noteSheetRead(SHEET_READS, { at: Date.now(), ok: false, error: readFailure(e) }); throw e; },
+  );
+}
+
 /** The sheet's note when Nasdaq's past report dates fail (0206 narrows it to the quarters no other source dates). */
 const PAST_DATES_DOWN = "Past report dates unavailable — reaction history skipped.";
 
@@ -1905,7 +1916,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     settle("Earnings history unavailable.", fh<any[]>(`stock/earnings?symbol=${symbol}`, feedListTtlFor(symbol, today))),
     // 0128 bounce 1: the reading carries when it was fetched, so an older copy at another colo never wins the shared estimate.
     settle("Upcoming date unavailable.", cached<{ at: number; v: any }>(`fh:at:v1:calendar/earnings?symbol=${symbol}&from=${addDays(today, -40)}&to=${addDays(today, 120)}`, 3600, ctx, async () => ({ at: Date.now(), v: await getJson<any>(`${FH}/calendar/earnings?symbol=${symbol}&from=${addDays(today, -40)}&to=${addDays(today, 120)}&token=${k}`) })).then((r) => { calReadAt = r.at; return r.v; })),
-    settle(PAST_DATES_DOWN, cached<any>(`nq:surprise:${symbol}`, 43200, ctx, () => getJson(`https://api.nasdaq.com/api/company/${symbol}/earnings-surprise`, UA))),
+    settle(PAST_DATES_DOWN, cached<any>(`nq:surprise:${symbol}`, 43200, ctx, () => nqSurprise(symbol))),
     settle("Price history unavailable — setup grade skipped.", candles(symbol, "2y", ctx)),
   ]);
 
@@ -3425,7 +3436,7 @@ async function kidsWhy(url: URL, env: Env, ctx: ExecutionContext): Promise<Respo
     settle("We couldn't get this company's prices right now.", kidsDaily(s, ctx)),
     settle("We couldn't see the whole market right now.", kidsDaily("SPY", ctx)),
     g ? settle("We couldn't see its group right now.", kidsDaily(g.etf, ctx)) : Promise.resolve(null),
-    settle("We couldn't see its report cards right now.", cached<any>(`nq:surprise:${s}`, 43200, ctx, () => getJson(`https://api.nasdaq.com/api/company/${s}/earnings-surprise`, UA))),
+    settle("We couldn't see its report cards right now.", cached<any>(`nq:surprise:${s}`, 43200, ctx, () => nqSurprise(s))),
     // One Finnhub call per company per day (cached 24 h): only for the report's session (before the open /
     // after the close), so a report isn't credited with a move that came before it.
     settle("We couldn't see when it reports.", cached<any>(`fh:why-hour:${s}:${today}`, 86400, ctx, () => getJson(`${FH}/calendar/earnings?symbol=${s}&from=${addDays(today, -40)}&to=${addDays(today, 120)}&token=${env.FINNHUB_API_KEY}`))),
@@ -3697,14 +3708,20 @@ async function health(env: Env, ctx: ExecutionContext): Promise<Response> {
     const t0 = Date.now();
     try { await fn(); return { name, ok: true, ms: Date.now() - t0 }; } catch (e) { return { name, ok: false, ms: Date.now() - t0, error: String(e).slice(0, 160) }; }
   };
-  const sources = await cached(`health:${Math.floor(Date.now() / 300000)}`, 300, ctx, () => Promise.all([
+  const bucket = Math.floor(Date.now() / 300000);
+  // 0197: a symbol that rotates with the bucket, so one hot cached answer (AAPL) can't hide an outage. Still one read per 5 minutes.
+  const nqSym = nasdaqProbeSymbol(Object.keys(U), bucket);
+  const probed = await cached(`health:v2:${bucket}`, 300, ctx, () => Promise.all([
     probe("finnhub", () => getJson(`${FH}/quote?symbol=AAPL&token=${env.FINNHUB_API_KEY}`)),
     probe("fred", () => getJson(`https://api.stlouisfed.org/fred/release/dates?release_id=50&realtime_start=${today}&include_release_dates_with_no_data=true&limit=1&file_type=json&api_key=${env.FRED_API_KEY}`)),
     probe("yahoo", () => getJson(`https://query1.finance.yahoo.com/v8/finance/chart/SPY?range=5d&interval=1d`, UA)),
-    probe("nasdaq", () => getJson(`https://api.nasdaq.com/api/company/AAPL/earnings-surprise`, UA)),
+    probe("nasdaq", () => getJson(`https://api.nasdaq.com/api/company/${nqSym}/earnings-surprise`, UA, 4000).catch((e) => { throw new Error(`${nqSym}: ${readFailure(e)}`); })),
     // The path users actually hit: the full sheet (cached). Upstreams can be up while this fails (critique 2026-11-01 0700).
     probe("ticker", async () => { const d = await tickerData("AAPL", env, ctx); if (!d.profile && !d.quote) throw new Error("empty sheet"); }),
   ]));
+  // 0197: what this isolate's own sheets saw in the last 30 minutes (not cached: it's live memory).
+  const sheets = sheetReadsSource(SHEET_READS, Date.now());
+  const sources: { name: string; ok: boolean; ms?: number; error?: string }[] = sheets ? [...probed, sheets] : probed;
   const ok = sources.every((x) => x.ok);
   // 0146: committed data files' age. A stale file is a warning for agents and the operator, not an outage, so it
   // doesn't change `ok` or the status code.
