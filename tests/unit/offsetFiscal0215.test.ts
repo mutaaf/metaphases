@@ -78,8 +78,8 @@ describe("0215: offset fiscal years with no feed row (HD, LOW)", () => {
       it(`${s}, Nasdaq ${up ? "answering" : "down"}: the quarter after Nov's report, undated, usually late February`, async () => {
         nasdaqUp = up;
         const r = await get(`/api/ticker/${s}`);
-        // The calendar's labels (the settled row's "Q3 2027"), so the feed's own February row is the same quarter.
-        expect(r.next).toMatchObject({ quarter: 4, year: 2027, date: "", undated: true, around: "late February" });
+        // In the feed's own labels (stock/earnings' "Q3 2026"), as the period path names them.
+        expect(r.next).toMatchObject({ quarter: 4, year: 2026, date: "", undated: true, around: "late February", feedless: 1 });
         expect(r.read.join(" ")).not.toContain("next report date isn't known yet");
       });
     }
@@ -90,10 +90,33 @@ describe("0215: offset fiscal years with no feed row (HD, LOW)", () => {
     const r = await get("/api/ticker/HD");
     expect(r.next?.undated).toBeUndefined();
   });
-  it("a settled day whose EPS doesn't match the feed's newest quarter a year apart anchors nothing", async () => {
-    surprisesOf = (s) => feedRows(s).map((f, i) => (i === 0 ? { ...f, actual: 3.5 } : f));
+  it("a settled day whose EPS doesn't match the feed's newest quarter a year apart anchors nothing, whatever the period", async () => {
+    // With a period before the report day (Oct 31) too, so the old period path can't name a quarter behind our settled day.
+    surprisesOf = (s) => feedRows(s).map((f, i) => (i === 0 ? { ...f, period: "2026-10-31", actual: 3.5 } : f));
     const r = await get("/api/ticker/HD");
     expect(r.next?.undated).toBeUndefined();
+  });
+  it("review: a feed one report behind our settled day never names the quarter that's already out", async () => {
+    // stock/earnings still ends at Q2 (period Aug 31: 78 days before Nov 17, so `standsFor` alone would pass).
+    surprisesOf = (s) => feedRows(s).slice(1);
+    const r = await get("/api/ticker/HD");
+    expect(r.next?.undated).toBeUndefined();
+    expect(r.read.join(" ")).not.toContain("Q3 report date");
+  });
+  it("review: month-end periods that match Nasdaq's months keep the quarter-end month (Nasdaq answering)", async () => {
+    nasdaqUp = true;
+    surprisesOf = (s) => feedRows(s).map((f) => ({ ...f, period: f.period.replace(/-(\d{2})-\d{2}$/, (_m, mo) => ({ "11": "-10-31", "08": "-07-31", "05": "-04-30", "02": "-01-31" } as any)[mo]) }));
+    const r = await get("/api/ticker/HD");
+    expect(r.next).toMatchObject({ quarter: 4, year: 2026, undated: true, around: "late February", periodEnd: "2027-01" });
+  });
+  it("review: a stale dates file (newest filing in August) with our settled Nov 17 row is still behind the feed", async () => {
+    const { default: rd } = await import("../../data/report-dates.json", { with: { type: "json" } }) as any;
+    const saved = rd.dates.HD;
+    rd.dates.HD = saved.slice(1);
+    try {
+      const r = await get("/api/ticker/HD");
+      expect(r.next?.undated).toBeUndefined();
+    } finally { rd.dates.HD = saved; }
   });
 });
 

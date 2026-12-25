@@ -2158,8 +2158,13 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     if (lastE && Math.abs(daysApart(lastE.date, cadence[0])) <= 3) return { q: { quarter: lastE.quarter, year: lastE.year }, pe: null };
     if (lastE && lastE.date > addDays(cadence[0], 3)) return null; // the feed knows a newer report than our dates do
     // 0215: our settled report on the newest day, when it is the feed's newest quarter, names it in the calendar's labels.
-    const own = feedNewest(cadence[0]);
-    if (own) return { q: { quarter: own.quarter, year: own.year }, pe: null };
+    // Review: in the feed's own labels (Nasdaq's quarter count reads them, `periodEndOf`). And a settled report on that day that
+    // the feed's newest quarter isn't (a feed a report behind, labels drifted) leaves `period` no say: quiet, never the quarter
+    // that's already out.
+    const f0 = listOf(surprises)[0];
+    if (feedNewest(cadence[0])) return f0 ? { q: { quarter: f0.quarter, year: f0.year }, pe: null } : null;
+    const own = settledAnchor(symbol, SETTLED_DAYS, today);
+    if (own && Math.abs(daysApart(own.date, cadence[0])) <= 3) return null;
     const f = listOf(surprises)[0];
     return f && typeof f.period === "string" ? { q: { quarter: f.quarter, year: f.year }, pe: String(f.period).slice(0, 10) } : null;
   })();
@@ -2889,7 +2894,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
       : duePending ? { date: duePending.date, session: duePending.hour as Session, quarter: duePending.quarter, year: duePending.year, epsE: duePending.eE, revE: duePending.rE, currency, status: "results-pending", ...(nqEst != null && duePending.eE === nqEst ? { estFrom: "nasdaq" as const } : {}), ...(nqUnread && duePending.eE == null ? { estMissing: "unreached" as const } : {}) }
       : pending ? { date: pending.passed, session: pending.hour, quarter: pending.quarter, year: pending.year, epsE: pending.eE, revE: pending.rE, currency, overdue: true }
       : undated?.late ? { date: "", session: "", quarter: undated.quarter, year: undated.year, epsE: null, revE: null, currency, overdue: true }
-      : undated ? { date: "", session: "", quarter: undated.quarter, year: undated.year, epsE: undated.early ? estNext?.epsEstimate ?? null : null, revE: undated.early ? estNext?.revenueEstimate ?? null : null, currency, undated: true, ...(undated.lastYear ? { lastYear: undated.lastYear, around: undated.around } : {}), ...(undated.early ? { early: 1 as const } : {}) }
+      : undated ? { date: "", session: "", quarter: undated.quarter, year: undated.year, epsE: undated.early ? estNext?.epsEstimate ?? null : null, revE: undated.early ? estNext?.revenueEstimate ?? null : null, currency, undated: true, ...(undated.lastYear ? { lastYear: undated.lastYear, around: undated.around } : {}), ...(undated.early ? { early: 1 as const } : {}), ...(feedless && !skip ? { feedless: 1 as const } : {}) }
       : upNext && leadNq ? { date: leadNq.date, session: leadNq.session, quarter: upNext.quarter, year: upNext.year, epsE: upNext.epsEstimate, revE: upNext.revenueEstimate, currency, hs: "n", feedDay: upNext.date }
       : upNext && sessionLead ? { date: upNext.date, session: sessionLead.h, quarter: upNext.quarter, year: upNext.year, epsE: upNext.epsEstimate, revE: upNext.revenueEstimate, currency, hs: "n", feedSession: sessionLead.f, ...(leadFiled ? { leadFiled: 1 as const } : {}), ...(projected ? { projected: true as const } : {}) }
       : upNext ? { date: upNext.date, session: (upNext.hour || "") as Session, quarter: upNext.quarter, year: upNext.year, epsE: upNext.epsEstimate, revE: upNext.revenueEstimate, currency, ...(upNext.source ? { confirmed: upNext.source } : {}), ...(nqEst != null && upNext === nextE && upNext.epsEstimate === nqEst ? { estFrom: "nasdaq" as const } : {}), ...(nqUnread && upNext === nextE && upNext.epsEstimate == null ? { estMissing: "unreached" as const } : {}), ...((upNext.hs === "n" || (upNext.hs === "h" && !upNext.source)) && upNext.hour ? { hs: upNext.hs as "n" | "h" } : {}), ...(closed ? { closed } : {}), ...(nqNext ? { nasdaq: nqNext } : {}), ...(projected ? { projected: true as const } : {}), ...(timeUnchecked ? { unchecked: true as const } : {}), ...(usual ? { usual } : {}), ...(call ? { call } : {}) } : null,
