@@ -177,7 +177,7 @@ export type RecordHabit = (sym: string, date: string) => "bmo" | "amc" | undefin
  * The row is marked `hs: "h"` (the usual time), so no surface states it as the company's announcement. A holiday
  * projection (`c`) keeps its caveat and takes the habit like any other projection.
  */
-export function applyFiledHabit(events: EarningsEvent[], all: SettledSessions, today: string, callOf: (s: string) => string | undefined = () => undefined, record?: RecordHabit): EarningsEvent[] {
+export function applyFiledHabit(events: EarningsEvent[], all: SettledSessions, today: string, callOf: (s: string) => string | undefined = () => undefined, record?: RecordHabit, held?: Set<string>): EarningsEvent[] {
   return events.map((e) => {
     // 0189: a company-dated row whose company named no session and whose call time settles none (Cintas: a 10:00 a.m. ET
     // webcast) reads Time TBD on its own report day, where Nasdaq's fill stops (`companyDayFill`). Its own recent 8-Ks
@@ -196,7 +196,8 @@ export function applyFiledHabit(events: EarningsEvent[], all: SettledSessions, t
     // `hb` so the date stays a projection (a blank feed time is one of `isProjected`'s two signals). Not on the report day
     // itself: there a session decides "figures pending" (0039), and a habit isn't evidence of when results are due.
     if (!e.h && !e.hu && !e.fh && e.x !== "differs") {
-      if (e.d <= today) return e;
+      // Nor on a day whose Nasdaq answer is still to come (`held`, 0114): its listing may give the time, and outranks a habit.
+      if (e.d <= today || held?.has(e.d)) return e;
       const habit = filedHabitBefore(all, e.s, e.d, today) ?? record?.(e.s, e.d);
       return habit ? { ...e, h: habit as Session, hs: "h" as const, hb: 1 as const } : e;
     }

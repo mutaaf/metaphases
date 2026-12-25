@@ -46,12 +46,14 @@ const FEED = [
 
 // Nasdaq's day calendar by date (empty unless a test lists rows).
 let NQ_DAY: Record<string, any[]> = {};
+let nqDayDown = false;
 let env: any, cache: MemCache, kv: MemKv, waits: Promise<unknown>[] = [];
 const ctx = { waitUntil: (p: Promise<unknown>) => { waits.push(p); }, passThroughOnException() {} } as any;
 function stub() {
   const chart = flat();
   vi.stubGlobal("fetch", vi.fn(async (u: string) => {
     const url = new URL(u);
+    if (url.hostname === "api.nasdaq.com" && url.pathname === "/api/calendar/earnings" && nqDayDown) return new Response("down", { status: 503 });
     if (url.hostname === "api.nasdaq.com" && url.pathname === "/api/calendar/earnings") return new Response(JSON.stringify({ data: { rows: NQ_DAY[url.searchParams.get("date") ?? ""] ?? [] } }));
     // Nasdaq's past report dates are down (the 0202 condition): every earnings-surprise read errors.
     if (url.hostname === "api.nasdaq.com") return new Response("upstream error", { status: 503 });
@@ -74,7 +76,7 @@ const at = (today: string) => {
   stub();
 };
 beforeEach(() => at(TODAY));
-afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); NQ_DAY = {}; });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); NQ_DAY = {}; nqDayDown = false; });
 const fetchPath = async (path: string) => {
   const r = await worker.fetch(new Request(`https://mutaafaziz.com/metaphases${path}`), env, ctx);
   await Promise.all(waits); waits = [];
@@ -112,6 +114,30 @@ describe("0207: a blank feed time takes the filed habit, and the date stays proj
     const intc = await get(`/api/ticker/INTC`);
     expect(intc.next.session).toBe("");
     expect(intc.next.hs).toBeUndefined();
+  });
+
+  it("Nasdaq's own time for that day leads over the habit (expected, never the usual time), on the grid and the sheet", async () => {
+    // BLK's filings settle before the open; Nasdaq lists its Jan 13 report after hours. On Jan 4 that day is inside
+    // Nasdaq's 14-day window, so its listing fills the blank first and the habit never replaces it.
+    at("2027-01-04");
+    NQ_DAY["2027-01-13"] = [{ symbol: "BLK", time: "time-after-hours", marketCap: "$150,000,000,000" }];
+    const t = await get(`/api/ticker/BLK`); // reads Jan 13 on demand, as a reader opening the sheet does
+    expect(t.next.session).toBe("amc");
+    expect(t.next.hs).toBe("n");
+    const blk = ((await get(`/api/calendar?from=2027-01-11&to=2027-01-15`)).events as any[]).find((e) => e.s === "BLK");
+    expect(blk).toMatchObject({ h: "amc", hs: "n" });
+    expect(blk.hb).toBeUndefined();
+  });
+
+  it("a day Nasdaq hasn't answered for yet stays blank on both surfaces until it does (no habit flipping to Nasdaq's)", async () => {
+    at("2027-01-04");
+    nqDayDown = true;
+    const blk = ((await get(`/api/calendar?from=2027-01-11&to=2027-01-15`)).events as any[]).find((e) => e.s === "BLK");
+    expect(blk.h).toBe("");
+    expect(blk.hb).toBeUndefined();
+    const t = await get(`/api/ticker/BLK`);
+    expect(t.next.session).toBe("");
+    expect(t.next.unchecked).toBe(true); // short cache and the client's re-read, so Nasdaq's answer arrives
   });
 
   it("the .ics feed still calls the date tentative (a filled usual time never confirms it)", async () => {

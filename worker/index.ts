@@ -1720,6 +1720,8 @@ async function calendar(url: URL, env: Env, ctx: ExecutionContext): Promise<Resp
   // warnings make the client say "busy" and retry (0047). `unchecked` counts the days that couldn't be compared.
   let unchecked = 0;
   let uncheckedDays: string[] = [];
+  // 0207: days whose Nasdaq answer is still to come: a blank row there waits for it rather than take the filed habit.
+  let heldDays = new Set<string>();
   let fill = false;
   if (xRange) {
     if (w) fixed = crossCheck(fixed, w);
@@ -1746,6 +1748,7 @@ async function calendar(url: URL, env: Env, ctx: ExecutionContext): Promise<Resp
     // (`ok` false; no document is an answer): the days it warmed hold the feed's session the same way until the
     // re-read (`warming`, a few seconds), so a session the memos would have contested is never shown as fact.
     const held = new Set([...uncheckedDays, ...(memosRead.ok && leadsRead.ok ? [] : warming.filter(inRange))]);
+    heldDays = held;
     if (held.size) fixed = holdUnchecked(fixed, held);
     // 0114 bounce 3: a window day missing or stale asks the reader's browser for the fill (`/api/xcheck/fill`), which
     // runs in an invocation of its own. Same gate as the in-request fill it replaces: ranges that overlap the window.
@@ -1759,7 +1762,7 @@ async function calendar(url: URL, env: Env, ctx: ExecutionContext): Promise<Resp
   // 0127: last, so no later step (a past-row move, a hold) can blank it: a report day the company's 8-K settled.
   fixed = applySettledEvents(fixed, SETTLED, today);
   // 0184: and a row ahead the company hasn't dated takes the session its recent 8-Ks settled over the feed's placeholder.
-  fixed = applyFiledHabit(fixed, SETTLED, today, overrideCall(today), recordHabit(today));
+  fixed = applyFiledHabit(fixed, SETTLED, today, overrideCall(today), recordHabit(today), heldDays);
   // 0185: a projection weeks before the company's usual day for that quarter isn't its report day: off the calendar.
   fixed = withoutEarly(fixed, SAME_Q, today);
   // 0224: and never a report for a company that had stopped trading by then (acquired, delisted: data/delisted.json).
@@ -2759,8 +2762,9 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   // 0207: a feed row with no time at all (AAPL, PAYX, XOM) takes the usual time the company's filings settle, as the
   // calendar's `applyFiledHabit` does (same rule, same file), marked `hs: "h"`. Here, after every Nasdaq comparison and
   // the projection test, so the blank feed time still makes the date a projection and nothing reads it as the feed's.
-  // Not against a contest or Nasdaq's other day, and not on the report day (the calendar leaves that row alone too).
-  if (upNext && upNext === nextE && !upNext.source && !upNext.hour && !pending && !duePending && !checking && !contest && !nqNext && upNext.date > today && upNext.epsActual == null && upNext.revenueActual == null) {
+  // Not against a contest or Nasdaq's other day, not on the report day, and not while Nasdaq's day is still to be read
+  // (`unchecked`: its listing may give the time); the calendar leaves those rows alone too (`held`).
+  if (upNext && upNext === nextE && !upNext.source && !upNext.hour && !pending && !duePending && !checking && !contest && !nqNext && !timeUnchecked && upNext.date > today && upNext.epsActual == null && upNext.revenueActual == null) {
     const h = filedHabitBefore(SETTLED, symbol, upNext.date, today) ?? recordHabit(today)(symbol, upNext.date);
     if (h) { upNext.hour = h; upNext.hs = "h"; }
   }
