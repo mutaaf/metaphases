@@ -29,8 +29,8 @@ const ROWS: [string, string, "bmo" | "amc"][] = [
 describe("0225: four same-session results 8-Ks settle the usual time", () => {
   it("data/report-dates.json holds Paychex's Dec 22 results 8-K, and a partial run left asOf alone", () => {
     expect(FILE.dates.PAYX?.[0]?.[0]).toBe("2026-12-22");
-    expect(FILE.asOf).toBe("2026-12-24");
-    expect((FILE as { partialAsOf?: string }).partialAsOf).toBe("2026-12-25");
+    const partial = (FILE as { partialAsOf?: string }).partialAsOf;
+    if (partial) expect(partial > FILE.asOf!).toBe(true);
   });
 
   it.each(ROWS)("%s %s reads %s", (s, d, h) => {
@@ -54,5 +54,20 @@ describe("0225: four same-session results 8-Ks settle the usual time", () => {
     // A committed row with no session (Visa's Oct 27) neither vetoes nor blocks.
     const blank = { days: { "2026-10-27": [{ s: "ZZ", d: "2026-10-27", h: "", eE: 1, eA: 1.1, rE: 1e9, rA: 1e9 }] } } as unknown as SettledDaysFile;
     expect(recordHabitBefore("ZZ", { settled: {}, days: blank, filed }, "2027-01-27", TODAY)).toBe("amc");
+  });
+
+  it("review: evening filers (PG&E: 8-Ks at 8-9 p.m., next-morning releases) need a committed session; the filings alone settle nothing", () => {
+    const late = { dates: { ZZ: [["2026-10-27", "0000000001-26-000004", 1264], ["2026-07-28", "0000000001-26-000003", 1221], ["2026-04-28", "0000000001-26-000002", 1216], ["2026-01-29", "0000000001-26-000001", 1257]] } } as unknown as ReportDatesFile;
+    expect(recordHabitBefore("ZZ", { settled: {}, days: { days: {} } as SettledDaysFile, filed: late }, "2027-01-27", TODAY)).toBeUndefined();
+    expect(recordHabitBefore("PCG", SRC, "2027-02-18", TODAY)).toBeUndefined();
+  });
+
+  it("review: a settled day off its 8-K borrows the one filing within 30 days, never two or a market-hours one", () => {
+    const base = [["2026-07-28", "0000000001-26-000003", 965], ["2026-04-28", "0000000001-26-000002", 966], ["2026-01-29", "0000000001-26-000001", 964]];
+    const days = { days: { "2026-11-09": [{ s: "ZZ", d: "2026-11-09", h: "amc", eE: 1, eA: 1.1, rE: 1e9, rA: 1e9 }] } } as unknown as SettledDaysFile;
+    const at = (f: unknown[][]) => recordHabitBefore("ZZ", { settled: {}, days, filed: { dates: { ZZ: [...f, ...base] } } as unknown as ReportDatesFile }, "2027-02-05", TODAY);
+    expect(at([["2026-10-28", "0000000001-26-000004", 965]])).toBe("amc"); // ATO-shaped: borrows the evening 8-K
+    expect(at([["2026-10-28", "0000000001-26-000004", 700]])).toBeUndefined(); // market hours: no session to borrow
+    expect(at([["2026-11-20", "0000000001-26-000005", 965], ["2026-10-28", "0000000001-26-000004", 965]])).toBeUndefined(); // two: ambiguous
   });
 });

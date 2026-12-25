@@ -198,7 +198,8 @@ const sortedDates = Object.fromEntries(Object.keys(dates).sort().map((k) => [k, 
 // Dec 22 results 8-K never landed, and the file looked fresh.
 const partial = !!(only || arg("limit"));
 const skippedAsOf = skippedFile.asOf;
-const fullAsOf = partial && datesFile.asOf ? datesFile.asOf : today;
+// Review: a first partial run (no full one on file) claims no sweep: `asOf` stays unset.
+const fullAsOf = partial ? datesFile.asOf : today;
 const partialAsOf = partial ? today : undefined;
 const outDates: ReportDatesFile = {
   _readme: "0206: each universe company's (and, 0223, each company-dated report's within 45 days ahead or 14 behind) last results 8-Ks (form 8-K, item 2.02), newest first, as [New York day, accession number, acceptance minute past New York midnight]. 0210: an 8-K accepted after 5:30 p.m. ET whose release is dated the next business day (EDGAR's filing date) and names a call or webcast before 9:30 a.m. ET that day is [filing date, accession, acceptance minute, \"bmo\"]: a before-the-open report on the filing date (PepsiCo, Danaher, Centene). Written by `npm run settle:habits` (scripts/settle-habits.ts) from EDGAR offline; EDGAR is never a runtime host. The sheet dates its reaction history from these only when Nasdaq's past dates fail and our own settled data (settled-sessions, settled-days) has nothing for that quarter (shared/pastDates.ts). Not every 2.02 filing is a results release (Tesla's deliveries): a quarter with two candidates stays undated unless the pattern repeats (0211: the earlier filing of each pair, in the other session, is the side one), and a company with a side filing every quarter keeps up to eight.",
@@ -212,6 +213,6 @@ if (!flag("dry")) {
   const body = Object.entries(sortedDates).map(([k, v]) => `    ${JSON.stringify(k)}: [${v.map((x) => JSON.stringify(x)).join(", ")}]`).join(",\n");
   // Review: a full run also forgets symbols that have left the universe.
   const sk = Object.fromEntries(Object.keys(skipped).filter((k) => !dates[k] && (only || k in universe || extra.has(k))).sort().map((k) => [k, skipped[k]]));
-  writeFileSync(SKIPPED, `${JSON.stringify({ _readme: "0221: universe symbols (and, 0223, company-dated reports within 45 days) `npm run settle:habits` found no results 8-Ks for, and why: foreign (6-K/20-F/40-F filer), no-cik (SEC's ticker map and shared/secCik.ts CIK_OVERRIDE both miss it), no-results-8k (a domestic CIK with no item 2.02 8-K in 400 days). Every no-cik and no-results-8k symbol needs a reason in shared/secCik.ts NO_RESULTS_8K, or a CIK fix (tests/unit/secCik0221.test.ts).", asOf: partial && skippedAsOf ? skippedAsOf : today, skipped: sk }, null, 2)}\n`);
-  writeFileSync(DATES, `{\n  "_readme": ${JSON.stringify(outDates._readme)},\n  "asOf": ${JSON.stringify(fullAsOf)},\n${partialAsOf ? `  "partialAsOf": ${JSON.stringify(partialAsOf)},\n` : ""}  "dates": {\n${body}\n  }\n}\n`);
+  writeFileSync(SKIPPED, `${JSON.stringify({ _readme: "0221: universe symbols (and, 0223, company-dated reports within 45 days) `npm run settle:habits` found no results 8-Ks for, and why: foreign (6-K/20-F/40-F filer), no-cik (SEC's ticker map and shared/secCik.ts CIK_OVERRIDE both miss it), no-results-8k (a domestic CIK with no item 2.02 8-K in 400 days). Every no-cik and no-results-8k symbol needs a reason in shared/secCik.ts NO_RESULTS_8K, or a CIK fix (tests/unit/secCik0221.test.ts).", ...((partial ? skippedAsOf : today) ? { asOf: partial ? skippedAsOf : today } : {}), skipped: sk }, null, 2)}\n`);
+  writeFileSync(DATES, `{\n  "_readme": ${JSON.stringify(outDates._readme)},\n${fullAsOf ? `  "asOf": ${JSON.stringify(fullAsOf)},\n` : ""}${partialAsOf ? `  "partialAsOf": ${JSON.stringify(partialAsOf)},\n` : ""}  "dates": {\n${body}\n  }\n}\n`);
 }

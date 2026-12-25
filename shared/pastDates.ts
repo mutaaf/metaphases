@@ -384,6 +384,8 @@ export function staleFeedDays(sym: string, rows: FeedQuarter[], src: Sources, to
 
 /** 0219: a record habit needs at least this many of the company's last four results days timed, all in one session. */
 export const RECORD_HABIT_MIN = 3;
+/** 0225 review: 8-Ks accepted from 5:30 p.m. ET may be next-morning releases (0210); the filings alone settle nothing. */
+const EVENING_FILING_MIN = 17 * 60 + 30;
 /** 0219: the newest results day must be the last quarter's report (as `filedHabitBefore`'s HABIT_REACH_DAYS). */
 const RECORD_REACH_DAYS = 135;
 /** 0219: only the last year's days count (four quarters and slack, as `filedHabitBefore`). */
@@ -408,7 +410,7 @@ export function recordHabitBefore(sym: string, src: Sources, date: string, today
   // folds into it) has no session of its own: it takes the session of the one results 8-K within SAME_REPORT_ACROSS_DAYS.
   const sessionOf = (d: PastDate): PastDate => {
     if (d.session || d.from !== "settled") return d;
-    const near = filed.filter((f) => Array.isArray(f) && typeof f[2] === "number" && Math.abs(dayNum(f[0]) - dayNum(d.date)) <= SAME_REPORT_ACROSS_DAYS);
+    const near = filed.filter((f) => Array.isArray(f) && typeof f[2] === "number" && f[0] < cut && Math.abs(dayNum(f[0]) - dayNum(d.date)) <= SAME_REPORT_ACROSS_DAYS);
     if (near.length !== 1) return d;
     const f = near[0];
     const session = f[3] === "bmo" || f[2] < 9 * 60 + 30 ? "bmo" as const : f[2] >= 16 * 60 ? "amc" as const : undefined;
@@ -435,6 +437,10 @@ export function recordHabitBefore(sym: string, src: Sources, date: string, today
   // filings alone settle it when they leave no room for doubt: four of four timed in one session, a quarter apart each
   // (REPORT_STEP.min to the into-Q4 cap), so the newest can't be a side filing beside a report and no report is missing.
   if (days.length < 4 || timed.length < 4) return undefined;
+  // Review: an 8-K accepted in the evening (17:30 ET on, 0210) may carry a release dated the next morning (PG&E files
+  // at 8–9 p.m., calls at 11 a.m.), and a filing's minute alone can't tell. Evening filers need a committed session of ours.
+  const minuteOf = (d: PastDate) => filed.find((f) => Array.isArray(f) && f[0] === d.date)?.[2];
+  if (days.some((d) => { const m = minuteOf(d); return typeof m !== "number" || m >= EVENING_FILING_MIN; })) return undefined;
   for (let i = 1; i < 4; i++) {
     const gap = dayNum(days[i - 1].date) - dayNum(days[i].date);
     if (gap < REPORT_STEP.min || gap > REPORT_STEP_INTO_Q4_MAX) return undefined;
