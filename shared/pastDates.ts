@@ -268,6 +268,19 @@ export function settledAnchor(sym: string, days: SettledDaysFile | null | undefi
   return best;
 }
 
+/**
+ * 0215: our own committed report on `day` (a `data/settled-days.json` row, `settledAnchor`) when it is the feed's newest
+ * quarter by the order join (`dateQuarters`), else null. Finnhub's `period` can't place an offset fiscal year's quarter in
+ * time (HD's Q3, out Nov 17, may read Nov 30), so a guard asking "is the feed's newest quarter the report on our newest
+ * day?" asks this instead. Labels a year apart (the calendar's HD "Q3 2027") are the same report only with the same actual.
+ */
+export function feedNewestOn(sym: string, rows: FeedQuarter[], src: Sources, today: string, day: string): CalendarAnchor | null {
+  const own = settledAnchor(sym, src.days, today);
+  if (!own || !ISO.test(day) || Math.abs(dayNum(own.date) - dayNum(day)) > SAME_REPORT_DAYS || !rows.length) return null;
+  const d = dateQuarters(sym, rows, src, today, { last: own })[0];
+  return d && Math.abs(dayNum(d.date) - dayNum(day)) <= SAME_REPORT_DAYS ? own : null;
+}
+
 /** 0216: the newest known day reports the feed's newest quarter when it falls this many days after that quarter's end
  *  (a 10-K may come ~90 days after the year end; a feed one report behind puts it 98+ days after the older quarter's end:
  *  the newer quarter's end, 91 days on, plus at least a week to report). */

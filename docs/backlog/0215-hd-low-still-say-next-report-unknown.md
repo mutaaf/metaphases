@@ -1,12 +1,12 @@
 ---
 id: 0215
 title: Home Depot and Lowe's still say "next report date isn't known yet" instead of "usually late February" (offset fiscal years defeat 0214's no-row path)
-status: ready
+status: shipped
 priority: P1
 size: M
 lens: data-quality
 created: 2026-12-22
-pr:
+pr: 437
 by: builder
 ---
 
@@ -33,3 +33,6 @@ Worker vitest in the shape of `tests/unit/filedCadence0214.test.ts`: HD with an 
 
 ## Out of scope
 RTX's "Report dates for Q3, Q2, Q1, Q4 unavailable" history note (the 0206 order join), which is a separate ticket if the critic confirms it.
+
+## Resolution (builder, 2026-12-25)
+Reproduced offline: with no feed row, HD/LOW read "isn't known yet" exactly when `stock/earnings` puts the newest quarter's `period` after the report day (both guards refuse). With a period before it (Oct 31) the 0214 path already worked, so production's period must be the late one. The no-row path and `fileBehind` now ask `feedNewestOn` (shared/pastDates.ts): is the feed's newest quarter our committed settled report on that day, by `dateQuarters`' order join (labels a year apart need the same actual)? Then the next quarter follows it, never placed by `period`. Review: it is named in the feed's own labels (HD "Q4 2026") so Nasdaq's quarter-end month still counts; a settled report the feed's newest quarter isn't (a feed a report behind) keeps the path quiet; and `next.feedless` lets the sheet say "Our data feed has no date for it yet" instead of "skips ahead". No settled row: unchanged. Tests: `tests/unit/offsetFiscal0215.test.ts`.
