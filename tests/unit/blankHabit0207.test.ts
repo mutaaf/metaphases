@@ -4,6 +4,8 @@ import { applyFiledHabit } from "../../shared/settledSessions";
 import { eventProjected } from "../../shared/projected";
 import SETTLED from "../../data/settled-sessions.json" with { type: "json" };
 import type { EarningsEvent } from "../../shared/types";
+import { statedSession } from "../../src/lib/sessionText";
+import { weekContext } from "../../src/lib/aiContext";
 
 // 0207: rows the feed gives no time at all (AAPL, MSFT, MCK, CSCO; COR, CAH, DIS, PFGC) read "Time TBD" though every
 // recent results 8-K settles the session. They take the filed habit as the usual time (`hs: "h"`), marked `hb` so the
@@ -130,6 +132,17 @@ describe("0207: applyFiledHabit and eventProjected with the blank-feed mark", ()
     expect(held.hb).toBeUndefined();
     expect(diff.h).toBe("");
     expect(dated.hb).toBeUndefined();
+  });
+  it("leaves the report day itself alone: a habit never decides when results are due", () => {
+    const [d] = applyFiledHabit([row("AAPL", TODAY)], SETTLED as any, TODAY);
+    expect(d.h).toBe("");
+    expect(d.hb).toBeUndefined();
+  });
+  it("plain-text surfaces (Today, Kids, the week brief, the AI) state no session for a filled row", () => {
+    const [a] = applyFiledHabit([row("AAPL", "2027-01-27")], SETTLED as any, TODAY);
+    expect(statedSession(a)).toBe("");
+    expect(statedSession({ h: "amc" })).toBe("amc");
+    expect(weekContext([a], null, "2027-01-25", "2027-01-29", TODAY).events[0].h).toBe("");
   });
   it("the mark keeps a date inside the confirm horizon projected; a timed feed row there isn't", () => {
     expect(eventProjected({ d: "2027-01-05", h: "amc", hb: 1 }, TODAY)).toBe(true);

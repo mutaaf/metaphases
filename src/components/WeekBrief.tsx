@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { statedSession } from "../lib/sessionText";
 import type { CalendarResponse, MacroResponse } from "../../shared/types";
 import { buildBrief } from "../lib/brief";
 import { GONE_WEEK_COPY, goneDaysOf } from "../../shared/feedHorizon";
@@ -93,7 +94,7 @@ export function WeekBrief({ week, current, cal, calLoading, calError, macro, mac
                       {t.c
                         // 0064: projected onto a market holiday, so no day or session is stated.
                         ? <span className="brief-when-co muted small" data-testid="brief-unconfirmed" title={`Our data feed projects ${t.c}, when markets are closed`}>Date not confirmed <Phase h="" size={12} projected /></span>
-                        : <span className="brief-when-co"><Day d={t.d} /><Phase h={t.h} size={12} /></span>}
+                        : <span className="brief-when-co"><Day d={t.d} /><Phase h={statedSession(t)} size={12} /></span>}
                       <span className="eyebrow brief-mc" title="Market value">{mcap(t.mc)}</span>
                     </button>
                   </li>
