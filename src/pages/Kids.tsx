@@ -3,6 +3,7 @@
 // Safety promises (AGENTS.md): no real money, nothing to buy, no ads, no accounts, no data leaves
 // the device, no links out of kids mode, free AI only with the kid-safe prompt.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { statedSession } from "../lib/sessionText";
 import type { EarningsEvent, Session } from "../../shared/types";
 import {
   badgesFor, BADGES, basketTip, biggestMover, buyPretend, evenSplit, expectLine, holdingChange, KID_BY_SYMBOL, KID_COMPANIES, kidWhen,
@@ -137,7 +138,7 @@ type KidStory =
 function ReportStory({ e, co, today }: { e: EarningsEvent; co: KidCo; today: string }) {
   const { data } = useTicker(e.s);
   const last = data?.history.find((h) => h.move != null)?.move ?? null;
-  const read = `${co.nick} ${co.hook}. It shares its report card ${kidWhen(e.d, e.h, today)}. ${expectLine(e.eE)} ${data ? lastTimeLine(last) : ""}`;
+  const read = `${co.nick} ${co.hook}. It shares its report card ${kidWhen(e.d, statedSession(e), today)}. ${expectLine(e.eE)} ${data ? lastTimeLine(last) : ""}`;
   return (
     <>
       <span className="k-eyebrow">Report card day!</span>
@@ -145,7 +146,7 @@ function ReportStory({ e, co, today }: { e: EarningsEvent; co: KidCo; today: str
         <span className="k-co-emoji" aria-hidden>{co.emoji}</span>
         <div><h2>{co.nick}</h2><p>{co.hook}.</p></div>
       </div>
-      <p className="k-when"><MoonPhase phase={e.h === "dmh" ? 4 : e.h === "bmo" ? 1 : e.h === "amc" ? 3 : 0} size={30} /><span>Shares its report card <b>{kidWhen(e.d, e.h, today)}</b>.</span></p>
+      <p className="k-when"><MoonPhase phase={statedSession(e) === "dmh" ? 4 : statedSession(e) === "bmo" ? 1 : statedSession(e) === "amc" ? 3 : 0} size={30} /><span>Shares its report card <b>{kidWhen(e.d, statedSession(e), today)}</b>.</span></p>
       <p className="k-line">{expectLine(e.eE)}</p>
       <p className="k-line k-last">{data ? lastTimeLine(last) : <Skeleton w="80%" h={18} />}</p>
       <div className="k-card-actions">
@@ -400,7 +401,7 @@ function Reveal({ g, e }: { g: { s: string; d: string; pick: Pick; price?: "up" 
         <b>{co.nick}</b>
         <span className="k-small">You guessed <b>{g.pick === "beat" ? "BEAT 👍" : "MISS 👎"}</b>{g.price ? ` and price ${g.price === "up" ? "UP ⬆️" : "DOWN ⬇️"}` : ""}.</span>
         {!shown ? (
-          res === "pending" ? <span className="k-small">⏳ Waiting for the report card {kidWhen(g.d, e.h, todayISO())}.</span>
+          res === "pending" ? <span className="k-small">⏳ Waiting for the report card {kidWhen(g.d, statedSession(e), todayISO())}.</span>
             : res === "unknown" ? <span className="k-small">This report card didn't have a grown-up guess, so nobody wins this one.</span>
             : <button className="k-btn k-btn-primary" onClick={reveal}>The report card is out! Reveal 🎁</button>
         ) : (
@@ -461,7 +462,7 @@ function GuessPage() {
                 <li key={key(e)} className="k-up">
                   <div className="k-up-head">
                     <span className="k-co-emoji" aria-hidden>{co.emoji}</span>
-                    <div><b>{co.nick}</b><span className="k-small">{co.hook} · report card {kidWhen(e.d, e.h as Session, today)}</span></div>
+                    <div><b>{co.nick}</b><span className="k-small">{co.hook} · report card {kidWhen(e.d, statedSession(e as EarningsEvent), today)}</span></div>
                   </div>
                   <p className="k-small">{expectLine(e.eE)}</p>
                   <div className="k-price-pick" role="group" aria-label={`Bonus: will ${co.nick}'s price go up or down?`}>
@@ -879,7 +880,7 @@ function AskPage() {
     for (const e of upcoming) if (!nextBy.has(e.s)) nextBy.set(e.s, e);
     const context = {
       weather: w ? `${w.title}: ${w.line}` : undefined,
-      companies: KID_COMPANIES.map((k) => ({ s: k.s, nick: k.nick, hook: k.hook, when: nextBy.get(k.s) ? kidWhen(nextBy.get(k.s)!.d, nextBy.get(k.s)!.h, today) : undefined })),
+      companies: KID_COMPANIES.map((k) => ({ s: k.s, nick: k.nick, hook: k.hook, when: nextBy.get(k.s) ? kidWhen(nextBy.get(k.s)!.d, statedSession(nextBy.get(k.s)!), today) : undefined })),
     };
     try {
       let out = "";
