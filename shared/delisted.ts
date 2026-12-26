@@ -7,11 +7,21 @@ import { tradingDaysSince } from "./pending";
 import type { TickerResponse } from "./types";
 
 /** A symbol that stopped trading. `day`: the stop day (the merger's 8-K for an acquisition, else the Form 25 or 15). */
-export interface Gone { day: string; form: string; reason: "acquired" | "delisted" | "deregistered" }
+export interface Gone { day: string; form: string; reason: "acquired" | "delisted" | "deregistered"; name?: string }
 /** A symbol whose company now files (and trades) under another ticker (ZI → GTM). */
-export interface Renamed { renamed: string }
+export interface Renamed { renamed: string; name?: string }
 export type DelistedEntry = Gone | Renamed;
 export interface DelistedFile { _readme?: string; asOf: string; symbols: Record<string, DelistedEntry> }
+
+/** 0228: the company's name as the universe had it when the entry was written. The weekly refresh drops a gone company
+ *  from data/universe.json, so its lines can't take the name from there. */
+export const delistedName = (file: DelistedFile, sym: string): string | undefined => file.symbols[sym]?.name;
+
+/** 0228: the entries a full `settle:delisted` run keeps as they are: symbols that already left the universe (it only
+ *  re-reads universe symbols, and would otherwise forget AES and TECH a week after the refresh drops them). */
+export function keepDropped(old: DelistedFile["symbols"], universe: ReadonlySet<string>): DelistedFile["symbols"] {
+  return Object.fromEntries(Object.entries(old).filter(([s]) => !universe.has(s)));
+}
 
 /** Tickers SEC's map no longer lists, so their filer can't be found by ticker: the CIKs the 0224 sweep reads. */
 export const GONE_CIK: Record<string, number> = { CFLT: 1699838, ROKU: 1428439, AES: 874761, LAZR: 1758057, ZI: 1794515 };

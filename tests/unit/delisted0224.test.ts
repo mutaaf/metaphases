@@ -65,7 +65,7 @@ describe("0224: which symbols left the market, from EDGAR", () => {
   });
   it("the committed file names the four the critic found, and the rename", () => {
     for (const s of ["CFLT", "TECH", "ROKU", "AES"]) expect(FILE.symbols[s], s).toHaveProperty("day");
-    expect(FILE.symbols.ZI).toEqual({ renamed: "GTM" });
+    expect(FILE.symbols.ZI).toEqual({ renamed: "GTM", name: "ZoomInfo Intermediate Inc" });
     for (const s of ["KO", "OKE", "PG", "IBM", "VZ"]) expect(FILE.symbols[s], s).toBeUndefined();
   });
 });
