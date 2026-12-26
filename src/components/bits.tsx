@@ -19,10 +19,12 @@ export function Mark({ size = 22 }: { size?: number }) {
 /** Report timing as a moon phase: waxing = before open, full = during hours, waning = after close. */
 /** `projected` (0007): the feed's guess, not the company's date: a dashed rim, the phase drawn faintly. */
 // `decorative`: inside a control whose own name already says the session (0005: label in name).
-export function Phase({ h, size = 12, projected, decorative }: { h: Session; size?: number; projected?: boolean; decorative?: boolean }) {
+// `usual` (0212): the company named no time; this is when it usually reports (its habit), never its word.
+export function Phase({ h, size = 12, projected, decorative, usual }: { h: Session; size?: number; projected?: boolean; decorative?: boolean; usual?: boolean }) {
   const r = 5.2;
+  const label = `${PHASE_LABEL[h]}${usual && h ? ", usual time (not announced)" : ""}${projected ? ", date not confirmed" : ""}`;
   return (
-    <svg width={size} height={size} viewBox="0 0 12 12" className={`phase phase-${h || "tbd"}${projected ? " phase-projected" : ""}`} aria-label={decorative ? undefined : projected ? `${PHASE_LABEL[h]}, date not confirmed` : PHASE_LABEL[h]} aria-hidden={decorative || undefined}>
+    <svg width={size} height={size} viewBox="0 0 12 12" className={`phase phase-${h || "tbd"}${projected ? " phase-projected" : ""}${usual && h ? " phase-usual" : ""}`} aria-label={decorative ? undefined : label} aria-hidden={decorative || undefined}>
       {h === "" ? (
         <circle cx="6" cy="6" r={r} fill="none" stroke="currentColor" strokeWidth="1.2" strokeDasharray="1.6 1.4" />
       ) : (

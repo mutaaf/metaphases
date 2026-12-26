@@ -104,6 +104,8 @@ button.chip:hover { border-color: var(--ink); }
 .tbtn-star { position: absolute; bottom: -3px; left: -3px; width: 9px; height: 9px; background: var(--wd3); border: 2px solid var(--paper); border-radius: 50%; }
 .phase { color: var(--accent); flex-shrink: 0; }
 .phase-tbd { color: var(--muted); }
+/* 0212: the company named no time; this is its habit. The rim stays solid, the phase drawn lighter. */
+.phase-usual path { opacity: .55; }
 
 /* week view */
 .grid.week .wcol { min-height: 520px; padding: 14px 12px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }

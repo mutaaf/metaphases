@@ -17,7 +17,7 @@ import { quoteDay } from "../../shared/delisted";
 import { track } from "../lib/insights";
 import { isDated } from "../../shared/pending";
 import { figuresLate, historyTone, justResult, NOT_GRADED_WHY, recordHead, recordShort, surpriseCell } from "../../shared/reported";
-import { nextTimeContested, shownSession } from "../../shared/contestedTime";
+import { glyphSession, nextTimeContested, shownSession } from "../../shared/contestedTime";
 import { Bar, GradeBadge, Icon, Notice, Phase, PHASE_LABEL, share, Skeleton, Spark, Term, Tile } from "./bits";
 import { sessionText } from "../lib/sessionText";
 import { basisFootnote, noBarFootnote, surpriseWords, unprintedNotes } from "../../shared/basisWords";
@@ -238,7 +238,7 @@ export function TickerSheet({ symbol, onClose }: { symbol: string; onClose: () =
 
             {data.next && (
               <section className="next-card">
-                <div className="nc-phase"><Phase h={shownSession(data.next)} size={44} projected={proj || !!data.next.feedDay} /></div>
+                <div className="nc-phase"><Phase {...glyphSession(data.next)} size={44} projected={proj || !!data.next.feedDay} /></div>
                 <div>
                   <span className="eyebrow">{due || checking ? "This report" : "Next report"} · {quarterLabel(data.next.quarter, data.next.periodEnd)}</span>
                   <h3>{checking ? "Date being checked" : data.next.undated ? "Date not found yet" : data.next.closed || data.next.overdue || dayContested ? "Date not confirmed" : proj ? `Around ${dayTogether(fmtLong(data.next.date))}` : dayTogether(fmtLong(data.next.date))}</h3>
