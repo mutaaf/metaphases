@@ -1,12 +1,12 @@
 ---
 id: 0222
 title: Company-dated reports outside the universe (RPM, CAG, MSM, KBH) get no feed-actual fallback, so they wait for Nasdaq or a hand-settled entry
-status: ready
+status: shipped
 priority: P1
 size: M
 lens: data-quality
 created: 2026-12-24
-pr:
+pr: 445
 by: builder
 ---
 
