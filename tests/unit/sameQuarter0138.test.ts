@@ -139,8 +139,10 @@ describe("0138 through the worker", () => {
     expect(r.next == null || r.next.date > "2027-01-15").toBe(true);
     expect(r.history[0]).toMatchObject({ date: "2026-12-01" });
     // Live after #257: the override made Dec 1 the sheet's last report and Nasdaq's $1.03 → $0.86 read as a −16.5% miss.
-    // The release headlines non-GAAP $1.36 (the override's `basis: "differs"`), so the pair is never graded.
-    expect(r.history[0]).toMatchObject({ basis: "differs", surprisePct: null });
+    // The release headlines non-GAAP $1.36 (the override's `basis: "differs"`), so Nasdaq's pair is never graded.
+    // 0229: the report is settled from the 8-K, so the sheet reads $1.36 against the feed's $1.3129, never $0.86.
+    expect(r.history[0]).toMatchObject({ epsA: 1.36, epsE: 1.3129 });
+    expect(JSON.stringify(r.history)).not.toMatch(/0\.86\b/);
     expect(JSON.stringify(r.read ?? "")).not.toMatch(/Dec(ember)? 2/);
     const html = await (await get("/t/CRDO")).text();
     expect(html).not.toMatch(/reports Wed, Dec 2/);
@@ -155,7 +157,9 @@ describe("0138 through the worker", () => {
       expect(rows.some((e: any) => e.d === "2026-12-02")).toBe(false);
       if (from <= "2026-12-01") {
         expect(rows).toHaveLength(1);
-        expect(rows[0]).toMatchObject({ d: "2026-12-01", h: "amc", o: FILE.CRDO.source, ob: 1 });
+        // 0229: settled from the 8-K: $1.36 against $1.3129 with the release's revenue, not Nasdaq's off-basis $0.86 (`ob`).
+        expect(rows[0]).toMatchObject({ d: "2026-12-01", h: "amc", o: FILE.CRDO.source, eA: 1.36, eE: 1.3129, rA: 540189000 });
+        expect(rows[0].ob).toBeUndefined();
       }
     });
   }
