@@ -63,7 +63,7 @@ import { INSIGHTS_TAG, isKidsPath } from "../shared/insights";
 import { borrowHistory, CALENDAR_NEXT, isDegraded, sheetTtl, staleUsable, standIn, SHEET_DEGRADED_TTL, SHEET_STALE_TTL, SHEET_TTL, type StaleSheet } from "../shared/sheetCache";
 import { feedGoneDays, goneWarning, isGoneWarning, mustHaveRows } from "../shared/feedHorizon";
 import { nasdaqFillRows, nasdaqListsDay } from "../shared/nasdaqFill";
-import { FEED_ACTUAL_MAX, feedListTtl, feedQuarterFor, wantsFeedActual, withFeedActual } from "../shared/feedActual";
+import { FEED_ACTUAL_MAX, feedListTtl, feedQuarterFor, knownDollars, wantsFeedActual, withFeedActual } from "../shared/feedActual";
 import settledDaysFile from "../data/settled-days.json" with { type: "json" };
 import reportDatesFile from "../data/report-dates.json" with { type: "json" };
 import { dateQuarters, feedNewestOn, filedAnchor, recordHabitBefore, settledAnchor, staleFeedDays, type ReportDatesFile } from "../shared/pastDates";
@@ -636,8 +636,9 @@ async function feedActuals(events: EarningsEvent[], today: string, env: Env, ctx
 const feedListTtlFor = (s: string, today: string) => feedListTtl(activeOverrides(OVERRIDES, today)[s]?.date, today, prevTradingDay(today));
 /** The trading day before `d` (weekends and NYSE holidays skipped). */
 const prevTradingDay = (d: string) => { let p = addDays(d, -1); while (!tradingDay(p)) p = addDays(p, -1); return p; };
-/** 0201: a company whose feed figures are known to be dollars: in the universe, with dollar estimates. */
-const feedDollars = (s: string) => s in U && isUsd(U[s].ec ?? "USD");
+/** 0201: a company whose feed figures are known to be dollars: in the universe, with dollar estimates. 0222: or, outside
+ *  it, a domestic filer with committed results 8-Ks (RPM, CAG, MSM: `knownDollars`). */
+const feedDollars = (s: string) => knownDollars(s, U, REPORT_DATES.dates as Record<string, unknown[] | undefined>, isUsd);
 /** 0129: Nasdaq itself answered with a failure (an error status, a body that isn't JSON), as opposed
  *  to a read that never reached it (the invocation's subrequests spent, a timeout): only the latter is worth a retry. */
 const nasdaqAnswered = (err: unknown) => err instanceof SyntaxError || /^api\.nasdaq\.com \d{3}$/.test(String((err as Error)?.message ?? ""));

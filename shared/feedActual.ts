@@ -31,6 +31,18 @@ export function wantsFeedActual(e: Row, today: string, dollars: (s: string) => b
 }
 const reportOut = (e: Row, today: string, nowMin?: number) => e.d < today || (e.d === today && nowMin != null && sessionPassed(e.h ?? "", nowMin));
 
+/**
+ * 0222: whether a company's feed figures are known to be dollars. In the universe: its estimate currency (as 0201). Outside
+ * it (RPM, CAG, MSM, KBH: company-dated, untracked): the company files results 8-Ks (item 2.02) with the SEC, committed in
+ * `data/report-dates.json` by `settle:habits`. Only domestic filers file 8-Ks (foreign issuers file 6-Ks: GOTU, BABA,
+ * TSM), and none of the universe's non-dollar companies has a single 8-K day there. An untracked company with no such
+ * day stays unknown, so its feed figure is never shown (0139).
+ */
+export function knownDollars(s: string, universe: Record<string, { ec?: string }>, filed: Record<string, unknown[] | undefined>, isUsd: (c: string) => boolean): boolean {
+  if (s in universe) return isUsd(universe[s].ec ?? "USD");
+  return Array.isArray(filed[s]) && filed[s]!.length > 0;
+}
+
 /** 0217: the feed's quarterly list is read fresh (15 min, not 6 h) from a company-dated report's day to the trading day
  *  after it, so a figure the feed posts on the report day isn't hidden behind a copy fetched before the print. */
 export const FEED_LIST_TTL = 21600;
