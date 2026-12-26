@@ -180,3 +180,32 @@ export function settledDayPair(file: SettledDaysFile | null | undefined, sym: st
   if (actualCurrency(sym, row, "USD") !== undefined) return null;
   return { eE: row.eE, eA: row.eA };
 }
+
+/**
+ * 0229: committed days that still hold Nasdaq's off-basis pair (`pr: "n"` with `ob`) for a report no entry in
+ * `data/settled-figures.json` settles. 0138 carried Nasdaq's pair onto Credo's Dec 1 row ($0.86 against $1.03, figures
+ * the release never prints, no revenue); the sheet moved to the feed's pair ($1.36 against $1.3129, the 8-K's figure),
+ * the calendar didn't, so one report told two stories. Such a row must be settled from the release. `hasFigure` says
+ * whether the figures file settles `sym` on `day`. Returns "SYM day" for each one.
+ */
+export function unsettledOffBasisDays(file: SettledDaysFile, hasFigure: (sym: string, day: string) => boolean): string[] {
+  const out: string[] = [];
+  for (const [day, rows] of Object.entries(file.days ?? {})) for (const r of rows) if (r.pr === "n" && r.ob && !hasFigure(r.s, day)) out.push(`${r.s} ${day}`);
+  return out.sort();
+}
+
+/**
+ * 0229: the calendar's settled actual against the sheet's history actual for the same report, more than a cent apart
+ * (0227's sweep, read both ways). A row tagged with another currency (`ac`, VinFast's dong) is a known difference, not a
+ * disagreement. Returns "SYM day: calendar X · sheet Y" for each one.
+ */
+export function calendarSheetGaps(rows: readonly Pick<EarningsEvent, "s" | "d" | "eA" | "ac">[], sheet: readonly { s: string; date: string; epsA: number | null }[]): string[] {
+  const out: string[] = [];
+  for (const r of rows) {
+    if (typeof r.eA !== "number" || r.ac !== undefined) continue;
+    const h = sheet.find((x) => x.s === r.s && x.date === r.d);
+    if (!h || typeof h.epsA !== "number") continue;
+    if (Math.abs(r.eA - h.epsA) > 0.01 + 1e-9) out.push(`${r.s} ${r.d}: calendar ${r.eA} · sheet ${h.epsA}`);
+  }
+  return out;
+}

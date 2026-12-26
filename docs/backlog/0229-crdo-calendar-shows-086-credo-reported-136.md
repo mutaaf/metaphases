@@ -1,7 +1,7 @@
 ---
 id: 0229
 title: Credo's Dec 1 calendar row shows $0.86 against $1.03 with no revenue; Credo reported $1.36 non-GAAP on $540.2M, and the sheet already says $1.36
-status: ready
+status: shipped
 priority: P0
 size: S
 lens: data-quality
