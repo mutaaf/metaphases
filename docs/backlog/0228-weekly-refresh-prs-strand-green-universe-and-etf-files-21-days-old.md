@@ -1,7 +1,7 @@
 ---
 id: 0228
 title: Land the stranded weekly data-refresh PRs (#401, #347) so universe and ETF holdings stop reading 21 days old
-status: ready
+status: in-progress
 priority: P1
 size: S
 lens: tech-health
