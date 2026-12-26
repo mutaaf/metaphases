@@ -9,7 +9,7 @@ import { PageHero } from "../components/Hero";
 import { IcsButtons } from "../components/Depth";
 import { PopularChips } from "../components/PopularChips";
 import { isDated } from "../../shared/pending";
-import { shownSession } from "../../shared/contestedTime";
+import { glyphSession } from "../../shared/contestedTime";
 import { parseWatchShare, WATCH_SHARE_MAX, watchSharePath } from "../../shared/watchShare";
 
 
@@ -26,7 +26,7 @@ function WatchRow({ s, buy, note, shared }: { s: string; buy?: number; note?: st
       <span className="wl-id"><b>{s}</b><span className="muted">{data?.profile?.name ?? nameOf(s)}</span>{note && <span className="wl-note">“{note}”</span>}</span>
       <span className="wl-next">
         {loading && !data ? <Skeleton w={90} /> : data?.justReported ? <span className="muted small">Reported {data.justReported.date === today ? "today" : fmtShort(data.justReported.date)}</span> : data?.next?.status === "results-pending" ? <span className="muted small">Results expected, none in yet</span> : data?.next?.status === "checking" ? <span className="muted small">Date being checked</span> : data?.next?.undated ? <span className="muted small">Date not found yet</span> : data?.next?.closed || data?.next?.overdue ? <span className="muted small">Date not confirmed</span> : data?.next ? (
-          <><Phase h={shownSession(data.next)} size={14} projected={(!!data.next.projected && !data.next.nasdaq) || !!data.next.feedDay} /> <span><b>{data.next.projected && !data.next.nasdaq ? "~" : ""}{fmtShort(data.next.date)}</b><span className="eyebrow">{n === 0 ? "today" : `in ${n}d`}</span></span></>
+          (() => { const g = glyphSession(data.next); return <><Phase h={g.h} usual={g.usual} size={14} projected={(!!data.next.projected && !data.next.nasdaq) || !!data.next.feedDay} /> <span><b>{data.next.projected && !data.next.nasdaq ? "~" : ""}{fmtShort(data.next.date)}</b><span className="eyebrow">{n === 0 ? "today" : `in ${n}d`}{g.usual ? " · usual time" : ""}</span></span></>; })()
         ) : <span className="muted small">No date yet</span>}
       </span>
       <span className="wl-num"><span className="eyebrow">Price</span>{data?.quote ? `$${data.quote.price.toFixed(2)}` : "—"}</span>

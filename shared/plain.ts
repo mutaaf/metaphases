@@ -121,11 +121,15 @@ export function whatTheyDo(name: string, industry?: string | null, symbol?: stri
 
 const SESSION_WORDS: Record<Session, string> = { bmo: "before the market opens", amc: "after the market closes", dmh: "during market hours", "": "(time not confirmed yet)" };
 
+/** The day alone: "today", "tomorrow", "Thursday", "on Nov 17". */
+export function dayPlain(date: string, today: string): string {
+  const n = daysBetween(today, date);
+  return n === 0 ? "today" : n === 1 ? "tomorrow" : n > 1 && n < 7 ? parse(date).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" }) : `on ${parse(date).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}`;
+}
+
 /** "tomorrow after the market closes", "Thursday before the market opens", "on Nov 17 …". */
 export function whenPlain(date: string, session: Session, today: string): string {
-  const n = daysBetween(today, date);
-  const day = n === 0 ? "today" : n === 1 ? "tomorrow" : n > 1 && n < 7 ? parse(date).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" }) : `on ${parse(date).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}`;
-  return `${day} ${SESSION_WORDS[session]}`;
+  return `${dayPlain(date, today)} ${SESSION_WORDS[session]}`;
 }
 
 /** Market Mood in one sentence a non-investor understands. */

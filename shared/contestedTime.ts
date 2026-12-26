@@ -12,7 +12,7 @@ export const eventTimeContested = (e: Pick<EarningsEvent, "d" | "h" | "x" | "xd"
 export const settleContested = <E extends EarningsEvent>(e: E): E =>
   eventTimeContested(e) ? { ...e, h: "" as Session, fh: e.h } : e;
 
-type Next = { date: string; session: Session; confirmed?: string; nasdaq?: { date: string; session: Session } } | null | undefined;
+type Next = { date: string; session: Session; confirmed?: string; nasdaq?: { date: string; session: Session }; usual?: "bmo" | "amc"; projected?: true; feedDay?: string; closed?: string; overdue?: true; undated?: true; status?: string } | null | undefined;
 
 /** The sheet's next report: same date, both feeds name a session, and they differ. */
 export const nextTimeContested = (n: Next): boolean =>
@@ -20,6 +20,19 @@ export const nextTimeContested = (n: Next): boolean =>
 
 /** The session to headline for the next report ("" when the two calendars contest it). */
 export const shownSession = (n: Next): Session => (!n ? "" : nextTimeContested(n) ? "" : n.session);
+
+/**
+ * 0212: the glyph to draw for the next report. With no stated session but a settled habit (`usual`, 0091), the
+ * phone surfaces draw the usual time, as the calendar tile does (0189), flagged `usual` so it's never shown as
+ * the company's word. A contested time stays Time TBD.
+ */
+export const glyphSession = (n: Next): { h: Session; usual: boolean } => {
+  const h = shownSession(n);
+  // Defensive: the worker never sends `usual` with these, but a stale cached body must not draw a habit beside
+  // "date not confirmed" or "being checked".
+  if (h || !n || n.session || nextTimeContested(n) || !n.usual || n.projected || n.feedDay || n.closed || n.overdue || n.undated || n.status) return { h, usual: false };
+  return { h: n.usual, usual: true };
+};
 
 /** 0114 bounce 1: rows on unchecked days whose session is the feed's alone read Time TBD (`hu`), the feed's in `fh`. */
 export function holdUnchecked<E extends EarningsEvent>(events: E[], days: Set<string>): E[] {

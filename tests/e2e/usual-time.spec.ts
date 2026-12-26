@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 
 // 0091: a company date with no announced session, where the stock's own past moves settle the company's habit
 // (`next.usual`, worker side in usualTime.test.ts), reads "Time not announced · usually after the close", never a bare
-// "After close", and shows the notice's call time. Without a settled habit it stays "Time TBD". The glyph stays TBD.
+// "After close", and shows the notice's call time. Without a settled habit it stays "Time TBD". 0212: the glyph draws the
+// habit marked as usual (lighter phase, "usual time (not announced)"), as the calendar tile does; no habit stays TBD.
 const fx = (n: string) => readFileSync(new URL(`../fixtures/${n}`, import.meta.url), "utf8");
 
 const sheetFor = (sym: string, next: Record<string, unknown>) => async (r: import("@playwright/test").Route) => {
@@ -21,7 +22,8 @@ test("a habit the moves settle reads as a habit, with the company's call time; n
   await expect(card.getByTestId("nc-session")).toContainText("Time not announced · usually after the close");
   await expect(card.getByTestId("nc-session")).not.toContainText("After close");
   await expect(card.getByTestId("nc-call")).toHaveText("Earnings call 3:30 p.m. CT, per the company's notice");
-  await expect(card.locator(".nc-phase .phase")).toHaveClass(/phase-tbd/);
+  await expect(card.locator(".nc-phase .phase")).toHaveClass(/phase-amc.*phase-usual/);
+  await expect(card.locator(".nc-phase .phase")).toHaveAttribute("aria-label", "After close, usual time (not announced)");
   // Its own line, never run on after "in N days".
   const [sess, call] = await Promise.all([card.getByTestId("nc-session").boundingBox(), card.getByTestId("nc-call").boundingBox()]);
   expect(call!.y).toBeGreaterThanOrEqual(sess!.y + sess!.height - 1);
@@ -32,6 +34,7 @@ test("a habit the moves settle reads as a habit, with the company's call time; n
   await expect(page.locator(".next-card").getByTestId("nc-session")).toContainText("Time TBD");
   await expect(page.locator(".next-card").getByTestId("nc-session")).not.toContainText("usually");
   await expect(page.locator(".next-card").getByTestId("nc-call")).toHaveText("Earnings call 2 p.m. PT, per the company's notice");
+  await expect(page.locator(".next-card .nc-phase .phase")).toHaveClass(/phase-tbd/);
 });
 
 // 0108: a call time outside market hours settles the session, so the sheet says "After close" once, with the call
