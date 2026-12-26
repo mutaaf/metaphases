@@ -3,7 +3,7 @@ import worker from "../../worker/index";
 import universeFile from "../../data/universe.json" with { type: "json" };
 import reportDatesFile from "../../data/report-dates.json" with { type: "json" };
 import overridesFile from "../../data/date-overrides.json" with { type: "json" };
-import { knownDollars, wantsFeedActual } from "../../shared/feedActual";
+import { knownDollars, profileUsd, wantsFeedActual } from "../../shared/feedActual";
 import { isUsd } from "../../shared/currency";
 
 // 0222: 0217's same-day fallback (the feed's `/stock/earnings` actual) ran only for universe companies with dollar
@@ -16,6 +16,14 @@ const U = universeFile as unknown as Record<string, { ec?: string }>;
 const FILED = (reportDatesFile as any).dates as Record<string, unknown[] | undefined>;
 const OVR = overridesFile as unknown as Record<string, any>;
 const dollars = (s: string) => knownDollars(s, U, FILED, isUsd);
+
+describe("0222 profileUsd", () => {
+  it("only a profile whose estimate currency is USD counts", () => {
+    expect(profileUsd({ estimateCurrency: "USD" })).toBe(true);
+    expect(profileUsd({ estimateCurrency: " usd " })).toBe(true);
+    for (const p of [{ estimateCurrency: "CAD" }, { estimateCurrency: "" }, {}, null, undefined, { estimateCurrency: 1 }]) expect(profileUsd(p as any), JSON.stringify(p)).toBe(false);
+  });
+});
 
 describe("0222 knownDollars", () => {
   it("the January company-dated reporters outside the universe are known dollar filers", () => {
@@ -58,6 +66,8 @@ let waits: Promise<unknown>[] = [];
 const ctx = { waitUntil: (p: Promise<unknown>) => { waits.push(p); }, passThroughOnException() {} } as any;
 const rpmQ = (period: string, quarter: number, year: number, actual: number, estimate: number) => ({ period, quarter, year, actual, estimate, symbol: "RPM" });
 let stockEarnings: any[] = [];
+let profile: any = null;
+let profileStatus = 200;
 let savedFiled: unknown[] | undefined;
 
 describe("0222 through the worker: RPM (untracked, company-dated Jan 5 before the open) at 11:00 ET", () => {
@@ -67,6 +77,8 @@ describe("0222 through the worker: RPM (untracked, company-dated Jan 5 before th
     vi.setSystemTime(new Date("2027-01-05T16:00:00Z")); // 11:00 ET
     (globalThis as any).caches = { default: new MemCache() };
     savedFiled = FILED.RPM;
+    profile = { name: "RPM International Inc.", currency: "USD", estimateCurrency: "USD", country: "US" };
+    profileStatus = 200;
     stockEarnings = [rpmQ("2026-08-31", 1, 2027, 1.98, 1.95)];
     vi.stubGlobal("fetch", vi.fn(async (u: string) => {
       const url = new URL(u);
@@ -82,7 +94,7 @@ describe("0222 through the worker: RPM (untracked, company-dated Jan 5 before th
         return new Response(JSON.stringify({ earningsCalendar: [] }));
       }
       if (url.pathname.endsWith("/stock/earnings")) return new Response(JSON.stringify(stockEarnings));
-      if (url.pathname.endsWith("/stock/profile2")) return new Response(JSON.stringify({ name: "RPM International Inc.", currency: "USD", estimateCurrency: "USD", country: "US" }));
+      if (url.pathname.endsWith("/stock/profile2")) return new Response(JSON.stringify(profile), { status: profileStatus });
       return new Response("{}", { status: 404 });
     }));
   });
@@ -108,6 +120,22 @@ describe("0222 through the worker: RPM (untracked, company-dated Jan 5 before th
   it("without the company's 8-K days its currency is unknown, so the row stays bare (0139)", async () => {
     stockEarnings = [rpmQ("2026-11-30", 2, 2027, 1.45, 1.42), ...stockEarnings];
     delete FILED.RPM;
+    const r = await json("/api/calendar?from=2027-01-04&to=2027-01-10");
+    expect(rpm(r)).toMatchObject({ eA: null });
+    expect(rpm(r).fa).toBeUndefined();
+  });
+
+  it("8-K days aren't proof of dollars (CP and ENB file 8-Ks and report in CAD): a profile naming CAD keeps the row bare", async () => {
+    stockEarnings = [rpmQ("2026-11-30", 2, 2027, 1.45, 1.42), ...stockEarnings];
+    profile = { ...profile, currency: "CAD", estimateCurrency: "CAD", country: "CA" };
+    const r = await json("/api/calendar?from=2027-01-04&to=2027-01-10");
+    expect(rpm(r)).toMatchObject({ eA: null });
+    expect(rpm(r).fa).toBeUndefined();
+  });
+
+  it("a failed profile read is no evidence: the row stays bare", async () => {
+    stockEarnings = [rpmQ("2026-11-30", 2, 2027, 1.45, 1.42), ...stockEarnings];
+    profileStatus = 500;
     const r = await json("/api/calendar?from=2027-01-04&to=2027-01-10");
     expect(rpm(r)).toMatchObject({ eA: null });
     expect(rpm(r).fa).toBeUndefined();

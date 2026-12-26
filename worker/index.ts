@@ -63,7 +63,7 @@ import { INSIGHTS_TAG, isKidsPath } from "../shared/insights";
 import { borrowHistory, CALENDAR_NEXT, isDegraded, sheetTtl, staleUsable, standIn, SHEET_DEGRADED_TTL, SHEET_STALE_TTL, SHEET_TTL, type StaleSheet } from "../shared/sheetCache";
 import { feedGoneDays, goneWarning, isGoneWarning, mustHaveRows } from "../shared/feedHorizon";
 import { nasdaqFillRows, nasdaqListsDay } from "../shared/nasdaqFill";
-import { FEED_ACTUAL_MAX, feedListTtl, feedQuarterFor, knownDollars, wantsFeedActual, withFeedActual } from "../shared/feedActual";
+import { FEED_ACTUAL_MAX, feedListTtl, feedQuarterFor, knownDollars, profileUsd, wantsFeedActual, withFeedActual } from "../shared/feedActual";
 import settledDaysFile from "../data/settled-days.json" with { type: "json" };
 import reportDatesFile from "../data/report-dates.json" with { type: "json" };
 import { dateQuarters, feedNewestOn, filedAnchor, recordHabitBefore, settledAnchor, staleFeedDays, type ReportDatesFile } from "../shared/pastDates";
@@ -628,7 +628,17 @@ async function feedActuals(events: EarningsEvent[], today: string, env: Env, ctx
     if (!r.ok) throw new Error(`finnhub.io ${r.status}`);
     return (await r.json()) as any[];
   }));
-  const lists = new Map(syms.map((s, i) => [s, got[i].status === "fulfilled" ? (got[i] as PromiseFulfilledResult<any[]>).value : null]));
+  // 0222 review: an untracked company's 8-K days make it a domestic filer, which isn't proof of dollars (Canadian
+  // Pacific and Enbridge file 8-Ks and report in CAD). Its profile must name USD as well: the sheet's own cached call
+  // (same key, 24 h), so the calendar and the sheet's `currency === "USD"` gate agree. A failed read leaves it bare.
+  const untracked = syms.filter((s) => !(s in U));
+  const profs = await pool(untracked, 4, (s) => cached<any>(`fh:stock/profile2?symbol=${s}`, 86400, ctx, async () => {
+    const r = await fetch(`${FH}/stock/profile2?symbol=${s}&token=${env.FINNHUB_API_KEY}`, { signal: AbortSignal.timeout(2500) } as RequestInit);
+    if (!r.ok) throw new Error(`finnhub.io ${r.status}`);
+    return r.json();
+  }));
+  const notUsd = new Set(untracked.filter((_, i) => profs[i].status !== "fulfilled" || !profileUsd((profs[i] as PromiseFulfilledResult<any>).value)));
+  const lists = new Map(syms.map((s, i) => [s, got[i].status === "fulfilled" && !notUsd.has(s) ? (got[i] as PromiseFulfilledResult<any[]>).value : null]));
   return events.map((e) => (lists.get(e.s) && wantsFeedActual(e, today, feedDollars, nowMin) ? withFeedActual(e, feedQuarterFor(e, lists.get(e.s)), (v) => shareEps(e.s, v)) : e));
 }
 /** 0217: the lifetime of a company's `/stock/earnings` copy (the sheet's and the calendar's shared key): 15 min from its

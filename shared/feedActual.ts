@@ -43,6 +43,13 @@ export function knownDollars(s: string, universe: Record<string, { ec?: string }
   return Array.isArray(filed[s]) && filed[s]!.length > 0;
 }
 
+/** 0222 review: a company profile whose estimate currency is dollars. A missing or unreadable currency is not dollars:
+ *  an untracked company's figure needs positive evidence. */
+export function profileUsd(profile: { estimateCurrency?: unknown } | null | undefined): boolean {
+  const c = profile?.estimateCurrency;
+  return typeof c === "string" && c.trim().toUpperCase() === "USD";
+}
+
 /** 0217: the feed's quarterly list is read fresh (15 min, not 6 h) from a company-dated report's day to the trading day
  *  after it, so a figure the feed posts on the report day isn't hidden behind a copy fetched before the print. */
 export const FEED_LIST_TTL = 21600;
