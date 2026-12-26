@@ -28,4 +28,4 @@ A unit test on the glyph choice for `{session: "", usual: "bmo"}`, plus a Playwr
 Changing what the company is said to have stated.
 
 ## Shipped
-`glyphSession` (`shared/contestedTime.ts`) draws `usual` when no session is stated and nothing contests it; `Phase` takes `usual` (aria-label "…, usual time (not announced)"). Sheet icon, Watchlist ("· usual time") and Hype Check ("time not announced; usually before the open") use it. The Nasdaq half (should a timed Nasdaq listing show as expected on a company-dated row with no session?) moved to 0230.
+`glyphSession` (`shared/contestedTime.ts`) draws `usual` when no session is stated and nothing contests it; `Phase` takes `usual` (aria-label "…, usual time (not announced)"). Sheet icon, Watchlist ("· usual time") and Hype Check ("time not announced; usually before the open") use it. The Nasdaq half (should a timed Nasdaq listing show as expected on a company-dated row with no session?) moved to 0232.
