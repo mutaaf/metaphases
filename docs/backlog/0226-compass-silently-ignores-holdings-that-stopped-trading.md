@@ -1,12 +1,12 @@
 ---
 id: 0226
 title: Compass says nothing when a pasted holding no longer trades (TECH acquired) or trades under a new ticker (ZI → GTM)
-status: ready
+status: shipped
 priority: P1
 size: S
 lens: clarity
 created: 2026-12-25
-pr:
+pr: 444
 by: critic
 ---
 

@@ -64,3 +64,7 @@
 .phases-key li { display: grid; grid-template-columns: 26px 1fr; gap: 4px 10px; font-size: 13px; }
 .phases-key li .muted { grid-column: 2; }
 
+
+/* 0226: Compass names pasted holdings that stopped trading or trade under a new ticker. */
+.gone-card .gone-line { margin: 0 0 8px; line-height: 1.45; overflow-wrap: anywhere; }
+.gone-card .gone-line .link { white-space: nowrap; }
