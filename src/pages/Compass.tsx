@@ -10,6 +10,13 @@ import { actions, useStore, type Holding } from "../lib/store";
 import { Notice, Phase, Skeleton, Term, Tile } from "../components/bits";
 import { PageHero } from "../components/Hero";
 import { ScreenshotImport } from "../components/ScreenshotImport";
+import { parseHoldings } from "../lib/holdings";
+import delistedFile from "../../data/delisted.json" with { type: "json" };
+import { goneHoldings, renameHolding, type DelistedFile } from "../../shared/delisted";
+import { shortName } from "../../shared/plain";
+
+/** 0226: symbols that stopped trading or trade under a new ticker (EDGAR, `npm run settle:delisted`). */
+const DELISTED = delistedFile as unknown as DelistedFile;
 
 /** 0182: at most this many direct holdings with no calendar row are checked against their sheet for an undated next report. */
 const UNDATED_CHECKS = 6;
@@ -41,16 +48,12 @@ function UndatedRow({ s, dollars }: { s: string; dollars: number }) {
   );
 }
 
+/** "TECH", "TECH and ZI", "AES, TECH and ZI". */
+const andList = (xs: string[]) => xs.length < 3 ? xs.join(" and ") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
+
 const SAMPLE = "VOO 25000\nQQQ 12000\nSCHD 8000\nAAPL 4000\nNVDA 3000";
 
-export function parseHoldings(text: string): Holding[] {
-  const out: Holding[] = [];
-  for (const line of text.split(/\n|;/)) {
-    const m = line.trim().toUpperCase().match(/^([A-Z.\-]{1,6})[\s,:=$]+\$?([\d,]+(?:\.\d+)?)\s*(K)?/);
-    if (m) out.push({ s: m[1], v: parseFloat(m[2].replace(/,/g, "")) * (m[3] ? 1000 : 1) });
-  }
-  return out;
-}
+export { parseHoldings };
 
 export default function CompassPage() {
   const { holdings } = useStore();
@@ -82,7 +85,19 @@ export default function CompassPage() {
     return Object.entries(w).sort();
   }, [exposure]);
   // 0182: direct stock holdings the calendar has no row for in these nine weeks: checked for a next report with no date.
-  const unplaced = useMemo(() => loading || !data ? [] : holdings.filter((h) => !ETFS[h.s] && UNIVERSE[h.s] && !exposure.some((r) => r.e.s === h.s)).slice(0, UNDATED_CHECKS), [loading, data, holdings, exposure]);
+  // 0226: pasted holdings that stopped trading (TECH) or trade under a new ticker (ZI → GTM): named, never silent.
+  const gone = useMemo(() => goneHoldings(holdings, DELISTED, (s) => (UNIVERSE[s] ? shortName(nameOf(s)) : s)), [holdings]);
+  // Held directly and with no report row (a gone company's rows are dropped by the worker; a renamed ticker's usually stop).
+  const goneIdle = holdings.filter((h) => gone.some((g) => g.s === h.s) && !exposure.some((r) => r.e.s === h.s));
+  const goneDollars = goneIdle.reduce((a, h) => a + h.v, 0);
+  // Only the old ticker changes in the box: anything typed but not yet mapped stays as written.
+  const swapTo = (from: string, to: string) => {
+    setText((t) => t.split("\n").map((l) => l.replace(new RegExp(`^(\\s*)${from.replace(/\./g, "\\.")}(?![A-Za-z.\\-])`, "i"), `$1${to}`)).join("\n"));
+    actions.setHoldings(renameHolding(holdings, from, to));
+  };
+  const unplaced = useMemo(() => loading || !data ? [] : holdings.filter((h) => !ETFS[h.s] && UNIVERSE[h.s] && !gone.some((g) => g.s === h.s) && !exposure.some((r) => r.e.s === h.s)).slice(0, UNDATED_CHECKS), [loading, data, holdings, exposure, gone]);
+  // 0226: a stock outside the companies we follow (GTM, once ZI is swapped for it) with no report row: said, not silent.
+  const unknown = loading || !data ? [] : [...new Set(holdings.filter((h) => !ETFS[h.s] && !UNIVERSE[h.s] && !gone.some((g) => g.s === h.s) && !exposure.some((r) => r.e.s === h.s)).map((h) => h.s))];
   const maxW = Math.max(1, ...weeks.map(([, v]) => v.dollars));
   const reporting = exposure.reduce((a, r) => a + r.dollars, 0);
   const trySample = () => { setText(SAMPLE); actions.setHoldings(parseHoldings(SAMPLE)); };
@@ -130,6 +145,18 @@ export default function CompassPage() {
               <div className="stat"><span className="eyebrow">Reports touching it</span><b>{exposure.length}</b></div>
               <div className="stat"><span className="eyebrow">Money riding on reports</span><b>{money(reporting)}</b><span className="muted small">{total ? `${((reporting / total) * 100).toFixed(0)}% of your portfolio` : ""}</span></div>
             </div>
+            {gone.length > 0 && (
+              <section className="card gone-card" data-testid="ex-gone" aria-label="Holdings that no longer trade under this ticker">
+                <h4 className="eyebrow">{gone.length === 1 ? "One holding needs a look" : `${gone.length} holdings need a look`}</h4>
+                {gone.map((g) => (
+                  <p key={g.s} className="gone-line" data-testid="ex-gone-line" data-s={g.s}>
+                    <b>{g.s}</b>: {g.line}
+                    {g.to && <> <button className="link" data-testid="ex-gone-swap" onClick={() => swapTo(g.s, g.to!)}>Use {g.to} instead</button></>}
+                  </p>
+                ))}
+                {goneDollars > 0 && <p className="muted small" data-testid="ex-gone-money">The {money(goneDollars)} in {andList([...new Set(goneIdle.map((h) => h.s))])} counts in your portfolio but not in money riding on reports.</p>}
+              </section>
+            )}
             <section className="card">
               <h4 className="eyebrow">Week by week</h4>
               {loading && <Skeleton h={120} />}
@@ -182,6 +209,7 @@ export default function CompassPage() {
               })}
               {unplaced.map((h) => <UndatedRow key={h.s} s={h.s} dollars={h.v} />)}
               {!loading && !exposure.length && <p className="muted">None of your holdings has a dated report in the next two months.</p>}
+              {unknown.length > 0 && <p className="muted small" data-testid="ex-unknown">We don't follow {andList(unknown)} yet, so {unknown.length === 1 ? "its" : "their"} reports aren't shown here.</p>}
             </section>
           </>
         )}

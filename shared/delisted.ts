@@ -151,3 +151,36 @@ export function settleSheet<T extends Sheet>(d: T, sym: string, name: string, fi
 /** The unfurl title for a gone company or a renamed ticker: "TECH: Bio-Techne stopped trading on Dec 2, 2026 (acquired) · Metaphases". */
 export const goneTitle = (sym: string, g: NonNullable<TickerResponse["gone"]>) =>
   g.to ? `${sym} now trades as ${g.to} · Metaphases` : `${sym}: ${g.note.replace(/\. There's no next report\.$/, "")} · Metaphases`;
+
+/** 0226: a pasted holding that stopped trading (`gone`) or trades under a new ticker (`to`), with Compass's line for it. */
+export interface GoneHolding { s: string; line: string; gone?: Gone; to?: string }
+
+/**
+ * 0226: Compass's lines for pasted holdings in `data/delisted.json`, in paste order, one per symbol. `name` gives a
+ * company's short name (the symbol itself when unknown). A gone holding has no reports to come; a renamed one points
+ * to its new ticker, which Compass offers to swap in.
+ */
+export function goneHoldings(holdings: { s: string }[], file: DelistedFile, name: (s: string) => string): GoneHolding[] {
+  const out: GoneHolding[] = [];
+  for (const { s } of holdings) {
+    if (out.some((o) => o.s === s)) continue;
+    const g = goneOf(file, s), to = renamedTo(file, s);
+    const n = name(s);
+    const who = n && n !== s ? n : "This company";
+    if (g) out.push({ s, gone: g, line: `${goneNote(who, g).replace(/ There's no next report\.$/, "")} It has no reports to come.` });
+    else if (to) out.push({ s, to, line: `${who} now trades as ${to}.` });
+  }
+  return out;
+}
+
+/** 0226: the holdings with `from` replaced by `to` (merged into `to` if it's already held), order kept. */
+export function renameHolding<H extends { s: string; v: number }>(holdings: H[], from: string, to: string): H[] {
+  const out: H[] = [];
+  for (const h of holdings) {
+    const s = h.s === from ? to : h.s;
+    const have = out.find((o) => o.s === s);
+    if (have) have.v += h.v;
+    else out.push({ ...h, s });
+  }
+  return out;
+}
