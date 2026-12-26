@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import worker from "../../worker/index";
+import mockedDays from "../../data/settled-days.json" with { type: "json" };
 import figuresFile from "../../data/settled-figures.json" with { type: "json" };
 import { calendarSheetGaps, unsettledOffBasisDays, type SettledDaysFile } from "../../shared/settledDays";
 import { applySettledFigures, settledEps, validateFigures, type SettledFigures } from "../../shared/settledFigures";
@@ -52,5 +54,29 @@ describe("data/settled-figures.json: CRDO (0229)", () => {
     expect(((row.eA! - row.eE!) / row.eE!) * 100).toBeCloseTo(3.587, 2);
     // The sheet's history row as production served it on Dec 26 (/api/ticker/CRDO history[0]).
     expect(calendarSheetGaps([row], [{ s: "CRDO", date: "2026-12-01", epsA: 1.36 }])).toEqual([]);
+  });
+});
+
+describe("0229 through the worker: the committed Dec 1 day on /api/calendar", () => {
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); delete (mockedDays as any).days["2026-12-01"]; });
+
+  it("serves Credo's committed row as $1.36 against $1.3129 with $540,189K revenue, never $0.86", async () => {
+    // tests/unit/setup.ts mocks the import with an empty, mutable copy: fill Dec 1 with the real committed rows.
+    (mockedDays as any).days["2026-12-01"] = DAYS.days["2026-12-01"];
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-26T15:00:00Z"));
+    const store = new Map<string, string>();
+    (globalThis as any).caches = { default: { match: async (r: Request) => (store.has(r.url) ? new Response(store.get(r.url)) : undefined), put: async (r: Request, res: Response) => { store.set(r.url, await res.text()); }, delete: async (r: Request) => store.delete(r.url) } };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("busy", { status: 503 })));
+    const waits: Promise<unknown>[] = [];
+    const env = { FINNHUB_API_KEY: "k", FRED_API_KEY: "k", ASSETS: { fetch: async () => new Response("") } } as any;
+    const ctx = { waitUntil: (p: Promise<unknown>) => { waits.push(p); }, passThroughOnException() {} } as any;
+    const res = await worker.fetch(new Request("https://mutaafaziz.com/metaphases/api/calendar?from=2026-12-01&to=2026-12-01"), env, ctx);
+    await Promise.allSettled(waits);
+    const body = (await res.json()) as any;
+    const e = (body.events as any[]).find((x) => x.s === "CRDO");
+    expect(e).toMatchObject({ d: "2026-12-01", eA: 1.36, eE: 1.3129, rA: 540189000 });
+    expect(e.ob).toBeUndefined();
+    expect(JSON.stringify(e)).not.toMatch(/0\.86\b/);
   });
 });
