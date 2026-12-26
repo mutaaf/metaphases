@@ -12,7 +12,7 @@ import { PageHero } from "../components/Hero";
 import { ScreenshotImport } from "../components/ScreenshotImport";
 import { parseHoldings } from "../lib/holdings";
 import delistedFile from "../../data/delisted.json" with { type: "json" };
-import { goneHoldings, renameHolding, type DelistedFile } from "../../shared/delisted";
+import { delistedName, goneHoldings, renameHolding, type DelistedFile } from "../../shared/delisted";
 import { shortName } from "../../shared/plain";
 
 /** 0226: symbols that stopped trading or trade under a new ticker (EDGAR, `npm run settle:delisted`). */
@@ -86,7 +86,7 @@ export default function CompassPage() {
   }, [exposure]);
   // 0182: direct stock holdings the calendar has no row for in these nine weeks: checked for a next report with no date.
   // 0226: pasted holdings that stopped trading (TECH) or trade under a new ticker (ZI → GTM): named, never silent.
-  const gone = useMemo(() => goneHoldings(holdings, DELISTED, (s) => (UNIVERSE[s] ? shortName(nameOf(s)) : s)), [holdings]);
+  const gone = useMemo(() => goneHoldings(holdings, DELISTED, (s) => { const n = UNIVERSE[s] ? nameOf(s) : delistedName(DELISTED, s); return n ? shortName(n) : s; }), [holdings]);
   // Held directly and with no report row (a gone company's rows are dropped by the worker; a renamed ticker's usually stop).
   const goneIdle = holdings.filter((h) => gone.some((g) => g.s === h.s) && !exposure.some((r) => r.e.s === h.s));
   const goneDollars = goneIdle.reduce((a, h) => a + h.v, 0);

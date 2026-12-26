@@ -1,34 +1,40 @@
 {
-  "_readme": "0224: universe symbols whose company stopped trading (acquired, delisted, deregistered: `day` is the stop day) or trades under a new ticker (`renamed`), from EDGAR. Written by `npm run settle:delisted` (shared/delisted.ts classifyDelisting). The worker drops their feed rows after `day` and the sheet says there's no next report.",
+  "_readme": "0224: universe symbols whose company stopped trading (acquired, delisted, deregistered: `day` is the stop day) or trades under a new ticker (`renamed`), from EDGAR, with the universe's `name` for it (kept once the refresh drops the symbol, 0228). Written by `npm run settle:delisted` (shared/delisted.ts classifyDelisting). The worker drops their feed rows after `day` and the sheet says there's no next report.",
   "asOf": "2026-12-24",
   "symbols": {
     "AES": {
       "day": "2026-12-02",
       "form": "15-15D",
-      "reason": "acquired"
+      "reason": "acquired",
+      "name": "The AES Corporation"
     },
     "CFLT": {
       "day": "2026-03-17",
       "form": "15-12G",
-      "reason": "acquired"
+      "reason": "acquired",
+      "name": "Confluent, Inc."
     },
     "LAZR": {
       "day": "2026-01-23",
       "form": "25-NSE",
-      "reason": "delisted"
+      "reason": "delisted",
+      "name": "Luminar Technologies Inc"
     },
     "ROKU": {
       "day": "2026-11-06",
       "form": "15-12G",
-      "reason": "acquired"
+      "reason": "acquired",
+      "name": "Roku, Inc."
     },
     "TECH": {
       "day": "2026-12-02",
       "form": "15-12G",
-      "reason": "acquired"
+      "reason": "acquired",
+      "name": "Bio-Techne Corporation"
     },
     "ZI": {
-      "renamed": "GTM"
+      "renamed": "GTM",
+      "name": "ZoomInfo Intermediate Inc"
     }
   }
 }

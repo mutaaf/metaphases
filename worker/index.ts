@@ -75,7 +75,7 @@ import { settledDayPair, settledDayRows, settledPulls, SETTLED_FINAL_AGE_DAYS, t
 import { rsiLine, trendLine } from "../shared/trend";
 import { macroKnownThrough } from "../shared/macroGap";
 import delistedFile from "../data/delisted.json" with { type: "json" };
-import { goneRow, goneTitle, settleSheet, withoutGone, type DelistedFile } from "../shared/delisted";
+import { delistedName, goneRow, goneTitle, settleSheet, withoutGone, type DelistedFile } from "../shared/delisted";
 
 interface Env {
   FINNHUB_API_KEY: string;
@@ -1855,7 +1855,7 @@ const MIN_BEAT_RECORD = 2;
  *  one, and shows an old quote as a last trade (shared/delisted.ts `settleSheet`). */
 async function tickerEntry(symbol: string, env: Env, ctx: ExecutionContext): Promise<{ data: TickerResponse; ttl: number }> {
   const { data, ttl } = await tickerEntryCached(symbol, env, ctx);
-  return { data: settleSheet(data, symbol, data.profile?.name ?? U[symbol]?.n ?? symbol, DELISTED, iso(todayNY())), ttl };
+  return { data: settleSheet(data, symbol, data.profile?.name ?? U[symbol]?.n ?? delistedName(DELISTED, symbol) ?? symbol, DELISTED, iso(todayNY())), ttl };
 }
 async function tickerEntryCached(symbol: string, env: Env, ctx: ExecutionContext): Promise<{ data: TickerResponse; ttl: number }> {
   const key = new Request(`https://cache.metaphases.internal/${encodeURIComponent(`tk:v12:${symbol}`)}`);
@@ -3344,7 +3344,7 @@ export async function shareMeta(url: URL, env: Env, ctx: ExecutionContext): Prom
     const sym = t.toUpperCase();
     try {
       const { data: d, ttl } = await tickerEntry(sym, env, ctx);
-      const name = d.profile?.name ?? U[sym]?.n ?? sym;
+      const name = d.profile?.name ?? U[sym]?.n ?? delistedName(DELISTED, sym) ?? sym;
       // 0224: a company that stopped trading (or a renamed ticker) unfurls as that, never as a report to come.
       if (d.gone) return { title: goneTitle(sym, d.gone), desc: d.gone.note, image: `${SITE}${BASE}/og/t/${sym}.png`, ttl };
       const title = tickerShareTitle(sym, name, d.next, d.justReported);
@@ -3649,7 +3649,7 @@ function cardFromSheet(sym: string, d: TickerResponse): string {
     : !rc && when && d.next?.projected ? { headline: `Around ${when} · unconfirmed`, session: "" as Session }
     // 0050: a time only Nasdaq's calendar gives is expected, not the company's.
     : !rc && !d.justReported && when && d.next?.hs === "n" && d.next.session ? { headline: `Reports ${when}, expected ${SESSION_PLAIN[d.next.session]}` } : {};
-  return cardSvg({ symbol: sym, name: d.profile?.name ?? U[sym]?.n ?? sym, when, session: d.justReported?.session ?? d.next?.session ?? "", ...contested, move: d.gone?.day ? null : d.expectedMove, beats: d.beatRate?.beats ?? null, total: d.beatRate?.total ?? null, inLine: d.beatRate?.inLine ?? 0, epsE: d.next?.epsBasis ? null : d.next?.epsE ?? null, cur: d.next?.currency, ...(d.next?.estBasis ? { estTag: estWord(d.next).trim() } : {}), ...(rc ?? {}) });
+  return cardSvg({ symbol: sym, name: d.profile?.name ?? U[sym]?.n ?? delistedName(DELISTED, sym) ?? sym, when, session: d.justReported?.session ?? d.next?.session ?? "", ...contested, move: d.gone?.day ? null : d.expectedMove, beats: d.beatRate?.beats ?? null, total: d.beatRate?.total ?? null, inLine: d.beatRate?.inLine ?? 0, epsE: d.next?.epsBasis ? null : d.next?.epsE ?? null, cur: d.next?.currency, ...(d.next?.estBasis ? { estTag: estWord(d.next).trim() } : {}), ...(rc ?? {}) });
 }
 
 async function ogCard(sym: string, fmt: "svg" | "png", req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -3714,7 +3714,7 @@ async function storyCard(kind: string, req: Request, env: Env, ctx: ExecutionCon
       if (t) {
         const sym = t[1];
         const d = (await (await ticker(sym, env, ctx)).json()) as TickerResponse;
-        const name = d.profile?.name ?? U[sym]?.n ?? sym;
+        const name = d.profile?.name ?? U[sym]?.n ?? delistedName(DELISTED, sym) ?? sym;
         return storyTickerSvg({
           symbol: sym, name, does: whatTheyDo(name, d.profile?.industry, sym),
           // 0007: a projected date is "expected around", with no session glyph.

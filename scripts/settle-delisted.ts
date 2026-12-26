@@ -6,7 +6,7 @@
 // Run: npm run settle:delisted [-- --only CFLT,TECH] [-- --dry]
 // SEC asks automated clients for a User-Agent with a contact: set SEC_UA="name contact@domain" (a generic default is used).
 import { readFileSync, writeFileSync } from "node:fs";
-import { classifyDelisting, GONE_CIK, type DelistedEntry, type DelistedFile } from "../shared/delisted";
+import { classifyDelisting, GONE_CIK, keepDropped, type DelistedEntry, type DelistedFile } from "../shared/delisted";
 import { secCiks } from "../shared/secCik";
 
 const FILE = new URL("../data/delisted.json", import.meta.url);
@@ -35,7 +35,7 @@ async function sec(url: string): Promise<Response | null> {
   return null;
 }
 
-const universe: Record<string, unknown> = JSON.parse(readFileSync(UNIVERSE, "utf8"));
+const universe: Record<string, { n?: string }> = JSON.parse(readFileSync(UNIVERSE, "utf8"));
 const only = arg("only")?.split(",").map((s) => s.trim().toUpperCase());
 const symbols = (only ?? Object.keys(universe)).sort();
 const tickers = (await (await sec("https://www.sec.gov/files/company_tickers.json"))?.json()) as Record<string, { cik_str: number; ticker: string }> | undefined;
@@ -43,7 +43,8 @@ if (!tickers) { console.error("settle-delisted: couldn't read SEC's ticker map")
 const cikOf = new Map(Object.values(tickers).map((t) => [t.ticker.toUpperCase(), t.cik_str]));
 
 const old: DelistedFile = (() => { try { return JSON.parse(readFileSync(FILE, "utf8")); } catch { return { asOf: today, symbols: {} }; } })();
-const found: Record<string, DelistedEntry> = only ? { ...old.symbols } : {};
+// 0228: symbols the refresh already dropped from the universe aren't re-read, so their entries (and names) stay.
+const found: Record<string, DelistedEntry> = only ? { ...old.symbols } : keepDropped(old.symbols, new Set(Object.keys(universe)));
 const unknown: string[] = [];
 for (const sym of symbols) {
   if (only) delete found[sym];
@@ -52,11 +53,11 @@ for (const sym of symbols) {
   if (!cik) { unknown.push(sym); continue; }
   const r = await sec(`https://data.sec.gov/submissions/CIK${String(cik).padStart(10, "0")}.json`);
   const e = classifyDelisting(sym, r ? await r.json() : null, inSecMap, today);
-  if (e) { found[sym] = e; console.log(`${sym}: ${JSON.stringify(e)}`); }
+  if (e) { const name = universe[sym]?.n ?? old.symbols[sym]?.name; if (name) e.name = name; found[sym] = e; console.log(`${sym}: ${JSON.stringify(e)}`); }
 }
 if (failed) { console.error(`settle-delisted: ${failed} SEC read(s) failed; nothing written`); process.exit(1); }
 const out: DelistedFile = {
-  _readme: "0224: universe symbols whose company stopped trading (acquired, delisted, deregistered: `day` is the stop day) or trades under a new ticker (`renamed`), from EDGAR. Written by `npm run settle:delisted` (shared/delisted.ts classifyDelisting). The worker drops their feed rows after `day` and the sheet says there's no next report.",
+  _readme: "0224: universe symbols whose company stopped trading (acquired, delisted, deregistered: `day` is the stop day) or trades under a new ticker (`renamed`), from EDGAR, with the universe's `name` for it (kept once the refresh drops the symbol, 0228). Written by `npm run settle:delisted` (shared/delisted.ts classifyDelisting). The worker drops their feed rows after `day` and the sheet says there's no next report.",
   asOf: today,
   symbols: Object.fromEntries(Object.entries(found).sort(([a], [b]) => (a < b ? -1 : 1))),
 };
