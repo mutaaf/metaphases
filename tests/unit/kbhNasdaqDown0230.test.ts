@@ -148,3 +148,42 @@ describe("0230 review: a feed labelled a year off never takes last year's settle
     expect(settledDollarPair(FIG, "KBH", "2027-03-30", { quarter: 1, year: 2026 })?.eps).toBe(0.52); // no period: as before
   });
 });
+
+// 0230 bounce: production's fallback still dated nothing while every mocked variant dated it. The probe builds the sheet
+// as if Nasdaq failed and returns the fallback's live inputs, so the input that differs can be read, not guessed.
+describe("0230 bounce: /api/probe/sheet-dates", () => {
+  const raw = async (path: string) => {
+    const r = await worker.fetch(new Request(`https://mutaafaziz.com/metaphases${path}`), env, ctx);
+    await Promise.all(waits); waits = [];
+    return r;
+  };
+  it("runs the Nasdaq-down path even while Nasdaq answers, and returns its inputs uncached", async () => {
+    nasdaqUp = true;
+    const r = await raw("/api/probe/sheet-dates/kbh");
+    expect(r.headers.get("Cache-Control")).toBe("public, max-age=0");
+    const b = await r.json() as any;
+    expect(b.symbol).toBe("KBH");
+    expect(b.probe.gate).toEqual({ history: 0, feed: 4, usd: true });
+    expect(b.probe.feed.map((f: any) => f.period)).toEqual(FEED_ROWS.map((r) => r.period));
+    expect(b.probe.known.map((d: any) => d.date)).toEqual(["2026-12-22", ...KBH_DAYS]);
+    expect(b.probe.reported).toMatchObject({ date: "2026-12-22", quarter: 4, year: 2026 });
+    expect(b.probe.pds.map((x: any) => x?.date ?? null)).toEqual(KBH_DAYS);
+    expect(b.history.map((h: any) => h.date)).toEqual(["2026-12-22", ...KBH_DAYS]);
+    // Never stored as the sheet: the next read is a normal build (Nasdaq's path here).
+    expect([...(globalThis as any).caches.default.store.keys()].some((k: string) => k.includes("tk%3Av12%3AKBH"))).toBe(false);
+  });
+  it("answers only for symbols in the committed filings file", async () => {
+    const b = await (await raw("/api/probe/sheet-dates/ZZZZ")).json() as any;
+    expect(b.error).toBe("Not found");
+  });
+});
+describe("0230 bounce: a probe leaves the normal sheet alone", () => {
+  it("the next /api/ticker read still takes Nasdaq's path", async () => {
+    nasdaqUp = true;
+    await (await worker.fetch(new Request("https://mutaafaziz.com/metaphases/api/probe/sheet-dates/KBH"), env, ctx)).json();
+    await Promise.all(waits); waits = [];
+    const t = await get("/api/ticker/KBH");
+    expect(t.warnings.join(" ")).not.toMatch(/Past report dates unavailable|unavailable — (their|its) moves? skipped/i);
+    expect(t.history.find((h: any) => h.date === "2026-03-24")?.epsA).toBe(0.52);
+  });
+});

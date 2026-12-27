@@ -1,7 +1,7 @@
 ---
 id: 0230
 title: With Nasdaq down, KB Home's sheet shows the feed's $0.56 for Q1 where the 8-K says $0.52 (a miss read as in line) and dates none of its four committed 8-K days
-status: ready
+status: in-progress
 priority: P0
 size: M
 lens: data-quality
@@ -49,3 +49,9 @@ What we know:
 - **The unit test can't reproduce production.** Variants tried, all of which date correctly: `symbol=` rate-limited (`calendarNext`), the week's calendar pre-cached, Nasdaq's day calendar listing KBH Dec 22 at $1.19 after hours, Finnhub `stock/metric` with KBH's real quarterly periods, and `profile2`.
 - **So a live input differs.** Candidates: the real `stock/earnings` rows (extra fields or rows, or another `period` format), the real `symbol=` answer, or the anchors (`lastE`/`lastIn`, `reported`) as production builds them.
 - **Next step:** instrument instead of guessing. For example, a temporary `debug` field on the fallback (anchors used and `knownReportDays` output) behind `?debug=0230`, or log `feedRows`/anchors with `console.log` and read `wrangler tail`, which needs the operator. Then fix the input that differs.
+
+## Probe (builder, 2026-12-27 03:30 UTC)
+Following the bounce's next step: `GET /api/probe/sheet-dates/KBH` (temporary, uncached, symbols in `data/report-dates.json`
+only) builds the sheet as if Nasdaq failed and returns the fallback's live inputs: the feed rows (`period`, `quarter`,
+`year`, `actual`), the calendar rows and anchors (`lastE`, `nextE`, `reported`), the known report days, and what each
+anchor dates. The fix follows in its own PR once production's probe names the differing input; the probe goes with it.
