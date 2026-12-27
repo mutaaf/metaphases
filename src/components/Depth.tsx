@@ -3,7 +3,7 @@
 import { surpriseWords } from "../../shared/basisWords";
 import { useMemo, useState } from "react";
 import type { Quarter, Reaction, TickerResponse } from "../../shared/types";
-import { nyDate, peersFor, placeMarkers, yearAgoOf } from "../../shared/depth";
+import { notInFilingsYet, nyDate, peersFor, placeMarkers, quarterTrendNote, yearAgoOf } from "../../shared/depth";
 import { useCalendar, prefetchTicker } from "../lib/api";
 import { co, UNIVERSE } from "../lib/data";
 import { addDays, fmtShort } from "../lib/dates";
@@ -127,6 +127,7 @@ export function QuarterTrend({ quarters, history, cur }: { quarters: Quarter[]; 
   const last = rows[rows.length - 1], yearAgo = yearAgoOf(rows, last);
   const revYoY = last.rev != null && yearAgo?.rev ? ((last.rev - yearAgo.rev) / yearAgo.rev) * 100 : null;
   const surprises = history.filter((h) => h.surprisePct != null).length;
+  const pending = notInFilingsYet(last.period, history);
   return (
     <section className="card qtrend">
       <h4 className="eyebrow">The last {rows.length} quarters</h4>
@@ -143,11 +144,12 @@ export function QuarterTrend({ quarters, history, cur }: { quarters: Quarter[]; 
       </div>
       <div className="qt-legend small">
         <span><i className="lg-rev" /> <Term k="revenue">Revenue</Term> ≈ {moneyIn(last.rev, cur)}{revYoY != null && <> ({pct(revYoY, 0)} vs a year ago)</>}</span>
-        <span><i className="lg-eps" /> <Term k="eps">EPS</Term> {epsIn(last.eps, cur)}</span>
+        <span><i className="lg-eps" /> <Term k="eps">EPS</Term> ≈ {epsIn(last.eps, cur)}</span>
         {last.gm != null && <span><Term k="grossmargin">Gross margin</Term> {last.gm.toFixed(0)}%</span>}
         {last.om != null && <span><Term k="opmargin">Op. margin</Term> {last.om.toFixed(0)}%</span>}
       </div>
-      <p className="muted small">Reported (GAAP) figures from filings; revenue is estimated from sales per share × shares outstanding.{surprises ? " Beat/miss versus estimates is in the reaction table below." : ""}</p>
+      {pending && <p className="small qt-pending" data-testid="qt-pending">{pending}</p>}
+      <p className="muted small" data-testid="qt-note">{quarterTrendNote(surprises > 0)}</p>
     </section>
   );
 }

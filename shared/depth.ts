@@ -98,6 +98,31 @@ export function yearAgoOf<T extends { period: string }>(rows: T[], last: T): T |
   return rows.find((q) => { const gap = at - day(q.period); return gap >= 330 && gap <= 400; }) ?? null;
 }
 
+/** 0236: the quarterly card's footnote. The reaction table renders ABOVE the card (TickerSheet), and the card's EPS is
+ *  the data source's derived figure, which can match neither the basic nor the diluted EPS the release prints. */
+export function quarterTrendNote(hasSurprises: boolean): string {
+  return "Derived by our data source from reported (GAAP) filings, so both figures are approximate: revenue is sales per share × shares outstanding, and EPS may not match the basic or diluted EPS the company prints."
+    + (hasSurprises ? " Beat/miss versus estimates is in the reaction table above." : "");
+}
+
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** 0236: when the newest reported quarter is newer than the card's last filed period (results out, 10-Q/10-K not yet),
+ *  one line saying so. A "Mon YYYY" history label is compared by month; any other label ("Q3", the feed fallback) counts
+ *  as newer only when it was reported more than 100 days after the last period (no quarter is reported that late). */
+export function notInFilingsYet(lastPeriod: string, history: Reaction[]): string | null {
+  if (!history.length || !/^\d{4}-\d{2}-\d{2}/.test(lastPeriod)) return null;
+  const top = history.reduce((a, b) => (b.date > a.date ? b : a));
+  const lastYm = Number(lastPeriod.slice(0, 4)) * 12 + Number(lastPeriod.slice(5, 7)) - 1;
+  const m = /^([A-Z][a-z]{2}) (\d{4})$/.exec(top.period ?? "");
+  const mi = m ? MON.indexOf(m[1]) : -1;
+  if (m && mi >= 0) {
+    return Number(m[2]) * 12 + mi > lastYm ? `The ${m[1]} ’${m[2].slice(2)} quarter isn’t in the filings yet.` : null;
+  }
+  const gap = (Date.parse(top.date + "T12:00:00Z") - Date.parse(lastPeriod.slice(0, 10) + "T12:00:00Z")) / 864e5;
+  if (!(gap > 100)) return null;
+  return `The quarter reported ${MON[Number(top.date.slice(5, 7)) - 1]} ${Number(top.date.slice(8, 10))} isn’t in the filings yet.`;
+}
+
 // ── ICS (RFC 5545) ─────────────────────────────────────────────────────
 export interface IcsItem { symbol: string; name: string; date: string; session: Session; quarter: number; year: number; epsE: number | null; cur?: string; /** 0149: the estimate's basis label ("GAAP") when it isn't the company's headline basis. */ estTag?: string; url: string; /** Projected onto a market holiday (0045): the entry says the date isn't confirmed. */ closed?: string; /** 0007: the feed's projection, not the company's date: STATUS:TENTATIVE. */ projected?: boolean; /** 0104: the session is Nasdaq's, not the company's word ("expected"). */ expected?: boolean }
 const SESSION_TEXT: Record<Session, string> = { bmo: "before the open", amc: "after the close", dmh: "during market hours", "": "time not yet confirmed" };
