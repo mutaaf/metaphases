@@ -9,6 +9,7 @@ import universe from "../data/universe.json";
 import etfHoldings from "../data/etf_holdings.json";
 import { healthData } from "../shared/dataFreshness";
 import { nasdaqProbeSymbol, noteSheetRead, readFailure, sheetReadsSource, type SheetRead } from "../shared/nasdaqHealth";
+import { BREAKER_COOLDOWN_MS, BreakerOpen, NQ_BREAKER, breakerState, guarded } from "../shared/nasdaqBreaker";
 import type { CalendarResponse, EarningsEvent, MacroResponse, Session, TickerResponse, Reaction, MoodComponent, MacroEvent } from "../shared/types";
 import { compassGrade, setupGrade, rsi, sma } from "../shared/grades";
 import { FOMC, HOLIDAYS } from "../shared/market";
@@ -151,6 +152,17 @@ async function pool<T, R>(items: T[], n: number, fn: (x: T) => Promise<R>): Prom
   }));
   return out;
 }
+
+/**
+ * 0233: every Nasdaq call goes through one circuit breaker in this isolate's memory: after 3 5xx answers in a minute,
+ * calls are skipped for a minute (failing with Nasdaq's last error, so callers take their usual fallback), then one probes.
+ */
+const nqCall = <T>(fn: () => Promise<T>, opts?: { bypass?: boolean }) => guarded(NQ_BREAKER, Date.now, fn, opts);
+/**
+ * Review of #458: a history or moved-day read the breaker skipped is remembered as failed only until the next probe
+ * (60 s), not 15 minutes. The window days' NQX_FAIL keeps 15 minutes: it also sets how long those days are cached (0110).
+ */
+const nqFailTtl = (err: unknown) => (err instanceof BreakerOpen ? BREAKER_COOLDOWN_MS / 1000 : 900);
 
 const json = (data: unknown, maxAge = 300) =>
   new Response(JSON.stringify(data), { headers: { "Content-Type": "application/json", "Cache-Control": `public, max-age=${maxAge}`, "Access-Control-Allow-Origin": "*" } });
@@ -402,9 +414,9 @@ async function nasdaqFill(day: string, today: string, budget: { fills?: number }
   await putJson(slot, n + 1, 120);
   let body: any;
   try {
-    const r = await fetch(`https://api.nasdaq.com/api/calendar/earnings?date=${day}`, { headers: UA, signal: AbortSignal.timeout(4000) } as RequestInit);
-    if (!r.ok) throw new Error(`api.nasdaq.com ${r.status}`);
-    body = await r.json();
+    body = await nqCall(async () => { const r = await fetch(`https://api.nasdaq.com/api/calendar/earnings?date=${day}`, { headers: UA, signal: AbortSignal.timeout(4000) } as RequestInit);
+      if (!r.ok) throw new Error(`api.nasdaq.com ${r.status}`);
+      return r.json(); });
   } catch { throw new FillDeferred(day); }
   if (!body?.data || typeof body.data !== "object") throw new FillDeferred(day); // malformed: not an answer
   if (!nasdaqListsDay(body)) return null;
@@ -444,7 +456,7 @@ async function nasdaqDay(day: string, today: string, ctx: ExecutionContext): Pro
   const hit = await readJson<{ e: Record<string, number>; a: Record<string, number> | null }>(req);
   if (hit) return hit;
   // A slow Nasdaq must not hold up the calendar, and an empty answer isn't cached for a week.
-  const body = await getJson<any>(`https://api.nasdaq.com/api/calendar/earnings?date=${day}`, UA, 4000);
+  const body = await nqCall(() => getJson<any>(`https://api.nasdaq.com/api/calendar/earnings?date=${day}`, UA, 4000));
   const e = nasdaqDayEps(body);
   if (!Object.keys(e).length) throw new Error("nasdaq day calendar empty");
   // Nasdaq adds the `eps` column a day or two after the report (live, Nov 12: none for Nov 11, 225 for Nov 10).
@@ -531,7 +543,7 @@ async function readMovedDays(from: string, to: string, today: string, ctx: Execu
   // quiet; an empty day or a timeout is remembered too but warns this once (the late path's rule).
   const open = days.filter((d, i) => !got[i] && failed[i] == null);
   const fresh = await Promise.all(open.slice(0, MOVED_EARLY_FETCH_MAX).map((d): Promise<MovedDay> => nasdaqDay(d, today, ctx).catch((err) => {
-    ctx.waitUntil(putJson(NQ_MOVED_FAIL(d), 1, 900));
+    ctx.waitUntil(putJson(NQ_MOVED_FAIL(d), 1, nqFailTtl(err)));
     return nasdaqAnswered(err) ? null : "miss";
   })));
   const early = new Map(open.slice(0, MOVED_EARLY_FETCH_MAX).map((d, i) => [d, fresh[i]] as const));
@@ -560,7 +572,7 @@ async function preReportMoved(events: EarningsEvent[], today: string, ctx: Execu
     if (e !== "open" && (await readJson<number>(NQ_MOVED_FAIL(d))) != null) { nqSaidNo.add(d); return null; }
     return nasdaqDay(d, today, ctx).catch((err) => {
       if (nasdaqAnswered(err)) nqSaidNo.add(d);
-      ctx.waitUntil(putJson(NQ_MOVED_FAIL(d), 1, 900));
+      ctx.waitUntil(putJson(NQ_MOVED_FAIL(d), 1, nqFailTtl(err)));
       return null;
     });
   };
@@ -695,9 +707,9 @@ const putJson = (req: Request, val: unknown, ttl: number) =>
 /** One Nasdaq day as symbol → session. No 429 retries (this is optional data); a malformed answer is a failure, an empty day (`rows: null`) is not. */
 /** 0110: plus the day's untracked dollar caps (`c`), from the same call. */
 async function fetchNasdaqDayFull(day: string, ms = 2500): Promise<{ h: NqDay; c: NqCaps }> {
-  const r = await fetch(`https://api.nasdaq.com/api/calendar/earnings?date=${day}`, { headers: UA, signal: AbortSignal.timeout(ms) } as RequestInit);
-  if (!r.ok) throw new Error(`api.nasdaq.com ${r.status}`);
-  const body = (await r.json()) as any;
+  const body = await nqCall(async () => { const r = await fetch(`https://api.nasdaq.com/api/calendar/earnings?date=${day}`, { headers: UA, signal: AbortSignal.timeout(ms) } as RequestInit);
+    if (!r.ok) throw new Error(`api.nasdaq.com ${r.status}`);
+    return (await r.json()) as any; });
   if (!body?.data || typeof body.data !== "object" || !("rows" in body.data)) throw new Error("nasdaq day calendar malformed");
   return { h: nasdaqDaySessions(body, keepNq), c: nasdaqDayCaps(body, (s) => s in U) };
 }
@@ -1388,15 +1400,15 @@ async function settlePast(events: EarningsEvent[], today: string, ctx: Execution
     const adrFirst = ok.filter((s) => adrs.has(s)).slice(0, ADS_FETCH_MAX);
     const take = [...adrFirst, ...ok.filter((s) => !adrFirst.includes(s))].slice(0, PAST_FETCH_MAX);
     // One try each, no 429 retries (as fetchNasdaqDay): a second opinion must never spend the request's subrequests.
-    const got = await pool(take, 4, async (s) => {
+    const got = await pool(take, 4, (s) => nqCall(async () => {
       const r = await fetch(`https://api.nasdaq.com/api/company/${s}/earnings-surprise`, { headers: UA, signal: AbortSignal.timeout(2500) } as RequestInit);
       if (!r.ok) throw new Error(`api.nasdaq.com ${r.status}`);
       return (await r.json()) as any;
-    });
+    }));
     got.forEach((r, i) => {
       if (r.status !== "fulfilled" || !r.value || typeof r.value !== "object") {
         if (r.status === "rejected" && nasdaqAnswered(r.reason)) hist?.set(take[i], false);
-        ctx.waitUntil(putJson(nqSurpriseFail(take[i]), 1, 900).catch(() => {}));
+        ctx.waitUntil(putJson(nqSurpriseFail(take[i]), 1, nqFailTtl(r.status === "rejected" ? r.reason : null)).catch(() => {}));
         return;
       }
       reports.set(take[i], nqReports(r.value));
@@ -1901,7 +1913,7 @@ const SHEET_READS: SheetRead[] = [];
 /** Nasdaq's past report dates for one company, counted in SHEET_READS. */
 function nqSurprise(symbol: string): Promise<any> {
   // Review: 8 s, so a read that never answers (0201's case) is counted as a timeout instead of vanishing.
-  return getJson(`https://api.nasdaq.com/api/company/${symbol}/earnings-surprise`, UA, 8000).then(
+  return nqCall(() => getJson(`https://api.nasdaq.com/api/company/${symbol}/earnings-surprise`, UA, 8000)).then(
     (v) => { noteSheetRead(SHEET_READS, { at: Date.now(), ok: true, sym: symbol }); return v; },
     (e) => { noteSheetRead(SHEET_READS, { at: Date.now(), ok: false, sym: symbol, error: readFailure(e) }); throw e; },
   );
@@ -3776,7 +3788,7 @@ async function health(env: Env, ctx: ExecutionContext): Promise<Response> {
     probe("finnhub", () => getJson(`${FH}/quote?symbol=AAPL&token=${env.FINNHUB_API_KEY}`)),
     probe("fred", () => getJson(`https://api.stlouisfed.org/fred/release/dates?release_id=50&realtime_start=${today}&include_release_dates_with_no_data=true&limit=1&file_type=json&api_key=${env.FRED_API_KEY}`)),
     probe("yahoo", () => getJson(`https://query1.finance.yahoo.com/v8/finance/chart/SPY?range=5d&interval=1d`, UA)),
-    probe("nasdaq", () => getJson(`https://api.nasdaq.com/api/company/${nqSym}/earnings-surprise`, UA, 4000).catch((e) => { throw new Error(`${nqSym}: ${readFailure(e)}`); })),
+    probe("nasdaq", () => nqCall(() => getJson(`https://api.nasdaq.com/api/company/${nqSym}/earnings-surprise`, UA, 4000), { bypass: true }).catch((e) => { throw new Error(`${nqSym}: ${readFailure(e)}`); })),
     // The path users actually hit: the full sheet (cached). Upstreams can be up while this fails (critique 2026-11-01 0700).
     probe("ticker", async () => { const d = await tickerData("AAPL", env, ctx); if (!d.profile && !d.quote) throw new Error("empty sheet"); }),
   ]));
@@ -3786,7 +3798,7 @@ async function health(env: Env, ctx: ExecutionContext): Promise<Response> {
   const ok = sources.every((x) => x.ok);
   // 0146: committed data files' age. A stale file is a warning for agents and the operator, not an outage, so it
   // doesn't change `ok` or the status code.
-  return new Response(JSON.stringify({ ok, build: env.CF_VERSION?.id ?? "dev", deployedAt: env.CF_VERSION?.timestamp ?? null, universe: Object.keys(U).length, sources, ...healthData(etfHoldings as { asOf?: string }, U, today, EST_BUNDLE), asOf: new Date().toISOString() }), {
+  return new Response(JSON.stringify({ ok, build: env.CF_VERSION?.id ?? "dev", deployedAt: env.CF_VERSION?.timestamp ?? null, universe: Object.keys(U).length, sources, nasdaqBreaker: breakerState(NQ_BREAKER), ...healthData(etfHoldings as { asOf?: string }, U, today, EST_BUNDLE), asOf: new Date().toISOString() }), {
     status: ok ? 200 : 503, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
   });
 }

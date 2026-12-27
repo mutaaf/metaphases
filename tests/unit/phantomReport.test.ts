@@ -113,7 +113,9 @@ beforeEach(() => {
       return rows ? new Response(JSON.stringify({ data: { rows } })) : new Response("busy", { status: 503 });
     }
     const m = /\/api\/company\/([A-Z]+)\/earnings-surprise/.exec(url.pathname);
-    if (m) { histCalls.push(m[1]); return nqHist[m[1]] ? new Response(JSON.stringify(nqHist[m[1]])) : new Response("busy", { status: 503 }); }
+    // 0233: symbols outside the test (override-dated CSCO, HMC, BN…) get Nasdaq's "not covered" answer; a 503 for each
+    // would trip the worker's Nasdaq circuit breaker before the QQ reads, which isn't what these tests are about.
+    if (m) { histCalls.push(m[1]); return nqHist[m[1]] ? new Response(JSON.stringify(nqHist[m[1]])) : m[1].startsWith("QQ") ? new Response("busy", { status: 503 }) : new Response(JSON.stringify({ data: null })); }
     if (url.hostname === "finnhub.io" && url.pathname.endsWith("/calendar/earnings")) {
       if (url.searchParams.get("symbol")) return new Response(JSON.stringify({ earningsCalendar: url.searchParams.get("symbol") === "QQPH" ? upcoming : [] }));
       const from = url.searchParams.get("from") ?? "", to = url.searchParams.get("to") ?? "";

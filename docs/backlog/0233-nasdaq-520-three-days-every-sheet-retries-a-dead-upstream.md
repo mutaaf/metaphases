@@ -1,12 +1,12 @@
 ---
 id: 0233
 title: Stop every sheet and calendar read re-trying Nasdaq while it has answered 520 for three days
-status: ready
+status: shipped
 priority: P1
 size: M
 lens: performance
 created: 2026-12-27
-pr:
+pr: 458
 by: scout
 ---
 
@@ -17,11 +17,11 @@ by: scout
 Add a short-lived circuit breaker around the Nasdaq fetch helper in `worker/` (isolate memory plus the existing cache API; no new host, no KV): after N consecutive 5xx/520 answers within a minute, skip Nasdaq calls for 60 s and use the fallback directly, then probe once. `/api/health` keeps its rotating probe (0197), and reports `open: true` with the since-time when the breaker is open. Sheets served while the breaker is open carry the same warning the fallback path already carries (never a fact, per 0026).
 
 ## Acceptance criteria
-- [ ] With the Nasdaq mock returning 520, the second and later sheet reads in a minute make zero Nasdaq calls; one probe goes out after 60 s.
-- [ ] A recovered Nasdaq closes the breaker on the next probe; sheets return to the Nasdaq path.
-- [ ] `/api/health` shows the breaker state; a single 520 does not open it.
-- [ ] No visible change at 390×844 or 1440×900 beyond the existing fallback labels (screenshot a fallback sheet).
-- [ ] Loading, empty and error states unchanged.
+- [x] With the Nasdaq mock returning 520, the second and later sheet reads in a minute make zero Nasdaq calls; one probe goes out after 60 s.
+- [x] A recovered Nasdaq closes the breaker on the next probe; sheets return to the Nasdaq path.
+- [x] `/api/health` shows the breaker state; a single 520 does not open it.
+- [x] No visible change at 390×844 or 1440×900 beyond the existing fallback labels (screenshot a fallback sheet).
+- [x] Loading, empty and error states unchanged.
 
 ## Test plan
 Worker unit test with a fake clock and a counting Nasdaq stub: open, skip, probe, close. One e2e on the recorded fixtures confirming the fallback sheet still renders.
