@@ -15,7 +15,7 @@ describe("justResult: the sheet's Result cell (0087)", () => {
     expect(r.text).not.toBe("—");
   });
   it("an actual with no estimate says so", () => {
-    expect(justResult({ epsA: 2.65, epsE: null }).text).toBe("No estimate to compare");
+    expect(justResult({ epsA: 2.65, epsE: null }).text).toBe("No estimate in our sources");
   });
   it("no actual yet, and a judged pair, read as before", () => {
     expect(justResult({ epsA: null, epsE: 2.05 }).text).toBe("Figures not in yet");

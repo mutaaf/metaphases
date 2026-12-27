@@ -29,12 +29,12 @@ export function basisFootnote(reit: boolean): string {
  *  Sep 30: Nasdaq's $3.89 isn't the $4.40's basis), so its "—" never reads as a figure that failed to load. */
 export function noBarFootnote(history: Pick<Reaction, "epsE" | "epsA" | "basis">[]): string | null {
   return history.some((r) => !r.basis && r.epsA != null && r.epsE == null)
-    ? "\"—\" before an actual: no estimate on the same basis as the company's figure is on record for that report, so it isn't a beat or a miss and isn't in the beat record."
+    ? "\"—\" before an actual: our sources didn't carry an estimate on the same basis as the company's figure for that report, so it isn't a beat or a miss and isn't in the beat record."
     : null;
 }
 
 /** 0173 review: the calendar row's "—" estimate beside an actual, explained in its title (the sheet has the footnote). */
-export const NO_BAR_TITLE = "No estimate on the same basis as the company's figure is on record for this report, so it isn't a beat or a miss.";
+export const NO_BAR_TITLE = "Our sources didn't carry an estimate on the same basis as the company's figure for this report, so it isn't a beat or a miss.";
 
 /** 0195: the sheet's footnote for each quarter the company prints no figure for (its row reads "—"), with the company's reason. */
 export function unprintedNotes(history: Pick<Reaction, "date" | "period" | "epsA" | "unprinted">[], label: (r: Pick<Reaction, "date" | "period">) => string): { key: string; text: string }[] {
