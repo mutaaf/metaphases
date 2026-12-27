@@ -31,7 +31,7 @@ for (const size of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) 
       await r.fulfill({ contentType: "application/json", body: JSON.stringify(body) });
     });
     await page.goto("./t/NVDA?v=2");
-    await expect(q.locator("[data-testid=qt-pending]")).toHaveText("The Oct ’26 quarter isn’t in the filings yet.");
+    await expect(q.locator("[data-testid=qt-pending]")).toHaveText("The Oct ’26 quarter isn’t in these figures yet: they come from filings, which can trail the results release.");
     expect(await page.evaluate(() => Math.max(...[...document.querySelectorAll("[role=dialog]")].map((d) => d.scrollWidth - d.clientWidth)))).toBeLessThanOrEqual(1);
     await q.scrollIntoViewIfNeeded();
     await page.screenshot({ path: info.outputPath(`qtrend-${size.width}.png`) });

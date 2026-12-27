@@ -106,21 +106,26 @@ export function quarterTrendNote(hasSurprises: boolean): string {
 }
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-/** 0236: when the newest reported quarter is newer than the card's last filed period (results out, 10-Q/10-K not yet),
- *  one line saying so. A "Mon YYYY" history label is compared by month; any other label ("Q3", the feed fallback) counts
- *  as newer only when it was reported more than 100 days after the last period (no quarter is reported that late). */
+/** 0236: when the newest reported quarter is newer than the card's last period (results out, 10-Q/10-K not yet, or the
+ *  card dropped it), one line saying so. Only dated rows count (the feed fallback dates an undated quarter with its label,
+ *  "Q3"). A "Mon YYYY" label is compared by month. Any other label counts as newer when an earlier dated report (the
+ *  last period's own, 45+ days before) also falls after the last period, or when it came more than 125 days after it
+ *  (later than even a 20-F filer's four months). The line claims nothing about why the
+ *  quarter is missing beyond "filings can trail the release": a currency-break filer's card drops a filed quarter (0098). */
 export function notInFilingsYet(lastPeriod: string, history: Reaction[]): string | null {
-  if (!history.length || !/^\d{4}-\d{2}-\d{2}/.test(lastPeriod)) return null;
-  const top = history.reduce((a, b) => (b.date > a.date ? b : a));
+  const dated = history.filter((h) => /^\d{4}-\d{2}-\d{2}$/.test(h.date));
+  if (!dated.length || !/^\d{4}-\d{2}-\d{2}/.test(lastPeriod)) return null;
+  const top = dated.reduce((a, b) => (b.date > a.date ? b : a));
   const lastYm = Number(lastPeriod.slice(0, 4)) * 12 + Number(lastPeriod.slice(5, 7)) - 1;
+  const tail = " isn’t in these figures yet: they come from filings, which can trail the results release.";
   const m = /^([A-Z][a-z]{2}) (\d{4})$/.exec(top.period ?? "");
   const mi = m ? MON.indexOf(m[1]) : -1;
-  if (m && mi >= 0) {
-    return Number(m[2]) * 12 + mi > lastYm ? `The ${m[1]} ’${m[2].slice(2)} quarter isn’t in the filings yet.` : null;
-  }
+  if (m && mi >= 0) return Number(m[2]) * 12 + mi > lastYm ? `The ${m[1]} ’${m[2].slice(2)} quarter${tail}` : null;
   const gap = (Date.parse(top.date + "T12:00:00Z") - Date.parse(lastPeriod.slice(0, 10) + "T12:00:00Z")) / 864e5;
-  if (!(gap > 100)) return null;
-  return `The quarter reported ${MON[Number(top.date.slice(5, 7)) - 1]} ${Number(top.date.slice(8, 10))} isn’t in the filings yet.`;
+  const day = (d: string) => Date.parse(d + "T12:00:00Z") / 864e5;
+  const ownReport = dated.some((h) => h.date > lastPeriod.slice(0, 10) && day(top.date) - day(h.date) >= 45);
+  if (!(gap > 125) && !ownReport) return null;
+  return `The quarter reported ${MON[Number(top.date.slice(5, 7)) - 1]} ${Number(top.date.slice(8, 10))}${tail}`;
 }
 
 // ── ICS (RFC 5545) ─────────────────────────────────────────────────────
