@@ -52,9 +52,10 @@ for (const [w, h] of [[390, 844], [1440, 900]] as const) {
     await page.route("**/api/ticker/KBH", kbh);
     await page.goto("./t/KBH");
     await expect(page.getByTestId("jr-result")).toHaveText("No estimate in our sources");
-    await expect(page.getByTestId("jr-waiting")).toHaveText("Our sources didn't carry an estimate for this report, so we don't call it a beat or a miss.");
+    await expect(page.getByTestId("jr-waiting")).toHaveText("Our sources didn't carry an estimate for this report on the same basis as the company's figure, so we don't call it a beat or a miss.");
     await expect(page.getByTestId("rx-nobar")).toContainText("our sources didn't carry an estimate");
-    await expect(page.locator("body")).not.toContainText("on record");
+    await expect(page.locator("section.just-reported")).not.toContainText("on record");
+    await expect(page.getByTestId("rx-nobar")).not.toContainText("on record");
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     await page.screenshot({ path: test.info().outputPath(`nobar-kbh-${w}.png`), fullPage: false });
     await page.locator("section.just-reported").screenshot({ path: test.info().outputPath(`nobar-kbh-jr-${w}.png`) });

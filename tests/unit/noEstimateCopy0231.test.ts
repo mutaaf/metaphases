@@ -13,7 +13,7 @@ describe("0231: a reported row with no estimate blames our sources, not the mark
     const r = justResult({ epsA: 1.07, epsE: null });
     expect(r.text).toBe("No estimate in our sources");
     expect(r.tone).toBe("");
-    expect(r.why).toBe("Our sources didn't carry an estimate for this report, so we don't call it a beat or a miss.");
+    expect(r.why).toBe("Our sources didn't carry an estimate for this report on the same basis as the company's figure, so we don't call it a beat or a miss.");
   });
 
   it("the history footnote and the calendar row's title", () => {

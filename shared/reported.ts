@@ -54,7 +54,7 @@ export const NOT_GRADED_WHY = "Not graded yet: we're waiting for a second source
 export const FIGURES_LATE_DAYS = 2;
 export const figuresLate = (date: string, today: string) => !!date && date < today && tradingDaysSince(date, today) >= FIGURES_LATE_DAYS;
 /** 0231: a reported row with no estimate: our sources lacked one (KBH's Dec 22 consensus never reached them), not "none exists". */
-export const NO_ESTIMATE_WHY = "Our sources didn't carry an estimate for this report, so we don't call it a beat or a miss.";
+export const NO_ESTIMATE_WHY = "Our sources didn't carry an estimate for this report on the same basis as the company's figure, so we don't call it a beat or a miss.";
 export const FIGURES_NOT_FOUND_WHY = "We couldn't find this report's figures in our sources. The company's release has them; we don't fill them in from anywhere else or guess.";
 
 export function justResult(j: { epsA: number | null; epsE: number | null; nE?: number; nA?: number | null; reit?: boolean; ac?: string; same?: "nasdaq"; ob?: 1 }, late = false): { text: string; tone: "" | "pos" | "neg"; why?: string } {
