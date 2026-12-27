@@ -1,5 +1,5 @@
 ---
-id: 0234
+id: 0236
 title: "The last 8 quarters" card sends readers to a reaction table "below" that sits above it, and says its EPS comes from filings when it matches neither the basic nor the diluted figure
 status: ready
 priority: P1
