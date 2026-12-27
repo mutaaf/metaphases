@@ -53,6 +53,8 @@ export const NOT_GRADED_WHY = "Not graded yet: we're waiting for a second source
  */
 export const FIGURES_LATE_DAYS = 2;
 export const figuresLate = (date: string, today: string) => !!date && date < today && tradingDaysSince(date, today) >= FIGURES_LATE_DAYS;
+/** 0231: a reported row with no estimate: our sources lacked one (KBH's Dec 22 consensus never reached them), not "none exists". */
+export const NO_ESTIMATE_WHY = "Our sources didn't carry an estimate for this report on the same basis as the company's figure, so we don't call it a beat or a miss.";
 export const FIGURES_NOT_FOUND_WHY = "We couldn't find this report's figures in our sources. The company's release has them; we don't fill them in from anywhere else or guess.";
 
 export function justResult(j: { epsA: number | null; epsE: number | null; nE?: number; nA?: number | null; reit?: boolean; ac?: string; same?: "nasdaq"; ob?: 1 }, late = false): { text: string; tone: "" | "pos" | "neg"; why?: string } {
@@ -66,7 +68,7 @@ export function justResult(j: { epsA: number | null; epsE: number | null; nE?: n
   if (jv.v) return { text: flat ? "In line with the estimate" : s == null ? (jv.v === "beat" ? "Above the estimate" : "Below the estimate") : s > 0 ? `Beat by ${s.toFixed(0)}%` : `Missed by ${Math.abs(s).toFixed(0)}%`, tone };
   if (j.epsA == null) return late ? { text: "Figures not found", tone: "", why: FIGURES_NOT_FOUND_WHY } : { text: "Figures not in yet", tone: "" };
   if (jv.pending) return { text: "Not graded yet", tone: "", why: NOT_GRADED_WHY };
-  return { text: "No estimate to compare", tone: "" };
+  return { text: "No estimate in our sources", tone: "", why: NO_ESTIMATE_WHY };
 }
 
 /** Card headline and stat for a reported or due report (share card and story card), or null for a normal one. */

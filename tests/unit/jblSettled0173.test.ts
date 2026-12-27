@@ -124,7 +124,7 @@ describe("0173 review: no-bar edges", () => {
   it("the AI facts never say 'against an estimate of —' for a just-reported report with no bar", async () => {
     const { factsFor } = await import("../../worker/ai/prompts");
     const f = factsFor("ticker", { symbol: "JBL", justReported: { date: "2026-12-16", quarter: 1, year: 2027, epsA: 4.4, epsE: null, currency: "USD" } }).join("\n");
-    expect(f).toMatch(/No estimate on that figure's basis is on record/);
+    expect(f).toMatch(/Our sources didn't carry an estimate on that figure's basis/);
     expect(f).not.toMatch(/estimate of —/);
   });
 

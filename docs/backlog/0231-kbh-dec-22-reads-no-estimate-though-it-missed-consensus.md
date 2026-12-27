@@ -1,12 +1,12 @@
 ---
 id: 0231
 title: KB Home's Dec 22 report reads "No estimate to compare" everywhere, though it missed a $1.17–$1.19 consensus that Nasdaq listed and the press reported
-status: ready
+status: shipped
 priority: P1
 size: S
 lens: data-quality
 created: 2026-12-26
-pr:
+pr: 457
 by: critic
 ---
 

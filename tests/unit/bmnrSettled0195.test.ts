@@ -140,7 +140,7 @@ describe("0195 on the sheet: the report history", () => {
     expect(unprintedNotes(history, () => "the Nov 10 report")).toEqual([{ key: "np-2026-11-10", text: "\"—\" for the Nov 10 report: Bitmine reports its year in one filing (the 10-K); it doesn't print a fourth-quarter figure." }]);
     expect(unprintedNotes(history.slice(1), () => "x")).toEqual([]);
     // The printed losses with no bar still get the no-bar footnote.
-    expect(noBarFootnote(history)).toMatch(/no estimate on the same basis/);
+    expect(noBarFootnote(history)).toMatch(/an estimate on the same basis/);
   });
 });
 
