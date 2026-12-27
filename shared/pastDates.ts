@@ -168,6 +168,19 @@ const followsOn = (next: NextReport, f: FeedQuarter) => {
   if (q == null || y == null || nq == null || ny == null) return false;
   return q === 4 ? nq === 1 && ny === y + 1 : nq === q + 1 && ny === y;
 };
+/** 0230: the quarter number follows on but the year label is one off (KB Home: the feed calls its Aug 2026 quarter "Q3 2025"
+ *  while the company's notice calls the Dec 22 report "Q4 2026"). Only with the anchor labelled by the company itself
+ *  (`ownLabel`), and only the feed's own quarter-end can then say it's the quarter after (`OFFSET_YEAR_FOLLOWS`). */
+const followsOnButYear = (next: NextReport, f: FeedQuarter) => {
+  const q = num(f.quarter), y = num(f.year), nq = num(next.quarter), ny = num(next.year);
+  if (q == null || y == null || nq == null || ny == null || followsOn(next, f)) return false;
+  const ey = q === 4 ? y + 1 : y;
+  return nq === (q === 4 ? 1 : q + 1) && ny - ey === 1; // review: only the company's year a year ahead (KB Home's case)
+};
+/** 0230: a feed quarter labelled a year off is the quarter before the report that's out only when its `period` is a real
+ *  date that ended 1–95 days before the known day it takes (as filedAnchor's lag) and at least this long before the
+ *  report that's out (a feed that already lists that report puts its quarter-end under 95 days before it). */
+export const OFFSET_YEAR_FOLLOWS = { lag: { min: 1, max: 95 }, outAfter: 98 } as const;
 const sameReport = (a: CalendarAnchor, f: FeedQuarter) => {
   // Review: two known quarters decide it; an equal EPS (flat quarter on quarter) never overrides them.
   // 0206: except that the calendar and `stock/earnings` can label an offset fiscal year a year apart (the calendar's
@@ -193,7 +206,7 @@ const sameReport = (a: CalendarAnchor, f: FeedQuarter) => {
  * older one undated) as soon as the feed skips a quarter, two known days aren't about a quarter apart, or the days run
  * out: a shifted history would pair every EPS figure with another quarter's move, so an unknown reads "—".
  */
-export function dateQuarters(sym: string, rows: FeedQuarter[], src: Sources, today: string, anchors: { last?: CalendarAnchor | null; next?: NextReport | null } = {}): (PastDate | null)[] {
+export function dateQuarters(sym: string, rows: FeedQuarter[], src: Sources, today: string, anchors: { last?: CalendarAnchor | null; next?: NextReport | null; ownLabel?: (a: NextReport) => boolean } = {}): (PastDate | null)[] {
   const out: (PastDate | null)[] = rows.map(() => null);
   if (!rows.length) return out;
   const days = knownReportDays(sym, src, today);
@@ -209,10 +222,14 @@ export function dateQuarters(sym: string, rows: FeedQuarter[], src: Sources, tod
     // quarter takes the known day about a quarter before it. Any other mismatch (a feed a report behind, labels a year
     // apart) dates nothing.
     if (anchor) {
-      if (!followsOn(anchor, rows[0])) return out;
+      if (!followsOn(anchor, rows[0]) && !(followsOnButYear(anchor, rows[0]) && !!anchors.ownLabel?.(anchor))) return out;
       next = anchor;
     }
-    if (!next || !ISO.test(String(next.date)) || !days.length || !followsOn(next, rows[0])) return out;
+    if (!next || !ISO.test(String(next.date)) || !days.length) return out;
+    const loose = !followsOn(next, rows[0]);
+    // 0230: only where the anchor's label is the company's own (its notice or release), never the calendar's: those labels
+    // come from another feed and drift (LESSONS 2026-12-23), so a year-off calendar label still dates nothing.
+    if (loose && !(followsOnButYear(next, rows[0]) && !!anchors.ownLabel?.(next))) return out;
     // 0218: a report that's already out may itself be a known day (settled, or the file refreshed), and a side 2.02 in the
     // weeks before it (eBay's Oct 22 before its Oct 28 results, HubSpot's, Marvell's) can be in the file while the results
     // 8-K isn't yet. Neither is the quarter before: any known day under REPORT_STEP.min from a report that's out is
@@ -231,6 +248,14 @@ export function dateQuarters(sym: string, rows: FeedQuarter[], src: Sources, tod
       if (x != null && y != null && Math.abs(x - y) < 0.006) return out;
       const p = calendarPeriod(rows[0]);
       if (p && p >= days[k].date) return out;
+    }
+    // 0230: labels a year apart follow on only by the feed's own dates: its newest quarter ended shortly before the day it
+    // takes and well before the report that's out. A `period` that isn't a date, or sits late (an offset year's can), fails closed.
+    if (loose) {
+      const p = String(rows[0].period ?? "").slice(0, 10);
+      if (!ISO.test(p)) return out;
+      const lag = dayNum(days[k].date) - dayNum(p);
+      if (lag < OFFSET_YEAR_FOLLOWS.lag.min || lag > OFFSET_YEAR_FOLLOWS.lag.max || dayNum(nd) - dayNum(p) < OFFSET_YEAR_FOLLOWS.outAfter) return out;
     }
   }
   // A day with a neighbour closer than a quarter is ambiguous (which of the two was the results?).

@@ -1,12 +1,12 @@
 ---
 id: 0230
 title: With Nasdaq down, KB Home's sheet shows the feed's $0.56 for Q1 where the 8-K says $0.52 (a miss read as in line) and dates none of its four committed 8-K days
-status: ready
+status: shipped
 priority: P0
 size: M
 lens: data-quality
 created: 2026-12-26
-pr:
+pr: 451
 by: critic
 ---
 

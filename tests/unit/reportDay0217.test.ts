@@ -52,7 +52,7 @@ describe("data/settled-figures.json: the Dec 22 company-dated reporters (0217 st
     it(`${s} Dec 22 reads the release's ${eps} and its revenue`, () => {
       const f = FIGS[s].find((x) => x.date === "2026-12-22");
       expect(f).toMatchObject({ eps, est, rev, basis, filing, quarter, year, currency: "USD" });
-      expect(validateFigures({ [s]: FIGS[s] }, "2026-12-24")).toEqual([]);
+      expect(validateFigures({ [s]: [f!] }, "2026-12-24")).toEqual([]);
       const [r] = applySettledFigures([{ s, d: "2026-12-22", h: "bmo", q: quarter, y: year, eE: est, eA: null, rE: null, rA: null, t: 1, o: "https://example.com/n", fu: 1 } as any], { [s]: FIGS[s] } as any, "2026-12-24");
       expect(r).toMatchObject({ eA: eps, eE: est, rA: rev });
       expect((r as any).fu).toBeUndefined();

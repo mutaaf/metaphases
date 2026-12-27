@@ -1954,7 +1954,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   const cal: any[] = companyRows(symbol, upcoming?.earningsCalendar ?? [], today);
   // 0152 review: a dollar report the release settled is that pair in the feed's own rows too, so the paths that read
   // them (Nasdaq down: `stock/earnings`; Nasdaq not listing it yet: the `symbol=` row) never quote EIX's $0.14.
-  for (const f of listOf(surprises)) { const s = settledDollarPair(FIGURES, symbol, today, { quarter: f.quarter, year: f.year }); if (s) { Object.assign(f, { actual: s.eps, estimate: s.est, surprisePercent: s.est != null && s.est !== 0 && s.eps != null ? ((s.eps - s.est) / Math.abs(s.est)) * 100 : null }); if (s.basis === "reported" && s.est === null) OFF_BASIS_FEED.add(f); if (s.unprinted) UNPRINTED_FEED.set(f, s.unprinted); } }
+  for (const f of listOf(surprises)) { const s = settledDollarPair(FIGURES, symbol, today, { quarter: f.quarter, year: f.year, period: f.period }); if (s) { Object.assign(f, { actual: s.eps, estimate: s.est, surprisePercent: s.est != null && s.est !== 0 && s.eps != null ? ((s.eps - s.est) / Math.abs(s.est)) * 100 : null }); if (s.basis === "reported" && s.est === null) OFF_BASIS_FEED.add(f); if (s.unprinted) UNPRINTED_FEED.set(f, s.unprinted); } }
   for (const r of cal) { const s = typeof r?.date === "string" && r.date <= today ? settledDollarPair(FIGURES, symbol, today, { date: r.date }) : undefined; if (s) { Object.assign(r, { epsActual: s.eps, epsEstimate: s.est, ...(s.eps === null ? { revenueActual: null } : {}) }); if (s.basis === "reported" && s.est === null) OFF_BASIS_FEED.add(r); if (s.unprinted) UNPRINTED_FEED.set(r, s.unprinted); } }
   // 0127: a report day the company's 8-K settled reads that session first, whatever the row or the habit says.
   const settledOn = (date: string | undefined) => settledHour(SETTLED, symbol, date, today);
@@ -2552,10 +2552,16 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
       if (at >= 0) warnings.splice(at, 1, ...notes);
       else warnings.push(...notes);
     }
-    let pds = stale ? [] : dateQuarters(symbol, feedRows, dateSrc, today, { last: lastIn ? { date: lastE.date, quarter: lastE.quarter, year: lastE.year, epsActual: lastE.epsActual } : null, next: nextE ? { date: nextE.date, quarter: nextE.quarter, year: nextE.year } : null });
+    // 0230: a report the company itself labelled (its date notice, or the release we settled) may sit a year off the feed's
+    // labels (KB Home: "Q4 2026" after the feed's "Q3 2025"); dateQuarters then checks the feed's own quarter-ends.
+    const ownOv = activeOverrides(OVERRIDES, today)[symbol];
+    const ownLabel = (a: { date: string; quarter?: unknown; year?: unknown }) => typeof a.quarter === "number" && typeof a.year === "number"
+      && ((!!ownOv && Math.abs(daysApart(ownOv.date, a.date)) <= 3 && ownOv.quarter === a.quarter && ownOv.year === a.year)
+        || !!FIGURES[symbol]?.some((x) => x.date <= today && Math.abs(daysApart(x.date, a.date)) <= 3 && x.quarter === a.quarter && x.year === a.year));
+    let pds = stale ? [] : dateQuarters(symbol, feedRows, dateSrc, today, { last: lastIn ? { date: lastE.date, quarter: lastE.quarter, year: lastE.year, epsActual: lastE.epsActual } : null, next: nextE ? { date: nextE.date, quarter: nextE.quarter, year: nextE.year } : null, ownLabel });
     // 0218: the report that's just out (PAYX the morning after its Dec 22 release: no calendar actual yet, the feed still
     // ends at the quarter before, the dates file not refreshed) anchors the chain as the quarter after the feed's newest.
-    if (!stale && !lastIn && pds.every((x) => !x) && reported && /^\d{4}-\d{2}-\d{2}$/.test(String(reported.date))) pds = dateQuarters(symbol, feedRows, dateSrc, today, { next: { date: reported.date, quarter: reported.quarter, year: reported.year, epsActual: reportedUsd ? reported.eA : null } });
+    if (!stale && !lastIn && pds.every((x) => !x) && reported && /^\d{4}-\d{2}-\d{2}$/.test(String(reported.date))) pds = dateQuarters(symbol, feedRows, dateSrc, today, { next: { date: reported.date, quarter: reported.quarter, year: reported.year, epsActual: reportedUsd ? reported.eA : null }, ownLabel });
     // 0206: with no calendar report to anchor on (HD: its last report is past the feed's month, its next not listed yet),
     // our own committed report day with its actual anchors the chain instead.
     const own = !stale && !lastIn && pds.every((x) => !x) ? settledAnchor(symbol, SETTLED_DAYS, today) : null;
@@ -2579,7 +2585,17 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
       // 0227: a dated quarter whose committed settled day holds another actual reads the calendar's pair, as above.
       const dp = pd && usd && !settledNearDay(symbol, pd.date, today) ? settledDayPair(SETTLED_DAYS, symbol, pd.date, today) : null; // the release's own figure (0152) wins
       const own = dp && (typeof f.actual !== "number" || Math.abs(f.actual - dp.eA) > 0.01 + 1e-9) ? dp : null;
-      const row = keep(judgeReaction({ date: pd ? pd.date : label, session, period: label, epsE: own ? own.eE : f.estimate, epsA: own ? own.eA : f.actual, surprisePct: own ? surprisePct(own.eE, own.eA) : f.surprisePercent, move: pd ? reactionMove(session, pd.date, closeOn) : null, ...(UNPRINTED_FEED.has(f) ? { unprinted: UNPRINTED_FEED.get(f) } : {}) } as Reaction, null, reit), own ? own.eA : f.actual);
+      // 0230: the release settled for the day this quarter takes is its pair, as on Nasdaq's path, even where the feed's
+      // label didn't match the entry's (KB Home's feed calls Q1 FY26 "Q1 2025": its $0.56 beside the 8-K's $0.52).
+      const rel = pd && usd ? settledNearDay(symbol, pd.date, today) : undefined;
+      const relHp = rel && rel.currency === "USD" ? printedOf(rel) : undefined; // 0162: the printed figure beside a graded one
+      if (rel && rel.currency === "USD" && !(rel.eps === f.actual && rel.est === f.estimate)) {
+        Object.assign(f, { actual: rel.eps, estimate: rel.est, surprisePercent: rel.eps === null ? null : surprisePct(rel.est, rel.eps) });
+        OFF_BASIS_FEED.delete(f); UNPRINTED_FEED.delete(f); // review: no flag left from a label-matched entry
+        if (rel.basis === "reported" && rel.est === null) OFF_BASIS_FEED.add(f);
+        if (rel.unprinted) UNPRINTED_FEED.set(f, rel.unprinted);
+      }
+      const row = keep(judgeReaction({ date: pd ? pd.date : label, session, period: label, epsE: own ? own.eE : f.estimate, epsA: own ? own.eA : f.actual, surprisePct: own ? surprisePct(own.eE, own.eA) : f.surprisePercent, move: pd ? reactionMove(session, pd.date, closeOn) : null, ...(UNPRINTED_FEED.has(f) ? { unprinted: UNPRINTED_FEED.get(f) } : {}), ...(relHp && !own ? { printed: relHp.printed, excludes: relHp.excludes } : {}) } as Reaction, null, reit), own ? own.eA : f.actual);
       // Review: a dated report whose session nothing settles has no move either, and the note says so.
       if (pd && !session) untimed.push(label + "\u0000" + periods[periods.length - 1]);
       if (OFF_BASIS_FEED.has(f) && !own) offBasisLast.add(row);

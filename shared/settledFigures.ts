@@ -165,8 +165,14 @@ export function validateFigures(raw: unknown, today: string): string[] {
  * the settled pair, so the paths that read them before Nasdaq lists the report (or with Nasdaq down) never quote the
  * feed's figure (EIX's $0.14). Matched by report day (±1, the feed's day can be one off) or by the feed's quarter.
  */
-export function settledDollarPair(all: SettledFigures, sym: string, today: string, at: { date?: string; quarter?: number; year?: number }): SettledFigure | undefined {
+export function settledDollarPair(all: SettledFigures, sym: string, today: string, at: { date?: string; quarter?: number; year?: number; period?: unknown }): SettledFigure | undefined {
+  // 0230 review: a feed that labels a year off the company (KB Home's "Q1 2025" for Feb 2026) reuses an entry's label for
+  // next year's quarter, so a label match also needs the feed row's quarter-end within PERIOD_NEAR_DAYS of the report day.
+  const p = typeof at.period === "string" && /^\d{4}-\d{2}-\d{2}/.test(at.period) ? Date.parse(at.period.slice(0, 10)) : null;
   return all[sym]?.find((f) => f.currency === "USD" && f.date <= today && (at.date
     ? Math.abs(Date.parse(f.date) - Date.parse(at.date)) <= 86400000
-    : f.quarter === at.quarter && f.year === at.year));
+    : f.quarter === at.quarter && f.year === at.year && (p === null || Math.abs(Date.parse(f.date) - p) <= PERIOD_NEAR_DAYS * 86400000)));
 }
+/** 0230 review: a report comes within about a quarter of its quarter-end (an offset year's `period` may sit a quarter late);
+ *  a row labelled like an entry but ending more than this far from its report day is another year's quarter. */
+export const PERIOD_NEAR_DAYS = 200;
