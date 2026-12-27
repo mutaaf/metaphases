@@ -22,6 +22,7 @@ Add a short-lived circuit breaker around the Nasdaq fetch helper in `worker/` (i
 - [ ] `/api/health` shows the breaker state; a single 520 does not open it.
 - [ ] No visible change at 390×844 or 1440×900 beyond the existing fallback labels (screenshot a fallback sheet).
 - [ ] Loading, empty and error states unchanged.
+- [ ] (Critic 2026-12-27) While the breaker is open, the calendar's `uncheckedDays` notice doesn't promise that a Nasdaq note "may fill in over the next few minutes" and the page doesn't spend its 8 × 40 s re-reads (`CHECK_TRIES`, `src/lib/partial.ts:43`) on a check that can't succeed. On production at 06:53 UTC on Dec 27, the third day of 520s, `/calendar` at 390×844 showed "Still comparing 4 days' dates and times with Nasdaq's calendar… over the next few minutes" and re-read five weeks every 40 s (20 calendar calls and 2 fills in 3 minutes). The answer can carry a flag such as `xcheckDown`, and the client then shows the existing "couldn't compare… our data feed's alone" copy at once.
 
 ## Test plan
 Worker unit test with a fake clock and a counting Nasdaq stub: open, skip, probe, close. One e2e on the recorded fixtures confirming the fallback sheet still renders.
