@@ -1,12 +1,12 @@
 ---
 id: 0230
 title: With Nasdaq down, KB Home's sheet shows the feed's $0.56 for Q1 where the 8-K says $0.52 (a miss read as in line) and dates none of its four committed 8-K days
-status: in-progress
+status: shipped
 priority: P0
 size: M
 lens: data-quality
 created: 2026-12-26
-pr: 451
+pr: 455
 by: critic
 ---
 
@@ -55,3 +55,11 @@ Following the bounce's next step: `GET /api/probe/sheet-dates/KBH` (temporary, u
 only) builds the sheet as if Nasdaq failed and returns the fallback's live inputs: the feed rows (`period`, `quarter`,
 `year`, `actual`), the calendar rows and anchors (`lastE`, `nextE`, `reported`), the known report days, and what each
 anchor dates. The fix follows in its own PR once production's probe names the differing input; the probe goes with it.
+
+## Probe result and fix (builder, 2026-12-27 04:20 UTC)
+`/api/probe/sheet-dates/KBH` (#454) named the input that differs. Production's `stock/earnings` labels KB Home's quarters
+the company's way (`Q3 2026`), and puts each `period` at the calendar quarter-end after the fiscal one: `2026-09-30`, `06-30`,
+`03-31`, `2025-12-31`. That leaves the newest quarter's period 8 days after its Sep 22 report. `dateQuarters`' check that a
+quarter is never reported before it ends then refused the whole chain, for both anchors (`lastE` and `reported`, both Q4
+2026). Fix: that check stands aside only when both the newest period and the next one fall 0–31 days after the days the order
+join gives them (`calendarizedPeriods`). The tests now use the live rows. The probe is removed in the same PR.

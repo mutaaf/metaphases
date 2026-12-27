@@ -21,8 +21,17 @@ const FEED_ROWS = [
   { period: "2026-02-28", quarter: 1, year: 2025, estimate: 0.5584, actual: 0.56, surprisePercent: 0.2865, symbol: "KBH" },
   { period: "2025-11-30", quarter: 4, year: 2024, estimate: 1.814, actual: 1.92, surprisePercent: 5.8434, symbol: "KBH" },
 ];
-let yearShift = 0;
-const KBH_FEED = () => FEED_ROWS.map((r) => ({ ...r, year: r.year + yearShift }));
+// 0230 probe (production, 2026-12-27 04:20 UTC, /api/probe/sheet-dates/KBH): the feed really labels the quarters the
+// company's way ("Q3 2026") and puts each `period` at the CALENDAR quarter-end after the fiscal one (Aug 31 → Sep 30), so
+// the newest quarter's `period` falls 8 days after its Sep 22 report. That, not the year label, left every quarter undated.
+const LIVE_ROWS = [
+  { period: "2026-09-30", quarter: 3, year: 2026, estimate: 0.9022, actual: 1.05, surprisePercent: 16.3822, symbol: "KBH" },
+  { period: "2026-06-30", quarter: 2, year: 2026, estimate: 0.4569, actual: 0.43, surprisePercent: -5.8875, symbol: "KBH" },
+  { period: "2026-03-31", quarter: 1, year: 2026, estimate: 0.5584, actual: 0.56, surprisePercent: 0.2865, symbol: "KBH" },
+  { period: "2025-12-31", quarter: 4, year: 2025, estimate: 1.814, actual: 1.92, surprisePercent: 5.8434, symbol: "KBH" },
+];
+let yearShift = 0, live = false;
+const KBH_FEED = () => (live ? LIVE_ROWS : FEED_ROWS.map((r) => ({ ...r, year: r.year + yearShift })));
 const KBH_DAYS = ["2026-09-22", "2026-06-23", "2026-03-24", "2025-12-18"];
 const CAL = [
   { symbol: "KBH", date: "2027-03-22", hour: "", quarter: 1, year: 2027, epsEstimate: 0.4693, epsActual: null, revenueEstimate: 1086560737, revenueActual: null },
@@ -79,7 +88,7 @@ beforeEach(() => {
     return new Response("{}", { status: 404 });
   }));
 });
-afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); nasdaqUp = false; yearShift = 0; });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); nasdaqUp = false; yearShift = 0; live = false; });
 const get = async (path: string) => {
   const r = await worker.fetch(new Request(`https://mutaafaziz.com/metaphases${path}`), env, ctx);
   await Promise.all(waits); waits = [];
@@ -149,41 +158,40 @@ describe("0230 review: a feed labelled a year off never takes last year's settle
   });
 });
 
-// 0230 bounce: production's fallback still dated nothing while every mocked variant dated it. The probe builds the sheet
-// as if Nasdaq failed and returns the fallback's live inputs, so the input that differs can be read, not guessed.
-describe("0230 bounce: /api/probe/sheet-dates", () => {
-  const raw = async (path: string) => {
-    const r = await worker.fetch(new Request(`https://mutaafaziz.com/metaphases${path}`), env, ctx);
-    await Promise.all(waits); waits = [];
-    return r;
-  };
-  it("runs the Nasdaq-down path even while Nasdaq answers, and returns its inputs uncached", async () => {
-    nasdaqUp = true;
-    const r = await raw("/api/probe/sheet-dates/kbh");
-    expect(r.headers.get("Cache-Control")).toBe("public, max-age=0");
-    const b = await r.json() as any;
-    expect(b.symbol).toBe("KBH");
-    expect(b.probe.gate).toEqual({ history: 0, feed: 4, usd: true });
-    expect(b.probe.feed.map((f: any) => f.period)).toEqual(FEED_ROWS.map((r) => r.period));
-    expect(b.probe.known.map((d: any) => d.date)).toEqual(["2026-12-22", ...KBH_DAYS]);
-    expect(b.probe.reported).toMatchObject({ date: "2026-12-22", quarter: 4, year: 2026 });
-    expect(b.probe.pds.map((x: any) => x?.date ?? null)).toEqual(KBH_DAYS);
-    expect(b.history.map((h: any) => h.date)).toEqual(["2026-12-22", ...KBH_DAYS]);
-    // Never stored as the sheet: the next read is a normal build (Nasdaq's path here).
-    expect([...(globalThis as any).caches.default.store.keys()].some((k: string) => k.includes("tk%3Av12%3AKBH"))).toBe(false);
-  });
-  it("answers only for symbols in the committed filings file", async () => {
-    const b = await (await raw("/api/probe/sheet-dates/ZZZZ")).json() as any;
-    expect(b.error).toBe("Not found");
-  });
-});
-describe("0230 bounce: a probe leaves the normal sheet alone", () => {
-  it("the next /api/ticker read still takes Nasdaq's path", async () => {
-    nasdaqUp = true;
-    await (await worker.fetch(new Request("https://mutaafaziz.com/metaphases/api/probe/sheet-dates/KBH"), env, ctx)).json();
-    await Promise.all(waits); waits = [];
+// 0230 bounce: the feed production serves (LIVE_ROWS) dates the same five rows, with moves and a typical move.
+describe("0230 bounce: KB Home's live feed rows (calendar quarter-end periods)", () => {
+  it("dates the four quarters from the committed 8-K days, with moves and no 'unavailable' note", async () => {
+    live = true;
     const t = await get("/api/ticker/KBH");
-    expect(t.warnings.join(" ")).not.toMatch(/Past report dates unavailable|unavailable — (their|its) moves? skipped/i);
-    expect(t.history.find((h: any) => h.date === "2026-03-24")?.epsA).toBe(0.52);
+    expect(t.history.map((h: any) => h.date)).toEqual(["2026-12-22", ...KBH_DAYS]);
+    expect(t.history.map((h: any) => h.epsA)).toEqual([1.07, 1.05, 0.43, 0.52, 1.92]);
+    expect(t.history.every((h: any) => typeof h.move === "number")).toBe(true);
+    expect(typeof t.expectedMove).toBe("number");
+    expect(t.warnings.join(" ")).not.toMatch(/unavailable — (their|its) moves? skipped/i);
+  });
+  it("the beat record agrees with Nasdaq's path", async () => {
+    live = true;
+    const down = await get("/api/ticker/KBH");
+    nasdaqUp = true;
+    (globalThis as any).caches = { default: new MemCache() };
+    const up = await get("/api/ticker/KBH");
+    expect(down.beatRate).toEqual(up.beatRate);
+    expect(down.expectedMove).toBeCloseTo(up.expectedMove, 6);
+  });
+  const SRC = { settled: {}, days: null, filed: reportDates as any } as any;
+  const OUT = { date: "2026-12-22", quarter: 4, year: 2026, epsActual: 1.07 };
+  it("dateQuarters: a calendarized period just past each report day still dates (either anchor)", () => {
+    expect(dateQuarters("KBH", LIVE_ROWS, SRC, "2026-12-26", { next: OUT }).map((x) => x?.date ?? null)).toEqual(KBH_DAYS);
+    expect(dateQuarters("KBH", LIVE_ROWS, SRC, "2026-12-26", { last: OUT }).map((x) => x?.date ?? null)).toEqual(KBH_DAYS);
+  });
+  it("the next period may sit before its day (a report later than the round-up), but never more than a month after it", () => {
+    // Review: KB Home's Q4 out mid-January in other years puts its Dec 31 period before the report: still calendarized.
+    expect(dateQuarters("KBH", [LIVE_ROWS[0], { ...LIVE_ROWS[1], period: "2026-06-10" }, ...LIVE_ROWS.slice(2)], SRC, "2026-12-26", { next: OUT })[0]?.date).toBe("2026-09-22");
+    // The bound is pinned: 31 days past its Jun 23 day still reads as calendar rounding, 32 doesn't.
+    expect(dateQuarters("KBH", [LIVE_ROWS[0], { ...LIVE_ROWS[1], period: "2026-07-24" }, ...LIVE_ROWS.slice(2)], SRC, "2026-12-26", { next: OUT })[0]?.date).toBe("2026-09-22");
+    expect(dateQuarters("KBH", [LIVE_ROWS[0], { ...LIVE_ROWS[1], period: "2026-07-25" }, ...LIVE_ROWS.slice(2)], SRC, "2026-12-26", { next: OUT })[0]).toBeNull();
+    // And the newest period more than a month past its day (2026-09-30 against an Aug 24 day) is no calendar rounding.
+    const late = { ...SRC, filed: { dates: { KBH: (reportDates as any).dates.KBH.map((x: any) => (x[0] === "2026-09-22" ? ["2026-08-24", x[1], x[2]] : x)) } } };
+    expect(dateQuarters("KBH", LIVE_ROWS, late, "2026-12-26", { next: OUT })[0]).toBeNull();
   });
 });

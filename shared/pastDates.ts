@@ -195,6 +195,28 @@ const sameReport = (a: CalendarAnchor, f: FeedQuarter) => {
   return x != null && y != null && Math.abs(x - y) < 0.006;
 };
 
+/** 0230 bounce (production probe): for an offset fiscal year the feed may put `period` at the CALENDAR quarter-end after
+ *  the fiscal one (KB Home's quarter to Aug 31 reads "2026-09-30", after its Sep 22 report). Such a period lands at most
+ *  this many days after the report it belongs to (a fiscal month-end rounded up one month, less the weeks to report); a
+ *  feed that already lists the report that's out under another label puts every period a quarter past its day (69+). */
+export const CALENDARIZED_PERIOD_MAX_LEAD = 31;
+/** True when the feed's newest `period` falls 0–CALENDARIZED_PERIOD_MAX_LEAD days after the known day the order join gives
+ *  it (`days[k]`) and the next one at most that long after its own (`days[k + 1]`; review: before it is normal, a report
+ *  later than the round-up, as a mid-January fourth quarter): calendarized quarter-ends, not a quarter reported before it
+ *  ended. Review, residual risk: a feed already listing the report that's out under a drifted label puts both leads at
+ *  91 + round-up − (days the previous reports came after their quarter-ends), so only a company late (60+ days) with two
+ *  reports in a row, whose calendar row carries no matching actual, could still be misdated; a 10-Q's 45-day deadline
+ *  keeps that rare. */
+function calendarizedPeriods(rows: FeedQuarter[], days: KnownDay[], k: number): boolean {
+  if (rows.length < 2 || k + 1 >= days.length) return false;
+  return [0, 1].every((i) => {
+    const p = String(rows[i].period ?? "").slice(0, 10);
+    if (!ISO.test(p)) return false;
+    const lead = dayNum(p) - dayNum(days[k + i].date);
+    return (i > 0 || lead >= 0) && lead <= CALENDARIZED_PERIOD_MAX_LEAD;
+  });
+}
+
 /**
  * 0206 bounce 1: the report day of each feed quarter (`rows`, newest first, as Finnhub's `stock/earnings` lists them),
  * aligned by ORDER, never by the feed's `period` (an offset fiscal year's `period` sits a quarter late: a window match
@@ -247,7 +269,7 @@ export function dateQuarters(sym: string, rows: FeedQuarter[], src: Sources, tod
       const x = num((next as CalendarAnchor).epsActual), y = num(rows[0].actual);
       if (x != null && y != null && Math.abs(x - y) < 0.006) return out;
       const p = calendarPeriod(rows[0]);
-      if (p && p >= days[k].date) return out;
+      if (p && p >= days[k].date && !calendarizedPeriods(rows, days, k)) return out;
     }
     // 0230: labels a year apart follow on only by the feed's own dates: its newest quarter ended shortly before the day it
     // takes and well before the report that's out. A `period` that isn't a date, or sits late (an offset year's can), fails closed.
