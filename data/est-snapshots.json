@@ -1,6 +1,6 @@
 {
   "_readme": "0158: the feed's estimates as they stood before each print, by the day whose EST snapshot holds them (a company-dated row's feed day, else its own) and symbol. Every colo grades a report against this bar first. Written by `npm run snap:est` (scripts/snap-estimates.ts) from production's calendar; the Keeper runs it every run. A hand entry seeds a bar a colo recorded and must say where it was read: CIEN 2026-12-10 is the snapshot EWR graded against (critic 2026-12-10 19:00, 8 of 10 reads, pr s), equal to the feed's own estimate read at DFW the same evening. 0164 back-fill (builder, 2026-12-11 21:30 UTC): `snap:est --reads 6` from a CMH colo (cf-ray …-CMH on every read) took the bars CMH graded against (`pr: \"s\"`) for TOL Dec 7, GME and LULU Dec 8 (0.298 and 1.1296, the feed's pre-print estimates; DFW graded Nasdaq's 0.20 and 0.99 instead, critic 2026-12-11 19:00), and ADBE, CHWY and CPB Dec 9. Dec 4 and Dec 11 have no universe reports. Rows CMH graded on the feed's current estimate (no `pr`) or Nasdaq's (`pr: \"n\"`) get no entry, as harvestSnapshots rules. Keeper back-fill 2026-12-13: ASO, AZO, CASY, CNM, SAIL, SNPS, SUNB, UNFI and WOOF (Dec 8) were graded on a colo snapshot (`pr: \"s\"`) that `snap:est` never reached; their bars are the pre-print estimates in `settled-days.json` (6/6 reads, 1 distinct answer). `harvested` is the day snap:est last wrote the file; /api/health reports `est_snapshots` stale more than 2 trading days after it (without it, after the newest past entry).",
-  "harvested": "2026-12-20",
+  "harvested": "2026-12-27",
   "days": {
     "2026-11-30": {
       "RBRK": {"eE":0.0838,"rE":439013865}
@@ -101,18 +101,45 @@
       "LW": {"eE":0.8926,"rE":1693259322}
     },
     "2027-01-05": {
-      "JEF": {"eE":0.8242,"rE":2113820162},
-      "MSM": {"eE":1.2954,"rE":1073466945},
-      "STZ": {"eE":2.7479,"rE":2207692340}
+      "JEF": {"eE":0.8215,"rE":2130828310},
+      "MSM": {"eE":1.2895,"rE":1073466945},
+      "STZ": {"eE":2.7476,"rE":2205785106}
     },
     "2027-01-06": {
       "AYI": {"eE":5.1404,"rE":1182592436},
-      "CAG": {"eE":0.3477,"rE":2953240868},
-      "CMC": {"eE":1.7707,"rE":2592136578},
+      "CAG": {"eE":0.3456,"rE":2953240808},
+      "CMC": {"eE":1.7142,"rE":2590834537},
       "PSMT": {"eE":1.4647,"rE":1585945980},
-      "RPM": {"eE":1.286,"rE":2018101331},
-      "SNX": {"eE":6.0545,"rE":22470150063},
+      "RPM": {"eE":1.2831,"rE":2013452553},
+      "SNX": {"eE":6.0716,"rE":22470150063},
       "WS": {"eE":1.0197,"rE":3030414500}
+    },
+    "2027-01-07": {
+      "LW": {"eE":0.8926,"rE":1693566262}
+    },
+    "2027-01-11": {
+      "BNY": {"eE":2.3689,"rE":5785188766},
+      "CNXC": {"eE":2.9784,"rE":2489572650},
+      "DAL": {"eE":1.418,"rE":17729441555}
+    },
+    "2027-01-13": {
+      "BLK": {"eE":15.4501,"rE":8061312757},
+      "BMNR": {"eE":0.1224,"rE":92310000},
+      "JBHT": {"eE":2.0775,"rE":3817419645},
+      "TSM": {"eE":33.6021,"rE":1729930473645}
+    },
+    "2027-01-14": {
+      "C": {"eE":2.303,"rE":22745691664},
+      "JPM": {"eE":5.8682,"rE":51733952269},
+      "MS": {"eE":3.0237,"rE":20817193010},
+      "WFC": {"eE":1.8734,"rE":22585022716}
+    },
+    "2027-01-15": {
+      "BAC": {"eE":1.0998,"rE":30647784581},
+      "CFG": {"eE":1.4956,"rE":2420273675},
+      "PNC": {"eE":5.0942,"rE":6922420880},
+      "STT": {"eE":3.6546,"rE":4108910482},
+      "USB": {"eE":1.4205,"rE":8144474087}
     }
   }
 }
