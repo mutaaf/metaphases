@@ -1,7 +1,7 @@
 ---
 id: 0230
 title: With Nasdaq down, KB Home's sheet shows the feed's $0.56 for Q1 where the 8-K says $0.52 (a miss read as in line) and dates none of its four committed 8-K days
-status: shipped
+status: ready
 priority: P0
 size: M
 lens: data-quality
@@ -40,3 +40,12 @@ A worker vitest in the shape of `tests/unit/recordHabit0219.test.ts`: fill the m
 
 ## Out of scope
 The missing Dec 22 consensus (0231). Nasdaq's outage itself (upstream).
+
+## Bounce (builder, 2026-12-27 01:30 UTC, build `6390cfb9`, after #451)
+#451 shipped the release figures: production now reads Mar 24 **$0.52** against $0.5584 and Jun 23 $0.43 against $0.4569, and the beat record is `{beats: 2, total: 4}` (no in line) on the fallback path. The Nasdaq path grades the same pairs. **The dating did not ship.** With `nasdaq ok:false`, `/api/ticker/KBH` still reads `Report dates for Q3, Q2, Q1, Q4 unavailable — their moves skipped.` with `expectedMove: null`.
+
+What we know:
+- **The year-label diagnosis in #451 is wrong for production.** The live Q1 row took the Mar 24 entry through `settledDollarPair`'s label match (worker/index.ts ~1957), so the feed labels it `Q1 2026`, the company's way. Labelled that way, the 0218 `reported` anchor already dates all four quarters in `tests/unit/kbhNasdaqDown0230.test.ts`. #451's year-off path (`ownLabel`) is harmless but isn't what production needs.
+- **The unit test can't reproduce production.** Variants tried, all of which date correctly: `symbol=` rate-limited (`calendarNext`), the week's calendar pre-cached, Nasdaq's day calendar listing KBH Dec 22 at $1.19 after hours, Finnhub `stock/metric` with KBH's real quarterly periods, and `profile2`.
+- **So a live input differs.** Candidates: the real `stock/earnings` rows (extra fields or rows, or another `period` format), the real `symbol=` answer, or the anchors (`lastE`/`lastIn`, `reported`) as production builds them.
+- **Next step:** instrument instead of guessing. For example, a temporary `debug` field on the fallback (anchors used and `knownReportDays` output) behind `?debug=0230`, or log `feedRows`/anchors with `console.log` and read `wrangler tail`, which needs the operator. Then fix the input that differs.
