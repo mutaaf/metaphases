@@ -47,7 +47,12 @@ export function outcomeOf(err: unknown): Outcome {
   return m[1].startsWith("5") ? "down" : "up";
 }
 
-export function breakerRecord(b: Breaker, now: number, outcome: Outcome, message?: string): void {
+/**
+ * Record a finished call. `probe` marks the one call `breakerGate` let through while open: while the breaker is open,
+ * only the probe's result counts (review of #458: a late answer from a call sent before it opened must not reschedule
+ * the probe). A good answer from any call still closes it.
+ */
+export function breakerRecord(b: Breaker, now: number, outcome: Outcome, message?: string, probe = false): void {
   if (outcome === "up") {
     b.fails = [];
     b.openSince = null;
@@ -55,9 +60,12 @@ export function breakerRecord(b: Breaker, now: number, outcome: Outcome, message
     return;
   }
   if (b.openSince != null) {
-    // A failed (or unanswered) probe: shut for another cooldown. Calls that left before it opened change nothing.
-    if (b.probing) { b.probing = false; b.probeAt = now + BREAKER_COOLDOWN_MS; }
-    if (outcome === "down" && message) b.lastError = message;
+    if (!probe) return;
+    // A failed (or unanswered) probe: shut for another cooldown. Skipped calls now replay what the probe saw, so a
+    // Nasdaq that times out reads as unanswered (loud), as a real timeout would, not as the 520 it gave earlier.
+    b.probing = false;
+    b.probeAt = now + BREAKER_COOLDOWN_MS;
+    if (message) b.lastError = message;
     return;
   }
   if (outcome !== "down") return;
@@ -82,20 +90,24 @@ export class BreakerOpen extends Error {
  * saw, so health keeps reading Nasdaq every five minutes and can close the breaker.
  */
 export async function guarded<T>(b: Breaker, clock: () => number, fn: () => Promise<T>, opts: { bypass?: boolean } = {}): Promise<T> {
-  if (!opts.bypass && breakerGate(b, clock()) === "skip") throw new BreakerOpen(b.lastError);
+  const gate = opts.bypass ? "go" : breakerGate(b, clock());
+  if (gate === "skip") throw new BreakerOpen(b.lastError);
+  // The health probe counts as a probe too: it can re-shut or close an open breaker.
+  const probe = gate === "probe" || (!!opts.bypass && b.openSince != null);
   try {
     const v = await fn();
-    breakerRecord(b, clock(), "up");
+    breakerRecord(b, clock(), "up", undefined, probe);
     return v;
   } catch (e) {
-    breakerRecord(b, clock(), outcomeOf(e), String((e as Error)?.message ?? e));
+    breakerRecord(b, clock(), outcomeOf(e), String((e as Error)?.message ?? e), probe);
     throw e;
   }
 }
 
 /** For /api/health: whether the breaker is open and since when. */
-export function breakerState(b: Breaker): { open: boolean; since?: string } {
-  return b.openSince == null ? { open: false } : { open: true, since: new Date(b.openSince).toISOString() };
+export function breakerState(b: Breaker): { scope: "isolate"; open: boolean; since?: string } {
+  // Review of #458: this is the isolate that answered /api/health; others may differ.
+  return b.openSince == null ? { scope: "isolate", open: false } : { scope: "isolate", open: true, since: new Date(b.openSince).toISOString() };
 }
 
 /** The worker's one breaker (isolate memory). Tests reset it before each test (tests/unit/setup.ts). */

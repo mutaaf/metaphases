@@ -32,7 +32,7 @@ describe("0233 Nasdaq circuit breaker", () => {
     const r = rig(() => 520);
     await r.sheet();
     expect(r.calls()).toBe(3);
-    expect(breakerState(r.b)).toEqual({ open: true, since: "2026-12-27T12:00:00.000Z" });
+    expect(breakerState(r.b)).toEqual({ scope: "isolate", open: true, since: "2026-12-27T12:00:00.000Z" });
     for (let i = 0; i < 5; i++) { r.tick(10_000); await r.sheet(); }
     expect(r.calls()).toBe(3);
     const err = await r.call().catch((e) => e);
@@ -82,6 +82,46 @@ describe("0233 Nasdaq circuit breaker", () => {
     expect(outcomeOf(new SyntaxError("bad json"))).toBe("up");
   });
 
+  it("a probe that times out makes skipped calls read as unanswered (a timeout), not as the old 520", async () => {
+    let fail = () => new Error("api.nasdaq.com 520");
+    let now = 0, calls = 0;
+    const b = newBreaker();
+    const call = () => guarded(b, () => now, async () => { calls++; throw fail(); });
+    await Promise.allSettled([call(), call(), call()]);
+    fail = () => Object.assign(new Error("The operation was aborted due to timeout"), { name: "TimeoutError" });
+    now += BREAKER_COOLDOWN_MS;
+    await call().catch(() => {});
+    expect(calls).toBe(4);
+    const err = await call().catch((e) => e);
+    expect(calls).toBe(4);
+    expect(err).toBeInstanceOf(BreakerOpen);
+    expect(readFailure(err)).toBe("timeout");
+    expect(outcomeOf(err)).toBe("unknown");
+  });
+
+  it("a late answer from a call sent before it opened doesn't reschedule the probe; a stuck probe is retried", async () => {
+    let now = 0;
+    const b = newBreaker();
+    let release!: () => void;
+    const late = guarded(b, () => now, () => new Promise<never>((_, no) => { release = () => no(new Error("api.nasdaq.com 520")); }));
+    await Promise.allSettled([0, 1, 2].map(() => guarded(b, () => now, async () => { throw new Error("api.nasdaq.com 520"); })));
+    expect(breakerState(b).open).toBe(true);
+    now += BREAKER_COOLDOWN_MS;
+    let probes = 0;
+    const stuck = guarded(b, () => now, () => { probes++; return new Promise<never>(() => {}); });
+    void stuck;
+    release();
+    await late.catch(() => {});
+    expect(b.probing).toBe(true); // the late 520 didn't touch the in-flight probe
+    now += BREAKER_COOLDOWN_MS - 1;
+    await guarded(b, () => now, async () => { probes++; return 1; }).catch(() => {});
+    expect(probes).toBe(1);
+    now += 1; // a full cooldown past the stuck probe: another goes out, and its answer closes the breaker
+    await guarded(b, () => now, async () => { probes++; return 1; });
+    expect(probes).toBe(2);
+    expect(breakerState(b).open).toBe(false);
+  });
+
   it("5xx answers spread over more than a minute don't open it", async () => {
     let s = 520;
     const r = rig(() => s);
@@ -101,5 +141,7 @@ describe("0233 wiring", () => {
     // Only the health probe bypasses it.
     expect(lines.filter((l) => l.includes("bypass: true")).length).toBe(1);
     expect(lines.some((l) => l.includes("nasdaqBreaker: breakerState(NQ_BREAKER)"))).toBe(true);
+    // Review of #458: a skipped call's failure marker lasts until the next probe, not 15 minutes.
+    expect(lines.filter((l) => /putJson\((NQ_MOVED_FAIL|nqSurpriseFail)\(/.test(l)).every((l) => l.includes("nqFailTtl("))).toBe(true);
   });
 });

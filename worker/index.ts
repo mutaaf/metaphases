@@ -9,7 +9,7 @@ import universe from "../data/universe.json";
 import etfHoldings from "../data/etf_holdings.json";
 import { healthData } from "../shared/dataFreshness";
 import { nasdaqProbeSymbol, noteSheetRead, readFailure, sheetReadsSource, type SheetRead } from "../shared/nasdaqHealth";
-import { NQ_BREAKER, breakerState, guarded } from "../shared/nasdaqBreaker";
+import { BREAKER_COOLDOWN_MS, BreakerOpen, NQ_BREAKER, breakerState, guarded } from "../shared/nasdaqBreaker";
 import type { CalendarResponse, EarningsEvent, MacroResponse, Session, TickerResponse, Reaction, MoodComponent, MacroEvent } from "../shared/types";
 import { compassGrade, setupGrade, rsi, sma } from "../shared/grades";
 import { FOMC, HOLIDAYS } from "../shared/market";
@@ -158,6 +158,11 @@ async function pool<T, R>(items: T[], n: number, fn: (x: T) => Promise<R>): Prom
  * calls are skipped for a minute (failing with Nasdaq's last error, so callers take their usual fallback), then one probes.
  */
 const nqCall = <T>(fn: () => Promise<T>, opts?: { bypass?: boolean }) => guarded(NQ_BREAKER, Date.now, fn, opts);
+/**
+ * Review of #458: a history or moved-day read the breaker skipped is remembered as failed only until the next probe
+ * (60 s), not 15 minutes. The window days' NQX_FAIL keeps 15 minutes: it also sets how long those days are cached (0110).
+ */
+const nqFailTtl = (err: unknown) => (err instanceof BreakerOpen ? BREAKER_COOLDOWN_MS / 1000 : 900);
 
 const json = (data: unknown, maxAge = 300) =>
   new Response(JSON.stringify(data), { headers: { "Content-Type": "application/json", "Cache-Control": `public, max-age=${maxAge}`, "Access-Control-Allow-Origin": "*" } });
@@ -538,7 +543,7 @@ async function readMovedDays(from: string, to: string, today: string, ctx: Execu
   // quiet; an empty day or a timeout is remembered too but warns this once (the late path's rule).
   const open = days.filter((d, i) => !got[i] && failed[i] == null);
   const fresh = await Promise.all(open.slice(0, MOVED_EARLY_FETCH_MAX).map((d): Promise<MovedDay> => nasdaqDay(d, today, ctx).catch((err) => {
-    ctx.waitUntil(putJson(NQ_MOVED_FAIL(d), 1, 900));
+    ctx.waitUntil(putJson(NQ_MOVED_FAIL(d), 1, nqFailTtl(err)));
     return nasdaqAnswered(err) ? null : "miss";
   })));
   const early = new Map(open.slice(0, MOVED_EARLY_FETCH_MAX).map((d, i) => [d, fresh[i]] as const));
@@ -567,7 +572,7 @@ async function preReportMoved(events: EarningsEvent[], today: string, ctx: Execu
     if (e !== "open" && (await readJson<number>(NQ_MOVED_FAIL(d))) != null) { nqSaidNo.add(d); return null; }
     return nasdaqDay(d, today, ctx).catch((err) => {
       if (nasdaqAnswered(err)) nqSaidNo.add(d);
-      ctx.waitUntil(putJson(NQ_MOVED_FAIL(d), 1, 900));
+      ctx.waitUntil(putJson(NQ_MOVED_FAIL(d), 1, nqFailTtl(err)));
       return null;
     });
   };
@@ -1403,7 +1408,7 @@ async function settlePast(events: EarningsEvent[], today: string, ctx: Execution
     got.forEach((r, i) => {
       if (r.status !== "fulfilled" || !r.value || typeof r.value !== "object") {
         if (r.status === "rejected" && nasdaqAnswered(r.reason)) hist?.set(take[i], false);
-        ctx.waitUntil(putJson(nqSurpriseFail(take[i]), 1, 900).catch(() => {}));
+        ctx.waitUntil(putJson(nqSurpriseFail(take[i]), 1, nqFailTtl(r.status === "rejected" ? r.reason : null)).catch(() => {}));
         return;
       }
       reports.set(take[i], nqReports(r.value));
