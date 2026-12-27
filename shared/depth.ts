@@ -98,6 +98,36 @@ export function yearAgoOf<T extends { period: string }>(rows: T[], last: T): T |
   return rows.find((q) => { const gap = at - day(q.period); return gap >= 330 && gap <= 400; }) ?? null;
 }
 
+/** 0236: the quarterly card's footnote. The reaction table renders ABOVE the card (TickerSheet), and the card's EPS is
+ *  the data source's derived figure, which can match neither the basic nor the diluted EPS the release prints. */
+export function quarterTrendNote(hasSurprises: boolean): string {
+  return "Derived by our data source from reported (GAAP) filings, so both figures are approximate: revenue is sales per share × shares outstanding, and EPS may not match the basic or diluted EPS the company prints."
+    + (hasSurprises ? " Beat/miss versus estimates is in the reaction table above." : "");
+}
+
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** 0236: when the newest reported quarter is newer than the card's last period (results out, 10-Q/10-K not yet, or the
+ *  card dropped it), one line saying so. Only dated rows count (the feed fallback dates an undated quarter with its label,
+ *  "Q3"). A "Mon YYYY" label is compared by month. Any other label counts as newer when an earlier dated report (the
+ *  last period's own, 45+ days before) also falls after the last period, or when it came more than 125 days after it
+ *  (later than even a 20-F filer's four months). The line claims nothing about why the
+ *  quarter is missing beyond "filings can trail the release": a currency-break filer's card drops a filed quarter (0098). */
+export function notInFilingsYet(lastPeriod: string, history: Reaction[]): string | null {
+  const dated = history.filter((h) => /^\d{4}-\d{2}-\d{2}$/.test(h.date));
+  if (!dated.length || !/^\d{4}-\d{2}-\d{2}/.test(lastPeriod)) return null;
+  const top = dated.reduce((a, b) => (b.date > a.date ? b : a));
+  const lastYm = Number(lastPeriod.slice(0, 4)) * 12 + Number(lastPeriod.slice(5, 7)) - 1;
+  const tail = " isn’t in these figures yet: they come from filings, which can trail the results release.";
+  const m = /^([A-Z][a-z]{2}) (\d{4})$/.exec(top.period ?? "");
+  const mi = m ? MON.indexOf(m[1]) : -1;
+  if (m && mi >= 0) return Number(m[2]) * 12 + mi > lastYm ? `The ${m[1]} ’${m[2].slice(2)} quarter${tail}` : null;
+  const gap = (Date.parse(top.date + "T12:00:00Z") - Date.parse(lastPeriod.slice(0, 10) + "T12:00:00Z")) / 864e5;
+  const day = (d: string) => Date.parse(d + "T12:00:00Z") / 864e5;
+  const ownReport = dated.some((h) => h.date > lastPeriod.slice(0, 10) && day(top.date) - day(h.date) >= 45);
+  if (!(gap > 125) && !ownReport) return null;
+  return `The quarter reported ${MON[Number(top.date.slice(5, 7)) - 1]} ${Number(top.date.slice(8, 10))}${tail}`;
+}
+
 // ── ICS (RFC 5545) ─────────────────────────────────────────────────────
 export interface IcsItem { symbol: string; name: string; date: string; session: Session; quarter: number; year: number; epsE: number | null; cur?: string; /** 0149: the estimate's basis label ("GAAP") when it isn't the company's headline basis. */ estTag?: string; url: string; /** Projected onto a market holiday (0045): the entry says the date isn't confirmed. */ closed?: string; /** 0007: the feed's projection, not the company's date: STATUS:TENTATIVE. */ projected?: boolean; /** 0104: the session is Nasdaq's, not the company's word ("expected"). */ expected?: boolean }
 const SESSION_TEXT: Record<Session, string> = { bmo: "before the open", amc: "after the close", dmh: "during market hours", "": "time not yet confirmed" };

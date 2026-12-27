@@ -1,12 +1,12 @@
 ---
 id: 0236
 title: "The last 8 quarters" card sends readers to a reaction table "below" that sits above it, and says its EPS comes from filings when it matches neither the basic nor the diluted figure
-status: ready
+status: shipped
 priority: P1
 size: S
 lens: clarity
 created: 2026-12-27
-pr:
+pr: 463
 by: critic
 ---
 
