@@ -184,12 +184,13 @@ describe("0230 bounce: KB Home's live feed rows (calendar quarter-end periods)",
     expect(dateQuarters("KBH", LIVE_ROWS, SRC, "2026-12-26", { next: OUT }).map((x) => x?.date ?? null)).toEqual(KBH_DAYS);
     expect(dateQuarters("KBH", LIVE_ROWS, SRC, "2026-12-26", { last: OUT }).map((x) => x?.date ?? null)).toEqual(KBH_DAYS);
   });
-  it("fails closed: a newest period past its day with the next one before its own isn't a calendarized feed", () => {
-    // The pre-existing guard (a quarter is never reported before it ends) still holds unless the next quarter's period
-    // sits just past its day too: one row alone is no pattern.
-    const rows = [LIVE_ROWS[0], { ...LIVE_ROWS[1], period: "2026-06-20" }, ...LIVE_ROWS.slice(2)];
-    expect(dateQuarters("KBH", rows, SRC, "2026-12-26", { next: OUT })[0]).toBeNull();
-    // And a period more than a month past its day (2026-09-30 against an Aug 22 day) is no calendar rounding.
+  it("the next period may sit before its day (a report later than the round-up), but never more than a month after it", () => {
+    // Review: KB Home's Q4 out mid-January in other years puts its Dec 31 period before the report: still calendarized.
+    expect(dateQuarters("KBH", [LIVE_ROWS[0], { ...LIVE_ROWS[1], period: "2026-06-10" }, ...LIVE_ROWS.slice(2)], SRC, "2026-12-26", { next: OUT })[0]?.date).toBe("2026-09-22");
+    // The bound is pinned: 31 days past its Jun 23 day still reads as calendar rounding, 32 doesn't.
+    expect(dateQuarters("KBH", [LIVE_ROWS[0], { ...LIVE_ROWS[1], period: "2026-07-24" }, ...LIVE_ROWS.slice(2)], SRC, "2026-12-26", { next: OUT })[0]?.date).toBe("2026-09-22");
+    expect(dateQuarters("KBH", [LIVE_ROWS[0], { ...LIVE_ROWS[1], period: "2026-07-25" }, ...LIVE_ROWS.slice(2)], SRC, "2026-12-26", { next: OUT })[0]).toBeNull();
+    // And the newest period more than a month past its day (2026-09-30 against an Aug 24 day) is no calendar rounding.
     const late = { ...SRC, filed: { dates: { KBH: (reportDates as any).dates.KBH.map((x: any) => (x[0] === "2026-09-22" ? ["2026-08-24", x[1], x[2]] : x)) } } };
     expect(dateQuarters("KBH", LIVE_ROWS, late, "2026-12-26", { next: OUT })[0]).toBeNull();
   });

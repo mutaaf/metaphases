@@ -200,15 +200,20 @@ const sameReport = (a: CalendarAnchor, f: FeedQuarter) => {
  *  this many days after the report it belongs to (a fiscal month-end rounded up one month, less the weeks to report); a
  *  feed that already lists the report that's out under another label puts every period a quarter past its day (69+). */
 export const CALENDARIZED_PERIOD_MAX_LEAD = 31;
-/** True when the feed's newest `period` and the next one each fall 0–CALENDARIZED_PERIOD_MAX_LEAD days after the known day
- *  the order join gives them (`days[k]`, `days[k + 1]`): calendarized quarter-ends, not a quarter reported before it ended. */
+/** True when the feed's newest `period` falls 0–CALENDARIZED_PERIOD_MAX_LEAD days after the known day the order join gives
+ *  it (`days[k]`) and the next one at most that long after its own (`days[k + 1]`; review: before it is normal, a report
+ *  later than the round-up, as a mid-January fourth quarter): calendarized quarter-ends, not a quarter reported before it
+ *  ended. Review, residual risk: a feed already listing the report that's out under a drifted label puts both leads at
+ *  91 + round-up − (days the previous reports came after their quarter-ends), so only a company late (60+ days) with two
+ *  reports in a row, whose calendar row carries no matching actual, could still be misdated; a 10-Q's 45-day deadline
+ *  keeps that rare. */
 function calendarizedPeriods(rows: FeedQuarter[], days: KnownDay[], k: number): boolean {
   if (rows.length < 2 || k + 1 >= days.length) return false;
   return [0, 1].every((i) => {
     const p = String(rows[i].period ?? "").slice(0, 10);
     if (!ISO.test(p)) return false;
     const lead = dayNum(p) - dayNum(days[k + i].date);
-    return lead >= 0 && lead <= CALENDARIZED_PERIOD_MAX_LEAD;
+    return (i > 0 || lead >= 0) && lead <= CALENDARIZED_PERIOD_MAX_LEAD;
   });
 }
 
