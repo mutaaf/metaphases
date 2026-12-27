@@ -66,7 +66,7 @@ import { nasdaqFillRows, nasdaqListsDay } from "../shared/nasdaqFill";
 import { FEED_ACTUAL_MAX, feedListTtl, feedQuarterFor, knownDollars, profileUsd, wantsFeedActual, withFeedActual } from "../shared/feedActual";
 import settledDaysFile from "../data/settled-days.json" with { type: "json" };
 import reportDatesFile from "../data/report-dates.json" with { type: "json" };
-import { dateQuarters, feedNewestOn, filedAnchor, knownReportDays, recordHabitBefore, settledAnchor, staleFeedDays, type ReportDatesFile } from "../shared/pastDates";
+import { dateQuarters, feedNewestOn, filedAnchor, recordHabitBefore, settledAnchor, staleFeedDays, type ReportDatesFile } from "../shared/pastDates";
 import sameQuarterFile from "../data/same-quarter.json" with { type: "json" };
 import { earlyProjection, earlyRow, fileCurrent, nextPeriod, sameQuarterOf, withoutEarly, type SameQuarterFile } from "../shared/sameQuarter";
 import estSnapshotsFile from "../data/est-snapshots.json" with { type: "json" };
@@ -1891,15 +1891,6 @@ async function tickerData(symbol: string, env: Env, ctx: ExecutionContext): Prom
   return (await tickerEntry(symbol, env, ctx)).data;
 }
 
-/** 0230 bounce (temporary): build the sheet as if Nasdaq failed and return the fallback's inputs. Never cached, never
- *  stored; only for symbols in `data/report-dates.json` (no symbol outside it spends upstream calls). */
-async function probeSheetDates(symbol: string, env: Env, ctx: ExecutionContext): Promise<Response> {
-  if (!REPORT_DATES?.dates?.[symbol]) return json({ error: "Not found" }, 0);
-  const probe: DatesProbe = {};
-  const built = await buildTicker(symbol, env, ctx, probe);
-  return json({ symbol, probe, history: built.history, expectedMove: built.expectedMove, beatRate: built.beatRate, warnings: built.warnings }, 0);
-}
-
 async function ticker(symbol: string, env: Env, ctx: ExecutionContext): Promise<Response> {
   const { data, ttl } = await tickerEntry(symbol, env, ctx);
   return json(data, ttl);
@@ -1919,11 +1910,7 @@ function nqSurprise(symbol: string): Promise<any> {
 /** The sheet's note when Nasdaq's past report dates fail (0206 narrows it to the quarters no other source dates). */
 const PAST_DATES_DOWN = "Past report dates unavailable — reaction history skipped.";
 
-/** 0230 bounce: a probe of the sheet's Nasdaq-down history path. With `probe` set, the build skips Nasdaq's past dates
- *  (as when it fails) and records the live inputs the fallback dates its quarters from, so production's differing input
- *  can be read instead of guessed (LESSONS 2026-12-27). Public values only: feed rows, calendar anchors, committed days. */
-interface DatesProbe { [k: string]: unknown }
-async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext, probe?: DatesProbe): Promise<TickerResponse> {
+async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Promise<TickerResponse> {
   const k = env.FINNHUB_API_KEY;
   const warnings: string[] = [];
   const today = iso(todayNY());
@@ -1941,7 +1928,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext, prob
     settle("Earnings history unavailable.", fh<any[]>(`stock/earnings?symbol=${symbol}`, feedListTtlFor(symbol, today))),
     // 0128 bounce 1: the reading carries when it was fetched, so an older copy at another colo never wins the shared estimate.
     settle("Upcoming date unavailable.", cached<{ at: number; v: any }>(`fh:at:v1:calendar/earnings?symbol=${symbol}&from=${addDays(today, -40)}&to=${addDays(today, 120)}`, 3600, ctx, async () => ({ at: Date.now(), v: await getJson<any>(`${FH}/calendar/earnings?symbol=${symbol}&from=${addDays(today, -40)}&to=${addDays(today, 120)}&token=${k}`) })).then((r) => { calReadAt = r.at; return r.v; })),
-    settle(PAST_DATES_DOWN, probe ? Promise.reject(new Error("probe: Nasdaq skipped")) : cached<any>(`nq:surprise:${symbol}`, 43200, ctx, () => nqSurprise(symbol))),
+    settle(PAST_DATES_DOWN, cached<any>(`nq:surprise:${symbol}`, 43200, ctx, () => nqSurprise(symbol))),
     settle("Price history unavailable — setup grade skipped.", candles(symbol, "2y", ctx)),
   ]);
 
@@ -2064,8 +2051,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext, prob
   // drops the row and Nasdaq wipes its session, so neither feed can show it again, and a Nasdaq timeout must not
   // bring back one feed's session as fact.
   let contest: ContestMemo | null = nextE && !nextE.source && isContested(fhNextHour, nqOnNext) ? { date: nextE.date, feed: fhNextHour as Session, nasdaq: nqOnNext as Session } : null;
-  // 0230 review: a probe build (Nasdaq skipped on purpose) never writes the shared memos the calendar and sheets read.
-  if (contest && !probe) ctx.waitUntil(putJson(MS_KEY(symbol), contest, MS_TTL));
+  if (contest) ctx.waitUntil(putJson(MS_KEY(symbol), contest, MS_TTL));
   else {
     const memo = await readJson<ContestMemo>(MS_KEY(symbol));
     // Only while nothing current answers it: the report it was about has passed (and the company didn't date it
@@ -2532,7 +2518,6 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext, prob
     for (const h of nasdaqOnly) Object.assign(h, { surprisePct: null, basis: "differs" as const });
   }
   // Fall back to Finnhub's four quarters if Nasdaq was unreachable.
-  if (probe) probe.gate = { history: history.length, feed: Array.isArray(surprises) ? surprises.length : null, usd };
   if (!history.length && surprises?.length && usd) {
     // Finnhub gives the quarter, not the day it was reported (0046): never show a quarter-end as a report date.
     // The quarter the calendar dated comes in just below, with its date.
@@ -2585,21 +2570,6 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext, prob
     // days anchor themselves when the feed's newest calendar quarter ended 1–95 days before the newest one.
     const filed = !stale && !lastIn && pds.every((x) => !x) ? filedAnchor(symbol, feedRows, dateSrc, today, nextE ? { date: nextE.date, quarter: nextE.quarter, year: nextE.year } : null) : null;
     if (filed) pds = dateQuarters(symbol, feedRows, dateSrc, today, { last: filed });
-    if (probe) {
-      const pick = (r: any) => (r ? { date: r.date, quarter: r.quarter, year: r.year, epsActual: r.epsActual ?? r.eA ?? null, hour: r.hour ?? null, source: r.source ? 1 : 0, feedDate: r.feedDate ?? null } : null);
-      Object.assign(probe, {
-        today, habit, lastIn, stale: !!stale, reportedUsd,
-        feed: feedRows.map((f: any) => ({ period: f.period ?? null, quarter: f.quarter ?? null, year: f.year ?? null, actual: f.actual ?? null, estimate: f.estimate ?? null })),
-        cal: cal.map(pick), lastE: pick(lastE), nextE: pick(nextE), reported: pick(reported),
-        known: knownReportDays(symbol, dateSrc, today), extra: dateSrc.extra,
-        own: own ?? null, filed: filed ?? null,
-        tries: {
-          calendar: dateQuarters(symbol, feedRows, dateSrc, today, { last: lastIn ? { date: lastE.date, quarter: lastE.quarter, year: lastE.year, epsActual: lastE.epsActual } : null, next: nextE ? { date: nextE.date, quarter: nextE.quarter, year: nextE.year } : null, ownLabel }),
-          reported: reported ? dateQuarters(symbol, feedRows, dateSrc, today, { next: { date: reported.date, quarter: reported.quarter, year: reported.year, epsActual: reportedUsd ? reported.eA : null }, ownLabel }) : null,
-        },
-        pds,
-      });
-    }
     for (const [fi, f] of (stale ? [] : feedRows).entries()) {
       if (lastIn && lastE.quarter === f.quarter && lastE.year === f.year) continue;
       // 0053: never the feed's fiscal year ("Q3 2027" for a quarter HD calls fiscal 2026), and Finnhub's `period` is a
@@ -2816,13 +2786,13 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext, prob
     const leads = await readLeads(env);
     const known = leadFor(leads, symbol, upNext!.date, upNext!.hour as string, today);
     // Recorded (or dropped) only on current evidence: Nasdaq's day loaded and, for a live contest, the price history.
-    if (nqLoaded && (!liveContest || chart || filedHabit) && (leadNow || known)) { if (!probe) rememberLead(env, ctx, leads, symbol, upNext!.date, leadNow, today); }
+    if (nqLoaded && (!liveContest || chart || filedHabit) && (leadNow || known)) rememberLead(env, ctx, leads, symbol, upNext!.date, leadNow, today);
     // Nasdaq's day couldn't be read, or the price history is down mid-contest: the shared verdict stands, as on the calendar.
     if (!leadNow && known && (!nqLoaded || (liveContest && !chart && nqOnNext === known.h))) sessionLead = { h: known.h, f: known.f };
     // 0180 review: an unsettled verdict recorded while the day was projected is dropped once Nasdaq's live listing no
     // longer contests it (the calendar can't check that day itself until it's inside the 14-day window).
     const u = leads?.[symbol];
-    if (nqLoaded && !liveContest && u?.u && u.d === upNext!.date) { if (!probe) rememberLead(env, ctx, leads, symbol, upNext!.date, null, today); }
+    if (nqLoaded && !liveContest && u?.u && u.d === upNext!.date) rememberLead(env, ctx, leads, symbol, upNext!.date, null, today);
   }
   // 0180: a projected report (no company date) whose timed feed session Nasdaq's listing for that same day contradicts
   // (WFC, C, JPM "after the close" on Jan 14, Nasdaq and every bank-season report before the open). The feed's
@@ -2838,7 +2808,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext, prob
     // A price-history or report-history outage (fewer than 3 reports measurable) proves nothing either way: the shared
     // verdict is left as it was (review: an empty history must never write "unsettled" over a lead).
     const measurable = pastDates.slice(0, 4).filter((d) => reactionMove(f, d, closeOn) != null && reactionMove(n, d, closeOn) != null).length >= 3;
-    if (filedHabit === n || (chart && measurable)) { if (!probe) rememberLead(env, ctx, await readLeads(env), symbol, upNext!.date, leads ? { h: n, f } : { h: n, f, u: 1 }, today); }
+    if (filedHabit === n || (chart && measurable)) rememberLead(env, ctx, await readLeads(env), symbol, upNext!.date, leads ? { h: n, f } : { h: n, f, u: 1 }, today);
   } else if (upNext && upNext === nextE && projected && !upNext.source && !pending && !duePending && !checking && !closed && !leadNq && !fhDown
     && upNext.date > today && (upNext.hour === "bmo" || upNext.hour === "amc") && !nqLoaded && !nqNext) {
     // Nasdaq's day can't be read on this request: the shared verdict stands, as it does on the calendar (0104's fallback).
@@ -2847,10 +2817,10 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext, prob
   } else if (projTimed && !nqNext) {
     // Nasdaq agrees on that day (or doesn't list it): current evidence against a remembered verdict for that day.
     const leads = await readLeads(env);
-    if (leads?.[symbol]?.d === upNext!.date) { if (!probe) rememberLead(env, ctx, leads, symbol, upNext!.date, null, today); }
+    if (leads?.[symbol]?.d === upNext!.date) rememberLead(env, ctx, leads, symbol, upNext!.date, null, today);
   }
   // Only when there's something a memo could change: a contest, or current evidence against one.
-  if (seen.some((x) => x.clear || x.c?.x === "differs" || x.c?.x === "agree")) { if (!probe) rememberContests(env, ctx, await memosOf(), seen, today); }
+  if (seen.some((x) => x.clear || x.c?.x === "differs" || x.c?.x === "agree")) rememberContests(env, ctx, await memosOf(), seen, today);
   // 0183: why Nasdaq's session leads: the company's own results 8-Ks settled it, else the stock's moves (0104).
   const leadFiled = !!sessionLead && filedHabit === sessionLead.h;
   const leadWhy = leadFiled ? "the company's own filings put its recent results out at that time too" : "the stock's moves after its recent reports all fit that time";
@@ -3848,9 +3818,6 @@ export default {
       if (ogDay) return await dayOgCard(ogDay[1], ogDay[2] as "svg" | "png", req, env, ctx);
       const og = p.match(/^\/og\/t\/([A-Za-z.\-]{1,10})\.(svg|png)$/);
       if (og) return await ogCard(og[1].toUpperCase(), og[2] as "svg" | "png", req, env, ctx);
-      // 0230 bounce (temporary): the Nasdaq-down history path's live inputs, for company-dated symbols in the filings file only.
-      const pr = p.match(/^\/api\/probe\/sheet-dates\/([A-Za-z.\-]{1,10})$/);
-      if (pr) return await probeSheetDates(pr[1].toUpperCase(), env, ctx);
       const m = p.match(/^\/api\/ticker\/([A-Za-z.\-]{1,10})$/);
       if (m) return await ticker(m[1].toUpperCase(), env, ctx);
       if (p.startsWith("/api/")) return json({ error: "Not found" }, 0);
