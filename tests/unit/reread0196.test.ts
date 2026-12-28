@@ -12,6 +12,9 @@ describe("0196 re-reads of the Jan 5–7 notices", () => {
     for (const s of REREAD) {
       expect(FILE[s].date >= "2027-01-05" && FILE[s].date <= "2027-01-07", s).toBe(true);
       expect(FILE[s].checked >= "2026-12-28", s).toBe(true);
+      // The read covers the whole tail only when it falls on or after date − 16 days (tail 14 + gate 30).
+      const from = new Date(Date.parse(FILE[s].date + "T12:00:00Z") - 16 * 864e5).toISOString().slice(0, 10);
+      expect(FILE[s].checked >= from, `${s} read ${FILE[s].checked} before ${from}`).toBe(true);
     }
     for (let t = Date.parse("2026-12-28"); t <= Date.parse("2027-01-22"); t += 864e5) {
       const d = new Date(t).toISOString().slice(0, 10);
