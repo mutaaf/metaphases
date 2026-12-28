@@ -32,6 +32,8 @@ for (const [w, h] of [[390, 844], [1440, 900]] as const) {
 
 test("Tapping 'Use GTM instead' swaps ZI for GTM in the holdings and remaps, keeping unsaved edits", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
+  // GTM with nothing on its sheet (0237: a sheet with a next date says that instead of "not followed").
+  await page.route("**/api/ticker/GTM", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ symbol: "GTM", profile: null, quote: null, next: null, history: [] }) }));
   await page.goto("./compass");
   const box = page.locator("#holdings-input");
   // An edit not yet mapped stays as written ("12k" is not rewritten).

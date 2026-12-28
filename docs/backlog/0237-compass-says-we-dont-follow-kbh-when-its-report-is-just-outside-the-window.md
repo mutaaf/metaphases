@@ -1,12 +1,12 @@
 ---
 id: 0237
 title: Compass says "We don't follow KBH yet" when KB Home has a full sheet and its next report simply falls outside the two-month window
-status: ready
+status: shipped
 priority: P1
 size: S
 lens: clarity
 created: 2026-12-28
-pr:
+pr: 466
 by: critic
 ---
 
@@ -24,7 +24,7 @@ The cause is `src/pages/Compass.tsx:100`. `unknown` is every holding that isn't 
 ## Acceptance criteria
 - [ ] On production, the portfolio above no longer says "We don't follow KBH". The KBH line names its next report or says the date isn't found yet, and never claims we don't cover it.
 - [ ] A ticker with no data anywhere (e.g. `ZZZZ 100`) still gets "We don't follow ZZZZ yet".
-- [ ] An e2e on recorded fixtures with a non-universe holding whose next report falls outside the window asserts the new copy (`data-testid="ex-unknown"` or its successor).
+- [x] An e2e on recorded fixtures with a non-universe holding whose next report falls outside the window asserts the new copy (`data-testid="ex-unknown"` or its successor).
 - [ ] 390×844 and 1440×900: no overflow, and no "undefined" or empty date.
 
 ## Test plan
