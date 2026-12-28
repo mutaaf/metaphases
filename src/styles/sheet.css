@@ -84,6 +84,7 @@
 .street-bar { display: flex; height: 28px; gap: 2px; margin: 8px 0; font: 500 10.5px var(--mono); }
 .street-bar span { display: flex; align-items: center; min-width: 0; padding: 0 8px; overflow: hidden; white-space: nowrap; color: var(--paper); }
 .street-bar b { font-weight: inherit; }
+.street-bar span[data-empty] { padding: 0; }
 /* 0238: a label that doesn't fit its segment is hidden, never clipped. */
 .street-bar span[data-fit="0"] b { display: none; }
 .sb-buy { background: var(--beat); } .sb-hold { background: var(--muted); } .sb-sell { background: var(--miss); }

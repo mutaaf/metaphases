@@ -137,8 +137,9 @@ function Street({ s }: { s: NonNullable<TickerResponse["street"]> }) {
         const label = seg.querySelector<HTMLElement>("b");
         if (!label) continue;
         seg.dataset.fit = "1";
-        const pad = parseFloat(getComputedStyle(seg).paddingLeft) + parseFloat(getComputedStyle(seg).paddingRight);
-        seg.dataset.fit = label.scrollWidth + pad <= seg.clientWidth ? "1" : "0";
+        const cs = getComputedStyle(seg);
+        const room = seg.getBoundingClientRect().width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+        seg.dataset.fit = label.getBoundingClientRect().width <= room ? "1" : "0";
       }
     };
     fit();
@@ -151,7 +152,7 @@ function Street({ s }: { s: NonNullable<TickerResponse["street"]> }) {
     <div className="street">
       <div className="street-bar" ref={bar} aria-hidden="true">
         {streetSegments(s).map((g) => (
-          <span key={g.key} className={`sb-${g.key}`} style={{ flex: g.n }} title={g.n > 0 ? g.title : undefined}>{g.label && <b>{g.label}</b>}</span>
+          <span key={g.key} className={`sb-${g.key}`} style={{ flex: g.n }} data-empty={g.n > 0 ? undefined : ""} title={g.n > 0 ? g.title : undefined}>{g.label && <b>{g.label}</b>}</span>
         ))}
       </div>
       <p className="muted small">

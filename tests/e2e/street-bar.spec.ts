@@ -29,6 +29,11 @@ for (const [w, h] of [[390, 844], [1440, 900]] as const) {
       expect(segs.map((s) => s.text).join(" ")).not.toContain("%");
       // The wide hold segment always has room for its label.
       if (sym !== "TSLA") expect(segs[1].text).toBe(`${split.hold} hold`);
+      // A one-analyst segment can't hold "1 sell": it is measured, marked and left unlabelled, not clipped.
+      if (sym === "TSLA" || sym === "INTC") {
+        await expect(bar.locator(".sb-sell")).toHaveAttribute("data-fit", "0");
+        await expect(bar.locator(".sb-sell")).toHaveAttribute("title", "1 analyst rates it sell");
+      }
       await page.locator(".sheet .street").screenshot({ path: test.info().outputPath(`street-${sym}-${w}.png`) });
     });
   }
@@ -52,3 +57,12 @@ for (const theme of ["light", "dark"] as const) {
     for (const r of ratios) expect(r.ratio, `${r.text} (${theme})`).toBeGreaterThanOrEqual(4.5);
   });
 }
+
+// A rating nobody gives draws no sliver of colour.
+test("a zero-count segment takes no width", async ({ page }) => {
+  await page.route("**/api/ticker/KBH", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ ...NVDA, symbol: "KBH", street: { ...NVDA.street, buy: 40, hold: 0, sell: 1 } }) }));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("./t/KBH");
+  await expect(page.locator(".sheet .street-bar .sb-buy")).toHaveText("40 buy");
+  expect(await page.locator(".sheet .street-bar .sb-hold").evaluate((e) => e.getBoundingClientRect().width)).toBe(0);
+});
