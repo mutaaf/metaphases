@@ -57,19 +57,24 @@ const andList = (xs: string[]) => xs.length < 3 ? xs.join(" and ") : `${xs.slice
  * after the window, its date isn't found, or we truly have nothing on it), so KB Home is never called "not followed".
  * A fixed number of sheet reads (hooks can't vary in count); any past that are named as not looked up here.
  */
-function OutsideLines({ syms, today, to }: { syms: string[]; today: string; to: string }) {
+function OutsideLines({ syms, today, to, partial }: { syms: string[]; today: string; to: string; partial: boolean }) {
   const sheets = Array.from({ length: UNDATED_CHECKS }, (_, i) => useTicker(syms[i] ?? null));
-  const checked = syms.slice(0, UNDATED_CHECKS).map((s, i) => ({ s, k: classifyOutside(sheets[i].data, sheets[i].error, today, to) }));
+  // Review: a slot keeps its previous symbol's sheet while the next one loads, so a sheet counts only for its own symbol.
+  const checked = syms.slice(0, UNDATED_CHECKS).map((s, i) => {
+    const r = sheets[i];
+    const own = r.data?.symbol?.toUpperCase() === s.toUpperCase() && !r.loading ? r.data : null;
+    return { s, k: classifyOutside(own, r.loading ? null : r.error, today, to, partial) };
+  });
   const unfollowed = checked.filter((c) => c.k.kind === "unfollowed").map((c) => c.s);
   const rest = syms.slice(UNDATED_CHECKS);
   return (
     <>
       {checked.map(({ s, k }) => {
-        const line = outsideLine(s, k);
+        const line = outsideLine(s, k, to);
         return line && <p key={s} className="muted small" data-testid="ex-outside" data-s={s} data-kind={k.kind}>{line}</p>;
       })}
       {unfollowed.length > 0 && <p className="muted small" data-testid="ex-unknown">We don't follow {andList(unfollowed)} yet, so {unfollowed.length === 1 ? "its" : "their"} reports aren't shown here.</p>}
-      {rest.length > 0 && <p className="muted small" data-testid="ex-outside-rest">{andList(rest)} {rest.length === 1 ? "isn't" : "aren't"} on our calendar; open {rest.length === 1 ? "its sheet" : "their sheets"} for the next report date.</p>}
+      {rest.length > 0 && <p className="muted small" data-testid="ex-outside-rest">{andList(rest)} {rest.length === 1 ? "wasn't" : "weren't"} looked up here; open {rest.length === 1 ? "its sheet" : "their sheets"} for the next report date.</p>}
     </>
   );
 }
@@ -232,7 +237,7 @@ export default function CompassPage() {
               })}
               {unplaced.map((h) => <UndatedRow key={h.s} s={h.s} dollars={h.v} />)}
               {!loading && !exposure.length && <p className="muted">None of your holdings has a dated report in the next two months.</p>}
-              {unknown.length > 0 && <OutsideLines syms={unknown} today={today} to={to} />}
+              {unknown.length > 0 && <OutsideLines syms={unknown} today={today} to={to} partial={!!(data?.loadingDays?.length || data?.warming?.length || data?.warnings?.length)} />}
             </section>
           </>
         )}

@@ -13,18 +13,18 @@ describe("0237: why a non-universe holding has no row in Compass", () => {
   it("a projected report after the window: 'doesn't report in the next two months', with the date", () => {
     const k = classifyOutside(sheet({ profile, next: next({ date: "2027-03-22", session: "amc", projected: true }) }), null, T, TO);
     expect(k).toEqual({ kind: "later", date: "2027-03-22", projected: true });
-    expect(outsideLine("KBH", k)).toBe("KBH doesn't report in the next two months (next: around Mar 22).");
+    expect(outsideLine("KBH", k, TO)).toBe("KBH doesn't report by Feb 25 (next: around Mar 22).");
   });
   it("a confirmed report after the window drops 'around'", () => {
-    expect(outsideLine("KBH", classifyOutside(sheet({ profile, next: next({ date: "2027-03-22", session: "amc" }) }), null, T, TO))).toBe("KBH doesn't report in the next two months (next: Mar 22).");
+    expect(outsideLine("KBH", classifyOutside(sheet({ profile, next: next({ date: "2027-03-22", session: "amc" }) }), null, T, TO), TO)).toBe("KBH doesn't report by Feb 25 (next: Mar 22).");
   });
   it("a report inside the window that the calendar doesn't list (not a tracked company) is named, and its money isn't counted", () => {
     const k = classifyOutside(sheet({ profile, next: next({ date: "2027-02-08", session: "amc", projected: true }) }), null, T, TO);
     expect(k.kind).toBe("unlisted");
-    expect(outsideLine("GTM", k)).toBe("GTM reports around Feb 8, but it isn't on our calendar, so its money isn't counted above.");
+    expect(outsideLine("GTM", k, TO)).toBe("GTM reports around Feb 8, but it isn't in this list, so its money isn't counted above.");
   });
   it("a sheet with no next date (undated, overdue, or none) says the date isn't found, never 'not followed'", () => {
-    expect(outsideLine("KBH", classifyOutside(sheet({ profile, next: next({ undated: true, around: "mid-March" }) }), null, T, TO))).toBe("We haven't found KBH's next report date yet. It usually reports mid-March.");
+    expect(outsideLine("KBH", classifyOutside(sheet({ profile, next: next({ undated: true, around: "mid-March" }) }), null, T, TO), TO)).toBe("We haven't found KBH's next report date yet. It usually reports mid-March.");
     expect(classifyOutside(sheet({ profile, next: next({ date: "2026-12-20", overdue: true }) }), null, T, TO).kind).toBe("undated");
     expect(classifyOutside(sheet({ profile }), null, T, TO).kind).toBe("undated");
     expect(classifyOutside(sheet({ history: [{}] as TickerResponse["history"] }), null, T, TO).kind).toBe("undated");
@@ -32,12 +32,30 @@ describe("0237: why a non-universe holding has no row in Compass", () => {
   it("nothing anywhere (no profile, no next, no history) is the only 'unfollowed' case", () => {
     const k = classifyOutside(sheet({}), null, T, TO);
     expect(k.kind).toBe("unfollowed");
-    expect(outsideLine("ZZZZ", k)).toBeNull();
+    expect(outsideLine("ZZZZ", k, TO)).toBeNull();
   });
   it("still loading says nothing; a failed read says we couldn't look, not that we don't follow", () => {
     expect(classifyOutside(null, null, T, TO).kind).toBe("pending");
-    expect(outsideLine("KBH", { kind: "pending" })).toBeNull();
+    expect(outsideLine("KBH", { kind: "pending" }, TO)).toBeNull();
     const k = classifyOutside(null, "HTTP 503", T, TO);
-    expect(outsideLine("KBH", k)).toBe("We couldn't look up KBH's next report just now.");
+    expect(outsideLine("KBH", k, TO)).toBe("We couldn't look up KBH's next report just now.");
+  });
+
+  it("review: an empty sheet from a Finnhub outage is 'couldn't look up', never 'not followed'", () => {
+    const k = classifyOutside({ ...sheet({}), warnings: ["Company profile unavailable.", "Upcoming date unavailable."] }, null, T, TO);
+    expect(k.kind).toBe("unreached");
+    // An unknown symbol's normal warnings (no Nasdaq dates, no prices) don't count as an outage.
+    expect(classifyOutside({ ...sheet({}), warnings: ["Past report dates unavailable — reaction history skipped.", "Price history unavailable — setup grade skipped."] }, null, T, TO).kind).toBe("unfollowed");
+    // A live quote alone means the symbol exists.
+    expect(classifyOutside({ ...sheet({}), quote: { price: 10 } as TickerResponse["quote"] }, null, T, TO).kind).toBe("undated");
+  });
+  it("review: a report from yesterday awaiting figures says nothing here (its sheet says it)", () => {
+    expect(classifyOutside(sheet({ profile, next: next({ date: "2026-12-27", session: "amc", status: "results-pending" }) }), null, T, TO).kind).toBe("recent");
+    expect(outsideLine("KBH", { kind: "recent" }, TO)).toBeNull();
+  });
+  it("review: while the calendar is partial, an in-window date isn't called 'not in this list' yet", () => {
+    expect(classifyOutside(sheet({ profile, next: next({ date: "2027-02-08", session: "amc" }) }), null, T, TO, true).kind).toBe("pending");
+    // After the window it's still said: the calendar's state can't change that.
+    expect(classifyOutside(sheet({ profile, next: next({ date: "2027-03-22", session: "amc" }) }), null, T, TO, true).kind).toBe("later");
   });
 });

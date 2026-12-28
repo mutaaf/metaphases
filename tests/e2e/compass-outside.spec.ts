@@ -25,7 +25,7 @@ for (const [w, h] of [[390, 844], [1440, 900]] as const) {
     await page.setViewportSize({ width: w, height: h });
     await page.goto("./compass");
     const kbh = page.locator('[data-testid="ex-outside"][data-s="KBH"]');
-    await expect(kbh).toHaveText("KBH doesn't report in the next two months (next: around Mar 22).");
+    await expect(kbh).toHaveText("KBH doesn't report by Dec 25 (next: around Mar 22).");
     await expect(page.getByTestId("ex-unknown")).toHaveText("We don't follow ZZZZ yet, so its reports aren't shown here.");
     const body = await page.locator(".compass").innerText();
     expect(body).not.toContain("don't follow KBH");
@@ -37,3 +37,24 @@ for (const [w, h] of [[390, 844], [1440, 900]] as const) {
     await kbh.locator("xpath=..").screenshot({ path: test.info().outputPath(`compass-outside-${w}.png`) });
   });
 }
+
+test("review: when holdings shift, a line never shows another company's date under a new name", async ({ page }) => {
+  // ZZZY's sheet answers slowly; while it loads, the slot that held KBH's sheet must not speak for ZZZY.
+  await page.route("**/api/ticker/ZZZY", async (r) => { await new Promise((res) => setTimeout(res, 2000)); await r.fulfill({ contentType: "application/json", body: JSON.stringify({ ...EMPTY, symbol: "ZZZY" }) }); });
+  await page.goto("./compass");
+  await expect(page.locator('[data-testid="ex-outside"][data-s="KBH"]')).toBeVisible();
+  await page.locator("#holdings-input").fill("VOO 25000\nZZZY 100");
+  await page.getByRole("button", { name: "Map my exposure" }).click();
+  await page.waitForTimeout(600);
+  expect(await page.locator('[data-testid="ex-outside"]').count()).toBe(0);
+  await expect(page.getByTestId("ex-unknown")).toHaveText("We don't follow ZZZY yet, so its reports aren't shown here.");
+  await expect(page.locator('[data-testid="ex-outside"]')).toHaveCount(0);
+});
+
+test("review: a ticker read that fails says we couldn't look, not that we don't follow", async ({ page }) => {
+  await page.unroute("**/api/ticker/KBH");
+  await page.route("**/api/ticker/KBH", (r) => r.fulfill({ status: 503, contentType: "application/json", body: "{}" }));
+  await page.goto("./compass");
+  await expect(page.locator('[data-testid="ex-outside"][data-s="KBH"]')).toHaveText("We couldn't look up KBH's next report just now.", { timeout: 10000 });
+  await expect(page.getByTestId("ex-unknown")).toHaveText("We don't follow ZZZZ yet, so its reports aren't shown here.");
+});
