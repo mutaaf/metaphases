@@ -91,7 +91,7 @@ test("no horizontal scroll and no console errors", async ({ page }) => {
 // Measures the open sheet: the dialog itself must not scroll sideways, no visible descendant may poke
 // past the viewport's right edge, and nothing may clip its own content (documentElement checks miss
 // overflow inside dialogs, ticket 0010). Only these elements clip or scroll on purpose:
-const INTENTIONAL_CLIPPERS = [".peer-row", ".street-bar span", ".tile", ".season-track", ".pchart", ".skel"];
+const INTENTIONAL_CLIPPERS = [".peer-row", ".tile", ".season-track", ".pchart", ".skel"];
 async function sheetOverflow(page: import("@playwright/test").Page) {
   return page.evaluate((allow) => {
     const dlg = document.querySelector<HTMLElement>("[role=dialog]");

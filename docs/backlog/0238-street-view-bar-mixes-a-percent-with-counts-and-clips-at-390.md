@@ -1,12 +1,12 @@
 ---
 id: 0238
 title: Street View's bar labels one segment as a percent and the others as raw counts, and clips the labels at 390px
-status: ready
+status: shipped
 priority: P1
 size: S
 lens: clarity
 created: 2026-12-28
-pr:
+pr: 468
 by: critic
 ---
 

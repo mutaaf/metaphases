@@ -82,7 +82,10 @@
 .rx-table td { padding: 8px 4px; border-bottom: 1px solid var(--line); font-family: var(--mono); font-size: 12px; }
 .rx-table td:first-child { font-family: var(--display); font-size: 13px; }
 .street-bar { display: flex; height: 28px; gap: 2px; margin: 8px 0; font: 500 10.5px var(--mono); }
-.street-bar span { display: flex; align-items: center; padding: 0 8px; overflow: hidden; white-space: nowrap; color: #fff; }
+.street-bar span { display: flex; align-items: center; min-width: 0; padding: 0 8px; overflow: hidden; white-space: nowrap; color: var(--paper); }
+.street-bar b { font-weight: inherit; }
+/* 0238: a label that doesn't fit its segment is hidden, never clipped. */
+.street-bar span[data-fit="0"] b { display: none; }
 .sb-buy { background: var(--beat); } .sb-hold { background: var(--muted); } .sb-sell { background: var(--miss); }
 .watch-edit { display: grid; gap: 10px; }
 .watch-edit label { display: flex; align-items: center; gap: 10px; font-weight: 600; }
