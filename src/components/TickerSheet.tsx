@@ -10,7 +10,9 @@ import { BASE } from "../lib/router";
 import { AiPreviewMount } from "./ai/mount";
 import { useDialog } from "../lib/dialog";
 import { IcsButtons, Peers, PriceChart, QuarterTrend } from "./Depth";
-import { whatTheyDo } from "../lib/plain";
+import { shortName, whatTheyDo } from "../lib/plain";
+import { useWhy, WhyButton, WhyPanel } from "./Explain";
+import type { ExplainCtx } from "../../shared/explain";
 import { isEveryday, LensNote } from "./Everyday";
 import { href, navigate } from "../lib/router";
 import { quoteDay } from "../../shared/delisted";
@@ -199,6 +201,23 @@ export function TickerSheet({ symbol, onClose }: { symbol: string; onClose: () =
   // The chart's last bar is today's price while the market is open, so today's figure isn't called a close.
   const capAt = data?.profile?.capAt;
   const capTitle = !capAt ? "Market value" : capAt === todayISO() ? `Market value at today's prices (${fmtDay(capAt)})` : `Market value at the ${fmtDay(capAt)} close`;
+  // 0019: "Explain like I'm new" (Everyday lens): the words behind each "?".
+  const whyNext = useWhy();
+  const whyQ = useWhy();
+  const whyCtx: ExplainCtx = {
+    name: shortName(name),
+    eps: data?.next && !data.next.epsBasis ? epsIn(data.next.epsE, estCur) : null,
+    reit: !!data?.next?.epsBasis,
+    fromNasdaq: data?.next?.estFrom === "nasdaq",
+    epsBasis: data?.next?.estBasis && !data.next.epsBasis ? data.next.estBasis.est : null,
+    revenue: data?.next ? moneyIn(data.next.revE, estCur) : null,
+    move: data?.expectedMove ?? null,
+    grade: data?.compass.grade ?? null,
+    // Only the checks that were scored make the grade (a null score is left out of the average).
+    factors: data?.compass.factors.filter((f) => f.score != null).map((f) => f.label) ?? [],
+    factorsBelow: true,
+    foreign: !isUsd(estCur),
+  };
   const doShare = () => share(`${symbol} on Metaphases`, shareText, `${location.origin}${BASE}/t/${symbol}`, () => { setCopied(true); setTimeout(() => setCopied(false), 1800); });
 
   return (
@@ -263,10 +282,11 @@ export function TickerSheet({ symbol, onClose }: { symbol: string; onClose: () =
                   {data.next.confirmed && <span className="nc-confirmed small"><Term k="companydate">Confirmed by the company</Term> · <a href={data.next.confirmed} target="_blank" rel="noopener noreferrer">source</a></span>}
                 </div>
                 <dl className="nc-stats">
-                  <div><dt><Term k="consensus">{data.next.estFrom === "nasdaq" ? "EPS est (Nasdaq)" : "EPS est"}</Term>{data.next.estBasis && !data.next.epsBasis && <> <Term k="gaapeps">({data.next.estBasis.est === "gaap" ? "GAAP" : "adjusted"})</Term></>}</dt><dd>{data.next.epsBasis ? "—" : epsIn(data.next.epsE, estCur)}</dd></div>
-                  <div><dt><Term k="revenue">Revenue est</Term></dt><dd>{moneyIn(data.next.revE, estCur)}</dd></div>
-                  <div><dt><Term k="expectedmove">Typical move</Term></dt><dd>{data.expectedMove != null ? `±${data.expectedMove.toFixed(1)}%` : "—"}</dd></div>
+                  <div><dt><Term k="consensus">{data.next.estFrom === "nasdaq" ? "EPS est (Nasdaq)" : "EPS est"}</Term>{data.next.estBasis && !data.next.epsBasis && <> <Term k="gaapeps">({data.next.estBasis.est === "gaap" ? "GAAP" : "adjusted"})</Term></>}</dt><dd>{data.next.epsBasis ? "—" : epsIn(data.next.epsE, estCur)}{everyday && <WhyButton why={whyNext} field="eps" />}</dd></div>
+                  <div><dt><Term k="revenue">Revenue est</Term></dt><dd>{moneyIn(data.next.revE, estCur)}{everyday && <WhyButton why={whyNext} field="revenue" />}</dd></div>
+                  <div><dt><Term k="expectedmove">Typical move</Term></dt><dd>{data.expectedMove != null ? `±${data.expectedMove.toFixed(1)}%` : "—"}{everyday && <WhyButton why={whyNext} field="move" />}</dd></div>
                 </dl>
+                {everyday && <WhyPanel why={whyNext} fields={["eps", "revenue", "move"]} ctx={whyCtx} data={data} />}
                 {data.moveSession && data.history.length > 0 && <p className="nc-cur muted small" data-testid="nc-movesession">{data.moveSession.session
                   ? data.moveSession.filed ? `Because the two calendars disagree on the time, the typical move is measured on the day the company's own filings say its recent results came out: ${data.moveSession.session === "bmo" ? "the report day itself (results out before the open)" : "the day after (results out after the close)"}.`
                   : `Because the two calendars disagree on the time, the typical move is measured on the day this stock has usually moved after a report: ${data.moveSession.session === "bmo" ? "the report day itself (as for a report before the open)" : "the day after (as for a report after the close)"}.`
@@ -353,8 +373,9 @@ export function TickerSheet({ symbol, onClose }: { symbol: string; onClose: () =
               <section className="grade-card">
                 <header>
                   <div><h4 className="eyebrow"><Term k="compass">Compass quality</Term></h4><span className="muted small">As a long-term holding</span></div>
-                  <GradeBadge g={data.compass.grade} size="lg" />
+                  <span className="grade-why"><GradeBadge g={data.compass.grade} size="lg" />{everyday && <WhyButton why={whyQ} field="quality" />}</span>
                 </header>
+                {everyday && <WhyPanel why={whyQ} fields={["quality"]} ctx={whyCtx} data={data} />}
                 {data.compass.factors.length ? <FactorList factors={data.compass.factors} /> : <p className="muted">Fundamentals unavailable for this company.</p>}
               </section>
             </div>

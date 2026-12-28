@@ -7,6 +7,7 @@ import { appPath, param, useLocation } from "../../lib/router";
 
 const AiRoot = lazy(() => import("./AiRoot"));
 const AiPreview = lazy(() => import("./AiPreview"));
+const ExplainMore = lazy(() => import("./ExplainMore"));
 
 /** Animated moon: the loader for anything the AI is writing. */
 export function MoonLoader({ size = 14 }: { size?: number }) {
@@ -124,5 +125,14 @@ export function AskWeekButton() {
     <button className="btn btn-box ask-week" onClick={() => openAsk("week")} title="Ask AI about the reports and macro events ahead">
       <AiSpark /> Ask AI
     </button>
+  );
+}
+
+/** 0019: "Explain more" under a number's plain-English explanation. Loads (and spends) only after the tap. */
+export function ExplainMoreMount(p: { data: TickerResponse; field: string; question: string }) {
+  return (
+    <Suspense fallback={<p className="ask-wait"><MoonLoader /> Loading…</p>}>
+      <ExplainMore {...p} />
+    </Suspense>
   );
 }

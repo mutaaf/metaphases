@@ -3,7 +3,8 @@
 // Every card is built from real numbers; the AI take only writes when asked. Never advice.
 import { useEffect, useRef, useState } from "react";
 import type { TickerResponse } from "../../shared/types";
-import { InstallCoach, LensSwitch } from "../components/Everyday";
+import { InstallCoach, isEveryday, LensSwitch } from "../components/Everyday";
+import { useWhy, WhyButton, WhyPanel } from "../components/Explain";
 import { PageHero } from "../components/Hero";
 import { GradeBadge, Icon, Notice, Phase, Skeleton, Term, Tile } from "../components/bits";
 import { Markdown } from "../components/ai/Markdown";
@@ -16,7 +17,7 @@ import { curOf, heldVia, nameOf, UNIVERSE } from "../lib/data";
 import { fmtShort, todayISO } from "../lib/dates";
 import { currencyName, epsIn, isUsd, money } from "../lib/format";
 import { extractTickers, questionsFor, redFlags, verdict, type Flag } from "../lib/hype";
-import { dayPlain, movePlain, whatTheyDo, whenPlain } from "../lib/plain";
+import { dayPlain, movePlain, shortName, whatTheyDo, whenPlain } from "../lib/plain";
 import { BASE, param, setParam } from "../lib/router";
 import { actions, useStore } from "../lib/store";
 import { shareStory } from "./Today";
@@ -58,9 +59,12 @@ function AiTake({ data, flags, caption, owned }: { data: TickerResponse; flags: 
 
 function HypeCard({ sym, caption }: { sym: string; caption: string }) {
   const { data, loading, error, status, retry } = useTicker(sym);
-  const { holdings, watch } = useStore();
+  const { holdings, watch, prefs } = useStore();
   const today = todayISO();
   const tracked = !!UNIVERSE[sym];
+  // 0019: the "?" beside the grade and the swing (Everyday lens only).
+  const why = useWhy();
+  const plainLens = isEveryday(prefs.lens);
   const name = data?.profile?.name ?? nameOf(sym);
   const flags = redFlags(data, { tracked, today });
   const via = heldVia(sym, holdings);
@@ -91,10 +95,11 @@ function HypeCard({ sym, caption }: { sym: string; caption: string }) {
       <p className="hc-does"><b>What it is:</b> {whatTheyDo(name, data.profile?.industry ?? UNIVERSE[sym]?.ind, sym)}</p>
       <dl className="hc-facts">
         <div><dt>Next report</dt><dd>{data.next?.status === "results-pending" ? "Results expected, none in yet" : data.next?.status === "checking" ? "No figures yet, date being checked" : data.next?.undated ? `Date not found yet${data.next.around ? ` (usually ${data.next.around})` : ""}` : data.next?.closed || data.next?.overdue ? "Not confirmed yet" : data.next ? data.next.projected && !data.next.nasdaq ? <><Phase h={data.next.session} size={14} projected /> Around {fmtShort(data.next.date)} <span className="muted small">(not confirmed by the company yet)</span></> : (() => { const g = glyphSession(data.next); return <><Phase h={g.h} usual={g.usual} size={14} projected={!!data.next.feedDay} /> {g.usual ? <>{dayPlain(data.next.date, today)} <span className="muted small">(time not announced; usually {data.next.usual === "amc" ? "after the close" : "before the open"})</span></> : whenPlain(data.next.date, shownSession(data.next), today)}{data.next.hs === "n" && shownSession(data.next) && !data.next.feedDay && <span className="muted small"> (expected: Nasdaq's calendar, not the company)</span>}{data.next.feedDay && <span className="muted small"> (date not confirmed: Nasdaq's calendar, not the company)</span>}</>; })() : "Not announced yet"}</dd></div>
-        <div><dt><Term k="compass">Quality grade</Term></dt><dd><GradeBadge g={data.compass.grade} /> <span className="muted small">long-term business quality</span></dd></div>
-        <div><dt><Term k="expectedmove">Earnings-day swing</Term></dt><dd>{movePlain(data.expectedMove)}</dd></div>
+        <div><dt><Term k="compass">Quality grade</Term></dt><dd><GradeBadge g={data.compass.grade} /> <span className="muted small">long-term business quality</span>{plainLens && <WhyButton why={why} field="quality" />}</dd></div>
+        <div><dt><Term k="expectedmove">Earnings-day swing</Term></dt><dd>{movePlain(data.expectedMove)}{plainLens && <WhyButton why={why} field="move" />}</dd></div>
         {data.next?.epsE != null && !data.next.status && <div><dt><Term k="consensus">Wall Street expects</Term></dt><dd>{epsIn(data.next.epsE, data.next.currency ?? curOf(sym))} a share this quarter{data.next.estBasis && <> <span className="muted small">(<Term k="gaapeps">{data.next.estBasis.est === "gaap" ? "GAAP" : "adjusted"}</Term>, not the figure the company headlines)</span></>}{!isUsd(data.next.currency ?? curOf(sym)) && <> <span className="muted small">(in <Term k="reportingcurrency">{currencyName(data.next.currency ?? curOf(sym))}</Term>, not US dollars)</span></>}</dd></div>}
       </dl>
+      {plainLens && <WhyPanel why={why} fields={["quality", "move"]} ctx={{ name: shortName(name), move: data.expectedMove, grade: data.compass.grade, factors: data.compass.factors.filter((f) => f.score != null).map((f) => f.label) }} data={data} />}
       {owned > 0 && (
         <p className="hc-owned">You already own about <b>{money(owned)}</b> of it{via.length ? <> through {via.map((v) => v.etf).join(", ")}</> : null}{direct ? " (directly)" : ""}. Buying more adds to a bet you've already made.</p>
       )}

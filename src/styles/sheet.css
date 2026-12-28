@@ -90,3 +90,30 @@
 .watch-edit textarea { min-height: 70px; resize: vertical; }
 .sheet-foot { border-top: 1px solid var(--line); padding-top: 14px; }
 
+
+/* 0019 · "Explain like I'm new": a quiet "?" beside a number (40px hit area around a 20px mark) and a
+   full-width panel under the row it explains. Colours follow the card (ink on paper, paper on the dark next-card). */
+.why-btn { position: relative; display: inline-grid; place-items: center; width: 20px; height: 20px; margin-left: 8px; vertical-align: 3px; border-radius: 50%; border: 1px solid color-mix(in srgb, currentColor 45%, transparent); color: inherit; font: 500 11px/1 var(--mono); letter-spacing: 0; cursor: pointer; flex: none; }
+.why-btn::before { content: ""; position: absolute; inset: -10px; }
+.why-btn:hover, .why-btn.on { background: currentColor; }
+.why-btn:hover span, .why-btn.on span { color: var(--bg); }
+.next-card .why-btn:hover span, .next-card .why-btn.on span { color: var(--ink); }
+.why-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.why-panel { grid-column: 1 / -1; display: grid; gap: 6px; margin: 12px 0 2px; padding: 12px 14px 14px; border-left: 2px solid var(--accent); background: color-mix(in srgb, currentColor 7%, transparent); font: 400 14px/1.5 var(--display); letter-spacing: 0; text-transform: none; animation: drop .18s; }
+.why-panel:focus { outline: none; }
+.why-panel:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.why-panel p { margin: 0; }
+.why-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: -6px -8px -2px 0; }
+.why-x { display: grid; place-items: center; width: 40px; height: 40px; color: inherit; opacity: .75; cursor: pointer; }
+.why-x:hover { opacity: 1; }
+.why-title { font: 800 18px/1.2 var(--display); letter-spacing: -.01em; }
+.why-panel .why-more { justify-self: start; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; color: inherit; }
+.next-card .why-more, .next-card .why-ai .link-quiet { color: color-mix(in srgb, var(--bg) 85%, transparent); }
+.why-ai { display: grid; gap: 6px; padding-top: 6px; border-top: 1px dashed color-mix(in srgb, currentColor 25%, transparent); }
+.why-ai-foot { font-size: 12px; opacity: .8; }
+.grade-why { display: inline-flex; align-items: center; }
+.hc-facts .why-btn { margin-left: 2px; vertical-align: 0; }
+.why-ai:focus { outline: none; }
+/* The "?" sits on the figure's line in a ~100px phone column ("$111B ?"); a figure too long for both keeps itself whole and the "?" drops under it. */
+.nc-stats dd:has(> .why-btn) { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; overflow-wrap: normal; }
+.nc-stats dd > .why-btn { margin-left: 0; }
