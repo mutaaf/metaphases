@@ -1,5 +1,6 @@
 import { epsVerdict, vsExpected } from "../../shared/compare";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { streetSegments } from "../../shared/streetBar";
 import type { Factor, Reaction, TickerResponse } from "../../shared/types";
 import { useTicker } from "../lib/api";
 import { co, curOf, heldVia, nameOf, reitOf, ETF_ASOF } from "../lib/data";
@@ -126,12 +127,33 @@ function Reactions({ history, expected, usd, reit = false }: { history: Reaction
 
 function Street({ s }: { s: NonNullable<TickerResponse["street"]> }) {
   const t = s.buy + s.hold + s.sell || 1;
+  const bar = useRef<HTMLDivElement>(null);
+  // 0238: a segment too narrow for its label shows none (the sentence below has every number), never a clipped one.
+  useLayoutEffect(() => {
+    const el = bar.current;
+    if (!el) return;
+    const fit = () => {
+      for (const seg of el.querySelectorAll<HTMLElement>("span")) {
+        const label = seg.querySelector<HTMLElement>("b");
+        if (!label) continue;
+        seg.dataset.fit = "1";
+        const cs = getComputedStyle(seg);
+        const room = seg.getBoundingClientRect().width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+        seg.dataset.fit = label.getBoundingClientRect().width <= room ? "1" : "0";
+      }
+    };
+    fit();
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
+    ro?.observe(el);
+    document.fonts?.ready.then(fit).catch(() => {});
+    return () => ro?.disconnect();
+  }, [s.buy, s.hold, s.sell]);
   return (
     <div className="street">
-      <div className="street-bar">
-        <span className="sb-buy" style={{ flex: s.buy }}>{s.buy > 0 && `${Math.round((s.buy / t) * 100)}% buy`}</span>
-        <span className="sb-hold" style={{ flex: s.hold }}>{s.hold > 0 && `${s.hold}`}</span>
-        <span className="sb-sell" style={{ flex: s.sell }}>{s.sell > 0 && `${s.sell}`}</span>
+      <div className="street-bar" ref={bar} aria-hidden="true">
+        {streetSegments(s).map((g) => (
+          <span key={g.key} className={`sb-${g.key}`} style={{ flex: g.n }} data-empty={g.n > 0 ? undefined : ""} title={g.n > 0 ? g.title : undefined}>{g.label && <b>{g.label}</b>}</span>
+        ))}
       </div>
       <p className="muted small">
         {s.buy} buy · {s.hold} hold · {s.sell} sell across {t} analysts
