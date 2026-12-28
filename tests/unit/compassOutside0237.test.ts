@@ -58,4 +58,10 @@ describe("0237: why a non-universe holding has no row in Compass", () => {
     // After the window it's still said: the calendar's state can't change that.
     expect(classifyOutside(sheet({ profile, next: next({ date: "2027-03-22", session: "amc" }) }), null, T, TO, true).kind).toBe("later");
   });
+
+  it("live check: a sheet carrying last week's report (figures in) still names the next date", () => {
+    const jr = { date: "2026-12-22", session: "amc", quarter: 4, year: 2026, epsE: null, epsA: 1.07, currency: "USD", periodEnd: "2026-11" } as TickerResponse["justReported"];
+    const k = classifyOutside({ ...sheet({ profile, next: next({ date: "2027-03-22", session: "amc", projected: true }) }), justReported: jr }, null, T, TO);
+    expect(outsideLine("KBH", k, TO)).toBe("KBH doesn't report by Feb 25 (next: around Mar 22).");
+  });
 });
