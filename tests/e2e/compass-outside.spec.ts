@@ -7,7 +7,7 @@ import { test, expect } from "./fixtures";
 const HOLD = [{ s: "VOO", v: 25000 }, { s: "KBH", v: 4000 }, { s: "ZZZZ", v: 100 }];
 const NVDA = JSON.parse(readFileSync(new URL("../fixtures/ticker-NVDA.json", import.meta.url), "utf8"));
 const EMPTY = { symbol: "ZZZZ", profile: null, quote: null, next: null, history: [], quarters: [], read: [], spark: [], chart: null, street: null, expectedMove: null, beatRate: null, compass: { score: null, grade: null, factors: [] }, setup: { score: null, grade: null, factors: [], trend: "—", rsi: null, atrPct: null, from52wHigh: null }, warnings: [] };
-const KBH = { ...NVDA, symbol: "KBH", profile: { ...NVDA.profile, name: "KB Home" }, next: { date: "2027-03-22", session: "amc", quarter: 1, year: 2027, epsE: 0.47, revE: 1086560737, currency: "USD", projected: true } };
+const KBH = { ...NVDA, symbol: "KBH", profile: { ...NVDA.profile, name: "KB Home" }, next: { date: "2027-03-22", session: "amc", quarter: 1, year: 2027, epsE: 0.47, revE: 1086560737, currency: "USD", projected: true }, justReported: { date: "2026-10-22", session: "amc", quarter: 3, year: 2026, epsE: null, epsA: 1.07, currency: "USD", periodEnd: "2026-09" } };
 
 test.beforeEach(async ({ page }) => {
   await page.route("**/api/calendar**", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ from: "2026-10-26", to: "2026-12-25", events: [{ s: "AAPL", d: "2026-11-05", h: "amc", q: 4, y: 2026, eE: 1.7, eA: null, rE: null, rA: null, t: 0 }], warnings: [] }) }));

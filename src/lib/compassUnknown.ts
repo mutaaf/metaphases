@@ -18,7 +18,7 @@ export type OutsideKind =
   | { kind: "unlisted"; date: string; projected: boolean }
   | { kind: "undated"; around?: string };
 
-type Sheet = Pick<TickerResponse, "profile" | "next" | "history"> & Partial<Pick<TickerResponse, "quote" | "chart" | "justReported" | "warnings">>;
+type Sheet = Pick<TickerResponse, "profile" | "next" | "history"> & Partial<Pick<TickerResponse, "quote" | "chart" | "warnings">>;
 
 /**
  * Review: the worker settles every upstream, so a Finnhub outage returns an empty sheet with these warnings. An empty
@@ -33,8 +33,9 @@ const DOWN = ["Company profile unavailable.", "Upcoming date unavailable.", "Ear
 export function classifyOutside(sheet: Sheet | null | undefined, error: string | null | undefined, today: string, to: string, calendarPartial = false): OutsideKind {
   if (!sheet) return error ? { kind: "unreached" } : { kind: "pending" };
   const n = sheet.next;
-  // A report from the last day or two whose figures aren't in: its sheet says so; no "next date" line here.
-  if (sheet.justReported || n?.status) return { kind: "recent" };
+  // A report from the last day or two whose figures aren't in: its sheet says so; no "next date" line here. Live check:
+  // `justReported` alone isn't that (KB Home carries its Dec 22 report, figures in, beside a known Mar 22 next date).
+  if (n?.status) return { kind: "recent" };
   if (!sheet.profile && !n && !sheet.history?.length && !sheet.quote && !sheet.chart) {
     return sheet.warnings?.some((w) => DOWN.includes(w)) ? { kind: "unreached" } : { kind: "unfollowed" };
   }
