@@ -68,7 +68,10 @@ describe("0199 company-announced dates, Jan 5–15 2027", () => {
 
   it("every entry here holds the 30-day gate through Jan 16 (0196 re-reads them between Dec 30 and Jan 16)", () => {
     const sub = Object.fromEntries(CASES.map((c) => [c.s, FILE[c.s]]));
-    for (const d of ["2026-12-18", "2026-12-31", "2027-01-10", "2027-01-16"]) expect(validateOverrides(sub, d), d).toEqual([]);
+    // From the latest read on (a re-read stamps `checked` later, and a date before it would read "in the future").
+    const read = Object.values(sub).map((v: any) => v.checked as string).sort().at(-1)!;
+    expect(read >= "2026-12-18").toBe(true);
+    for (const d of [read, "2026-12-31", "2027-01-10", "2027-01-16"]) expect(validateOverrides(sub, d), d).toEqual([]);
   });
 });
 
