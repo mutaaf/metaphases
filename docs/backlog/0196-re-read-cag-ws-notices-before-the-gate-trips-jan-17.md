@@ -21,7 +21,7 @@ by: builder
 
 - 0203 (2026-12-21) re-read CAG's notice (unchanged) and stamped `checked: 2026-12-21`, which holds CAG through its tail (Jan 20). WS still needs its read.
 
-- 2026-12-28 (builder): re-read the nine Jan 5–7 notices (WS, STZ, RPM, MSM, JEF, PSMT, LW, AYI, SNX), all unchanged, and stamped `checked: 2026-12-28`. That holds each through its 14-day tail (Jan 19–21), so CAG, WS and these nine need nothing more. The scratch loop's first failure moved from Jan 17 (WS) to Jan 18 (CFG, STT). **Still to do:** CFG and STT (Jan 15) on or after Dec 30; the 0200 set (checked 12-19) on Jan 13–16, IP on Jan 17–18; the banks checked 12-21 (BNY, C, GS, JPM, MS, USB, WFC; they lapse Jan 21) and CNXC, DAL (checked 12-23; they lapse Jan 23) need reads by those dates, on or after their date − 16 days. The ticket stays `ready` until the loop runs clean to Feb 16.
+- 2026-12-28 (builder): re-read the nine Jan 5–7 notices (WS, STZ, RPM, MSM, JEF, PSMT, LW, AYI, SNX), all unchanged, and stamped `checked: 2026-12-28`. That holds each through its 14-day tail (Jan 19–21), so CAG and these nine need nothing more. The scratch loop's first failure moved from Jan 17 (WS) to Jan 18 (CFG, STT). **Still to do:** CFG and STT (Jan 15) on or after Dec 30; the 0200 set (checked 12-19) on Jan 13–16, IP on Jan 17–18; the banks checked 12-21 (BNY, C, GS, JPM, MS, USB, WFC; they lapse Jan 21) and CNXC, DAL (checked 12-23; they lapse Jan 23) need reads by those dates, on or after their date − 16 days. The ticket stays `ready` until the loop runs clean to Feb 16.
 
 ## Acceptance criteria
 - [ ] `validateOverrides(file, d)` returns no errors for every `d` from today through 2027-02-16 (IP's tail, 0200) (a scratch loop is enough; record it in the PR).

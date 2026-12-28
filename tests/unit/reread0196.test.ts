@@ -11,7 +11,7 @@ describe("0196 re-reads of the Jan 5–7 notices", () => {
     const sub = Object.fromEntries(REREAD.map((s) => [s, FILE[s]]));
     for (const s of REREAD) {
       expect(FILE[s].date >= "2027-01-05" && FILE[s].date <= "2027-01-07", s).toBe(true);
-      expect(FILE[s].checked >= "2026-12-21", s).toBe(true);
+      expect(FILE[s].checked >= "2026-12-28", s).toBe(true);
     }
     for (let t = Date.parse("2026-12-28"); t <= Date.parse("2027-01-22"); t += 864e5) {
       const d = new Date(t).toISOString().slice(0, 10);
