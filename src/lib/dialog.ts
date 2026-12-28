@@ -27,6 +27,8 @@ export function useDialog(ref: RefObject<HTMLElement | null>, onClose: () => voi
       if (active() !== me) return;
       // stopImmediatePropagation: closing may unmount this dialog synchronously, which would make the one
       // beneath it "active" before its listener (same node) sees this same keystroke.
+      // 0019: an inline panel inside the dialog (an open explanation) closes itself first; the next Escape closes the dialog.
+      if (e.key === "Escape" && e.target instanceof Element && e.target.closest("[data-esc-local]")) return;
       if (e.key === "Escape") { e.stopImmediatePropagation(); onClose(); return; }
       if (e.key !== "Tab") return;
       const list = items();
