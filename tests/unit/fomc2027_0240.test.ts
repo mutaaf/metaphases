@@ -3,6 +3,7 @@ import worker from "../../worker/index";
 import { FOMC } from "../../shared/market";
 import { macroKnownThrough, macroUnpublishedOn, macroUnpublishedRange } from "../../shared/macroGap";
 import type { MacroResponse } from "../../shared/types";
+import macroFixture from "../fixtures/macro.json" with { type: "json" };
 
 vi.mock("../../worker/og", () => ({ renderPng: async () => new Uint8Array([137, 80, 78, 71]) }));
 
@@ -37,6 +38,15 @@ describe("FOMC table (shared/market.ts)", () => {
     for (const f of FOMC.filter((f) => f.date < "2027-01-01")) expect(f.tentative, f.date).toBeFalsy();
     const dates = FOMC.map((f) => f.date);
     expect([...dates].sort()).toEqual(dates);
+  });
+  it("the recorded /api/macro fixture carries every FOMC row, in the worker's wording", () => {
+    const rows = (macroFixture as MacroResponse).events.filter((e) => e.key === "fomc");
+    expect(rows.map((e) => e.date)).toEqual(FOMC.map((f) => f.date));
+    for (const f of FOMC) {
+      const e = rows.find((x) => x.date === f.date)!;
+      expect(e.blurb.includes("dot plot"), f.date).toBe(!!f.sep);
+      expect(e.blurb.includes("Date is tentative."), f.date).toBe(!!f.tentative);
+    }
   });
   it("every decision day is a Wednesday", () => {
     for (const f of FOMC) expect(new Date(`${f.date}T12:00:00Z`).getUTCDay(), f.date).toBe(3);
