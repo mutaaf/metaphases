@@ -23,6 +23,9 @@ export interface ResultsFiling {
   primaryDocument: string;
   /** 0210: EDGAR's `filingDate`. A filing accepted after 5:30 p.m. ET is dated (and disseminated) the next business day. */
   filed?: string;
+  /** 0239: EDGAR's `reportDate`, the 8-K's event date. With the release's own dateline it dates an evening release whose
+   *  8-K came the next morning (`eveningRelease`). */
+  reportDate?: string;
   /** 0206: the 8-K also carries item 1.01 (a material agreement): Meta's results with its charter agreement, or a deal
    *  8-K with preliminary figures (GameStop Aug 31, Plug Jul 13). See `sideFiling`. */
   agreement?: true;
@@ -61,8 +64,8 @@ export function resultsFilings(submissions: any, today: string, n: number = HABI
     const agreement = items.includes("1.01");
     // 0206 review: on one day a plain results 8-K beats a deal 8-K (a 7 a.m. 1.01 filing mustn't make a 4 p.m. report "bmo").
     if (have && (have.agreement && !agreement ? false : !have.agreement && agreement ? true : have.accepted <= accepted)) continue;
-    const filed = String(r.filingDate?.[i] ?? "");
-    byDay.set(day, { filing: String(r.accessionNumber[i]), accepted, day, min, primaryDocument: String(r.primaryDocument?.[i] ?? ""), ...(/^\d{4}-\d{2}-\d{2}$/.test(filed) ? { filed } : {}), ...(agreement ? { agreement: true as const } : {}) });
+    const filed = String(r.filingDate?.[i] ?? ""), reportDate = String(r.reportDate?.[i] ?? "");
+    byDay.set(day, { filing: String(r.accessionNumber[i]), accepted, day, min, primaryDocument: String(r.primaryDocument?.[i] ?? ""), ...(/^\d{4}-\d{2}-\d{2}$/.test(filed) ? { filed } : {}), ...(/^\d{4}-\d{2}-\d{2}$/.test(reportDate) ? { reportDate } : {}), ...(agreement ? { agreement: true as const } : {}) });
   }
   return [...byDay.values()].sort((a, b) => b.day.localeCompare(a.day)).slice(0, n);
 }
@@ -269,6 +272,50 @@ const isoOf = (m: RegExpMatchArray) => {
   const mo = MONTHS.findIndex((x) => x.startsWith(m[1].toLowerCase().slice(0, 3))) + 1;
   return `${m[3]}-${String(mo).padStart(2, "0")}-${String(Number(m[2])).padStart(2, "0")}`;
 };
+
+/**
+ * 0239: a newswire dateline, "CITY, State – Month D, YYYY –" (Teradyne: "NORTH READING, Mass. – October 27, 2026 –
+ * Teradyne, Inc. (NASDAQ: TER) reported…"; Worthington Steel: "COLUMBUS, Ohio, June 24, 2026 – …"): an all-caps city,
+ * an optional state, the date, then a dash, slash or parenthesis. Only near the top (the release's opening).
+ */
+const CITY_DATELINE = /\b[A-Z][A-Z.'’-]+(?:\s+[A-Z][A-Z.'’-]+)*,\s*(?:[A-Z][A-Za-z.]*(?:\s+[A-Z][A-Za-z.]*)?\s*[,–—-]+\s*)?((?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\.?\s+(\d{1,2}),?\s+(20\d\d))\s*(?:[–—/(]|-)/i;
+const CITY_DATELINE_CHARS = 2500;
+/** 0239: a release letterhead, "FOR IMMEDIATE RELEASE July 27, 2026" (UHS), near the very top. */
+const RELEASE_LETTERHEAD = /\bfor\s+(?:immediate\s+)?release:?\s*[–—-]?\s*((?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\.?\s+\d{1,2},?\s+20\d\d)\b/i;
+const RELEASE_LETTERHEAD_CHARS = 600;
+
+/** 0239: the release's own day: a "FOR IMMEDIATE RELEASE" letterhead date, else its city dateline near the top, else `releaseDateline`. Undefined when neither reads. */
+export function releaseDay(text: string): string | undefined {
+  const head = RELEASE_LETTERHEAD.exec(text.slice(0, RELEASE_LETTERHEAD_CHARS));
+  const hd = head ? [...head[1].matchAll(MONTH_YEAR)][0] : undefined;
+  if (hd) return isoOf(hd);
+  const top = text.slice(0, CITY_DATELINE_CHARS);
+  const m = CITY_DATELINE.exec(top);
+  if (m && /^[A-Z]{2}/.test(m[0]) && !callDate(top, (m.index ?? 0) + m[0].length - 1)) {
+    const d = [...m[1].matchAll(MONTH_YEAR)][0];
+    if (d) return isoOf(d);
+  }
+  return releaseDateline(text);
+}
+
+/** 0239: a dateline this far from the 8-K's `reportDate` isn't the release's day (a quarter-end, an unrelated event). */
+export const DATELINE_REPORT_SLACK = 3;
+/** 0239: the 8-K comes at most this many days after its evening release (Berkshire's Saturday release, Monday's 8-K). */
+export const EVENING_RELEASE_MAX_DAYS = 4;
+
+/**
+ * 0239: Teradyne, UHS, NXP, Baker Hughes and Worthington Steel put out results in the evening and file the 8-K the next
+ * morning (06:00–08:30 ET), so the acceptance alone reads "before the open" a day late. When the release's own day
+ * (`releaseDay`) is before the acceptance day (by at most EVENING_RELEASE_MAX_DAYS) and within DATELINE_REPORT_SLACK days
+ * of the 8-K's `reportDate`, that day is the report day: returned. Its session is not settled by anything here.
+ * Otherwise (no reportDate, no dateline, a quarter-end as the first date, a dateline on the acceptance day): undefined.
+ */
+export function eveningRelease(f: ResultsFiling, text: string): string | undefined {
+  if (!f.reportDate || f.reportDate >= f.day) return undefined;
+  const d = releaseDay(text);
+  if (!d || d >= f.day || dayNum(f.day) - dayNum(d) > EVENING_RELEASE_MAX_DAYS) return undefined;
+  return Math.abs(dayNum(d) - dayNum(f.reportDate)) <= DATELINE_REPORT_SLACK ? d : undefined;
+}
 
 /** 0210: what an evening-before release settles: the release's dateline and its morning call or webcast on that day. */
 export interface MorningRelease {

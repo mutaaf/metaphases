@@ -14,10 +14,16 @@
 // filing date: settled-sessions gets a `dateline` entry there, and report-dates stores [filing date, accession, minute,
 // "bmo"]. A release dated the evening it was filed (Packaging Corp, Alliant) stays an evening filing.
 //
+// 0239: an 8-K accepted the morning (or days) after an evening release (Teradyne, UHS, NXP, Baker Hughes, Worthington
+// Steel): when its `reportDate` is earlier than the acceptance day, the release is read, and a dateline before the
+// acceptance day near `reportDate` (`eveningRelease`) is the report day. report-dates stores [release day, accession,
+// minute, "eve"], settled-sessions gets nothing for that filing, and an earlier entry on it (the old next-day "bmo") is
+// removed.
+//
 // Run: npm run settle:habits [-- --only UNH,PFE] [-- --dry] [-- --limit 50] [-- --dates-only]
 // SEC asks automated clients for a User-Agent with a contact: set SEC_UA="name contact@domain" (a generic default is used).
 import { readFileSync, writeFileSync } from "node:fs";
-import { HABIT_FILINGS, SIDE_FILING_DAYS, filingsHabit, preliminaryOnly, sideFiling, resultsFilingsAcross, eveningFiling, formatSettled, lateFiling, morningRelease, plainText, releaseCallTime, releaseDateline, releaseDocument, settledEntry, type MorningRelease, type ResultsFiling } from "../shared/edgarHabits";
+import { HABIT_FILINGS, SIDE_FILING_DAYS, eveningRelease, filingsHabit, preliminaryOnly, sideFiling, resultsFilingsAcross, eveningFiling, formatSettled, lateFiling, morningRelease, plainText, releaseCallTime, releaseDateline, releaseDocument, settledEntry, type MorningRelease, type ResultsFiling } from "../shared/edgarHabits";
 import { validateSettled, type SettledSession, type SettledSessions } from "../shared/settledSessions";
 import { CIK_OVERRIDE, NO_RESULTS_8K, secCiks, skipKind, type SkipKind } from "../shared/secCik";
 import { REPORT_DATE_FILINGS_MAX, companyDatedSymbols, reportDatesToKeep, validateReportDates, type FiledReport, type ReportDatesFile } from "../shared/pastDates";
@@ -71,7 +77,7 @@ const cikOf = new Map(Object.values(tickers).map((t) => [t.ticker.toUpperCase(),
 
 const file = JSON.parse(readFileSync(FILE, "utf8")) as SettledSessions & { _readme?: string };
 const report: string[] = [];
-let added = 0, settledCos = 0;
+let added = 0, removed = 0, settledCos = 0;
 const datesOnly = flag("dates-only");
 const late: string[] = [];
 const hhmm = (min: number) => `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
@@ -147,6 +153,23 @@ for (const sym of symbols) {
     // Review: only what the settled-sessions gate accepts too (a holiday gap it rejects stores nothing either).
     if (m && settledEntry(at(f), f, undefined, m)) morning.set(f.filing, m);
   }
+  // 0239: each filing whose reportDate is before its acceptance day: an evening release filed the next morning?
+  const eve = new Map<string, string>();
+  for (const f of recent) {
+    if (morning.has(f.filing) || !f.reportDate || f.reportDate >= f.day) continue;
+    const priorEve = prior.get(f.filing);
+    if (datesOnly) { if (priorEve?.[3] === "eve") eve.set(f.filing, priorEve[0]); continue; }
+    const t = texts.has(f.filing) ? texts.get(f.filing) : await releaseText(f);
+    texts.set(f.filing, t);
+    const d = t ? eveningRelease(f, t) : priorEve?.[3] === "eve" ? priorEve[0] : undefined;
+    if (d) eve.set(f.filing, d);
+  }
+  if (eve.size) {
+    const list = file[sym];
+    const gone = (list ?? []).filter((e) => eve.has(e.filing) && /^settle:habits/.test(e.note ?? ""));
+    if (list && gone.length) { file[sym] = list.filter((e) => !gone.includes(e)); if (!file[sym].length) delete file[sym]; removed += gone.length; }
+    report.push(`${sym}\tevening releases (0239): ${[...eve].map(([acc, d]) => `${d} (${acc})`).join(", ")}${gone.length ? `\t-${gone.length} settled` : ""}`);
+  }
   if (recent.length) delete skipped[sym];
   // Review: classify only when every CIK answered; a half-read company (SYY's old CIK failing) is no evidence.
   else if (subs.length === ciks.length) { skip(sym, skipKind(subs.map((x) => x.submissions), today)); }
@@ -154,7 +177,8 @@ for (const sym of symbols) {
     // A release we couldn't read this run (or --dates-only) keeps the session the last run stored for that 8-K.
     const keep = (datesOnly || (texts.has(f.filing) && texts.get(f.filing) === undefined)) && prior.get(f.filing)?.[3] === "bmo" && f.filed;
     const m = morning.get(f.filing) ?? (keep ? { dateline: f.filed! } : undefined);
-    return m ? [m.dateline, f.filing, f.min, "bmo"] : [f.day, f.filing, f.min];
+    const e = eve.get(f.filing);
+    return m ? [m.dateline, f.filing, f.min, "bmo"] : e ? [e, f.filing, f.min, "eve"] : [f.day, f.filing, f.min];
   });
   if (datesOnly || !(sym in universe)) { report.push(`${sym}\t${recent.map((f) => `${f.day}${morning.has(f.filing) ? " bmo" : ""} ${hhmm(f.min)}`).join(", ")}${sym in universe ? "" : "\t(report days only: outside the universe, 0223)"}`); continue; }
   for (const f of recent) if (lateFiling(f)) late.push(`${sym}\t${f.day} ${hhmm(f.min)} → filed ${f.filed}\t${morning.has(f.filing) ? `bmo ${f.filed}\t"${morning.get(f.filing)!.quote}"` : `evening ${f.day}\t${texts.get(f.filing) ? `release dated ${releaseDateline(texts.get(f.filing)!) ?? "?"}` : "no release read"}`}`);
@@ -162,6 +186,8 @@ for (const sym of symbols) {
   if (filings.length < 3) { report.push(`${sym}\t—\t${filings.length} results 8-Ks (6-K filer or new listing)`); continue; }
   const entries: (SettledSession | undefined)[] = [];
   for (const f of filings) {
+    // 0239: the acceptance is the next morning's; the filing settles no session.
+    if (eve.has(f.filing)) { entries.push(undefined); continue; }
     const m = morning.get(f.filing);
     let call: string | undefined;
     if (!m && eveningFiling(f)) {
@@ -171,7 +197,7 @@ for (const sym of symbols) {
     entries.push(settledEntry(at(f), f, call, m));
   }
   const habit = filingsHabit(entries);
-  const times = filings.map((f, i) => `${entries[i]?.date ?? f.day} ${hhmm(f.min)}${entries[i] ? ` ${entries[i]!.hour}` : ""}`).join(", ");
+  const times = filings.map((f, i) => `${entries[i]?.date ?? eve.get(f.filing) ?? f.day}${eve.has(f.filing) ? " eve" : ""} ${hhmm(f.min)}${entries[i] ? ` ${entries[i]!.hour}` : ""}`).join(", ");
   if (!habit) { report.push(`${sym}\tmixed\t${times}`); continue; }
   settledCos++;
   const list = file[sym] ?? [];
@@ -188,8 +214,8 @@ if (errs.length) { console.error(`settle-habits: the result fails validateSettle
 console.log(report.join("\n"));
 if (flagged.length) console.log(`\nNo report days, and no reason on file (0221):\n${flagged.join("\n")}`);
 if (late.length) console.log(`\nLate filings (accepted after 5:30 p.m. ET, 0210):\n${late.join("\n")}`);
-console.log(`settle-habits: ${settledCos} of ${symbols.length} companies settle a habit; ${added} entries added`);
-if (!flag("dry") && added && !datesOnly) {
+console.log(`settle-habits: ${settledCos} of ${symbols.length} companies settle a habit; ${added} entries added, ${removed} removed (0239)`);
+if (!flag("dry") && (added || removed) && !datesOnly) {
   writeFileSync(FILE, formatSettled(file));
 }
 const sortedDates = Object.fromEntries(Object.keys(dates).sort().map((k) => [k, dates[k]]));
@@ -202,7 +228,7 @@ const skippedAsOf = skippedFile.asOf;
 const fullAsOf = partial ? datesFile.asOf : today;
 const partialAsOf = partial ? today : undefined;
 const outDates: ReportDatesFile = {
-  _readme: "0206: each universe company's (and, 0223, each company-dated report's within 45 days ahead or 14 behind) last results 8-Ks (form 8-K, item 2.02), newest first, as [New York day, accession number, acceptance minute past New York midnight]. 0210: an 8-K accepted after 5:30 p.m. ET whose release is dated the next business day (EDGAR's filing date) and names a call or webcast before 9:30 a.m. ET that day is [filing date, accession, acceptance minute, \"bmo\"]: a before-the-open report on the filing date (PepsiCo, Danaher, Centene). Written by `npm run settle:habits` (scripts/settle-habits.ts) from EDGAR offline; EDGAR is never a runtime host. The sheet dates its reaction history from these only when Nasdaq's past dates fail and our own settled data (settled-sessions, settled-days) has nothing for that quarter (shared/pastDates.ts). Not every 2.02 filing is a results release (Tesla's deliveries): a quarter with two candidates stays undated unless the pattern repeats (0211: the earlier filing of each pair, in the other session, is the side one), and a company with a side filing every quarter keeps up to eight.",
+  _readme: "0206: each universe company's (and, 0223, each company-dated report's within 45 days ahead or 14 behind) last results 8-Ks (form 8-K, item 2.02), newest first, as [New York day, accession number, acceptance minute past New York midnight]. 0210: an 8-K accepted after 5:30 p.m. ET whose release is dated the next business day (EDGAR's filing date) and names a call or webcast before 9:30 a.m. ET that day is [filing date, accession, acceptance minute, \"bmo\"]: a before-the-open report on the filing date (PepsiCo, Danaher, Centene). 0239: an 8-K whose release is dated before its acceptance day (an evening release, the 8-K filed the next morning: Teradyne, UHS, NXP, Baker Hughes, Worthington Steel), its dateline within 3 days of EDGAR's reportDate, is [release day, accession, acceptance minute, \"eve\"]: the minute settles no session. Written by `npm run settle:habits` (scripts/settle-habits.ts) from EDGAR offline; EDGAR is never a runtime host. The sheet dates its reaction history from these only when Nasdaq's past dates fail and our own settled data (settled-sessions, settled-days) has nothing for that quarter (shared/pastDates.ts). Not every 2.02 filing is a results release (Tesla's deliveries): a quarter with two candidates stays undated unless the pattern repeats (0211: the earlier filing of each pair, in the other session, is the side one), and a company with a side filing every quarter keeps up to eight.",
   asOf: fullAsOf,
   ...(partialAsOf ? { partialAsOf } : {}),
   dates: sortedDates,
