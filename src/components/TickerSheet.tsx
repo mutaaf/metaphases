@@ -17,6 +17,7 @@ import type { ExplainCtx } from "../../shared/explain";
 import { isEveryday, LensNote } from "./Everyday";
 import { href, navigate } from "../lib/router";
 import { quoteDay } from "../../shared/delisted";
+import { closedDayReport } from "../../shared/reaction";
 import { track } from "../lib/insights";
 import { isDated } from "../../shared/pending";
 import { figuresLate, historyTone, justResult, NOT_GRADED_WHY, recordHead, recordShort, surpriseCell } from "../../shared/reported";
@@ -90,7 +91,7 @@ function Reactions({ history, expected, usd, reit = false }: { history: Reaction
           const tone = historyTone(r); // 0151: the same rule as the table and the record
           const h = r.move == null ? 0 : (Math.abs(r.move) / max) * 50;
           return (
-            <div key={r.date} className="rx-col" title={`${periodText(r.period)}: ${r.move == null ? (r.session ? "no price data" : "report time unknown, so no move") : pct(r.move)} · EPS ${rowEps(r, r.epsA)} vs ${rowEps(r, r.epsE)}`}>
+            <div key={r.date} className="rx-col" title={`${periodText(r.period)}: ${r.move == null ? (r.session || closedDayReport(r.date) ? "no price data" : "report time unknown, so no move") : pct(r.move)} · EPS ${rowEps(r, r.epsA)} vs ${rowEps(r, r.epsE)}`}>
               <span className={`rx-bar ${r.move != null && r.move >= 0 ? "up" : "down"}`} style={{ height: `${h}%`, [r.move != null && r.move >= 0 ? "bottom" : "top"]: "50%" }} />
               <span className="rx-val">{r.move == null ? "—" : pct(r.move, 1)}</span>
               <span className={`rx-dot ${tone ? `res-${tone}` : ""}`} data-tone={tone ?? undefined} />
@@ -119,7 +120,7 @@ function Reactions({ history, expected, usd, reit = false }: { history: Reaction
       {history.some((r) => r.why === "fx") && <p className="muted small rx-basis" data-testid="rx-fxbasis">"basis differs" on the older reports: Nasdaq's latest US-dollar result doesn't match the company's own, converted to dollars, so Nasdaq's older dollar figures aren't counted as beats or misses or in the beat record.</p>}
       {history.some((r) => r.basis && r.why !== "fx") && <p className="muted small rx-basis" data-testid="rx-epsbasis">"basis differs": <Term k="epsbasis">EPS basis differs from the estimate</Term> ({basisFootnote(reit)}), so that quarter isn't a beat or a miss and isn't in the beat record.</p>}
       {noBarFootnote(history) && <p className="muted small rx-basis" data-testid="rx-nobar">{noBarFootnote(history)}</p>}
-      {history.some((r) => r.move == null && !r.session && r.date.length === 10) && <p className="muted small rx-basis">"—" means no feed says whether that report came before the open or after the close, so we don't guess which day it moved.</p>}
+      {history.some((r) => r.move == null && !r.session && r.date.length === 10 && !closedDayReport(r.date)) && <p className="muted small rx-basis" data-testid="rx-untimed">"—" means no feed says whether that report came before the open or after the close, so we don't guess which day it moved.</p>}
       <p className="muted small rx-basis">{usd && "Estimates use the calendar's consensus wherever we have it for that quarter. "}{history.some((r) => r.basis) && history.some((r) => !r.basis && r.epsA != null) ? "The other actuals" : "Actuals"} are usually <Term k="adjustedeps">adjusted EPS</Term>, the figure analysts forecast, so they can differ from the profit in the company's filings.</p>
     </div>
   );

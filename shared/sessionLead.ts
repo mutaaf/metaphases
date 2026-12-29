@@ -5,7 +5,7 @@
 // headline to Nasdaq's session, still "expected" (the company hasn't said), with the feed's session named beside it.
 // The sheet is the only place with report history, so it records its verdict in one small KV record every colo's
 // calendar and ICS read, the way 0083's day contests are shared.
-import { isContested, reactionMove, type Filed } from "./reaction";
+import { closedDayReport, isContested, reactionMove, type Filed } from "./reaction";
 import type { EarningsEvent, Session } from "./types";
 
 /**
@@ -19,6 +19,7 @@ export function nasdaqSessionLeads(feed: string | undefined, nasdaq: string | un
   if (filed) return filed === nasdaq;
   let measured = 0;
   for (const d of dates.slice(0, 4)) {
+    if (closedDayReport(d)) continue; // 0241: a closed-day report moves the same on both sessions
     const mf = reactionMove(feed as Session, d, closeOn), mn = reactionMove(nasdaq as Session, d, closeOn);
     if (mf == null || mn == null) continue;
     measured++;

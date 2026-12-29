@@ -313,6 +313,9 @@ export function releaseDay(text: string): string | undefined {
 export const DATELINE_REPORT_SLACK = 3;
 /** 0239: the 8-K comes at most this many days after its evening release (Berkshire's Saturday release, Monday's 8-K). */
 export const EVENING_RELEASE_MAX_DAYS = 4;
+/** 0241: a weekend release (its dateline the 8-K's reportDate) may be filed up to this many days later (BRK.B May 2026: 5). */
+export const WEEKEND_RELEASE_MAX_DAYS = 7;
+const weekendDay = (d: string) => { const w = new Date(d + "T12:00:00Z").getUTCDay(); return w === 0 || w === 6; };
 
 /**
  * 0239: Teradyne, UHS, NXP, Baker Hughes and Worthington Steel put out results in the evening and file the 8-K the next
@@ -324,7 +327,11 @@ export const EVENING_RELEASE_MAX_DAYS = 4;
 export function eveningRelease(f: ResultsFiling, text: string): string | undefined {
   if (!f.reportDate || f.reportDate >= f.day) return undefined;
   const d = releaseDay(text);
-  if (!d || d >= f.day || dayNum(f.day) - dayNum(d) > EVENING_RELEASE_MAX_DAYS) return undefined;
+  if (!d || d >= f.day) return undefined;
+  // 0241: a release dated on a Saturday or Sunday whose dateline is exactly the 8-K's reportDate is that day even when
+  // the 8-K comes up to a week later (Berkshire's May 2, 2026 release, filed May 7 with its annual-meeting items).
+  if (d === f.reportDate && weekendDay(d) && dayNum(f.day) - dayNum(d) <= WEEKEND_RELEASE_MAX_DAYS) return d;
+  if (dayNum(f.day) - dayNum(d) > EVENING_RELEASE_MAX_DAYS) return undefined;
   return Math.abs(dayNum(d) - dayNum(f.reportDate)) <= DATELINE_REPORT_SLACK ? d : undefined;
 }
 
