@@ -2,8 +2,11 @@
 export const FOMC: { date: string; sep?: boolean; tentative?: boolean }[] = [
   { date: "2026-01-28" }, { date: "2026-03-18", sep: true }, { date: "2026-04-29" }, { date: "2026-06-17", sep: true },
   { date: "2026-07-29" }, { date: "2026-09-16", sep: true }, { date: "2026-10-28" }, { date: "2026-12-09", sep: true },
+  // 2027: the Fed's revised tentative schedule (press release 2026-11-12); SEP per fomccalendars.htm. The Oct 26-27
+  // meeting is a strategy session with no policy decision, so it has no row (0240).
   { date: "2027-01-27", tentative: true }, { date: "2027-03-17", sep: true, tentative: true }, { date: "2027-04-28", tentative: true },
-  { date: "2027-06-16", sep: true, tentative: true },
+  { date: "2027-06-09", sep: true, tentative: true }, { date: "2027-07-28", tentative: true }, { date: "2027-09-15", sep: true, tentative: true },
+  { date: "2027-11-17", sep: true, tentative: true }, { date: "2028-01-26", tentative: true },
 ];
 
 // NYSE full-day closures.
