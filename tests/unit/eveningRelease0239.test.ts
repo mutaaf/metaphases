@@ -37,7 +37,13 @@ describe("0239: the release's own day (shared/edgarHabits)", () => {
     expect(releaseDay(WS_DEC_TEXT)).toBe("2025-12-17");
     // UHS: a "FOR IMMEDIATE RELEASE" letterhead (its first date before "today" is the quarter's end).
     expect(releaseDay(UHS_TEXT)).toBe("2026-07-27");
-    expect(releaseDay(BAX_TEXT)).not.toBe("2026-10-29");
+    // Review: a quarter-end, a dividend date or a period header is never read as a city dateline.
+    expect(releaseDay(BAX_TEXT)).toBeUndefined();
+    expect(releaseDay("Results THREE MONTHS ENDED, September 30, 2026 (unaudited) Revenue $1,000")).toBeUndefined();
+    expect(releaseDay("Board declares a quarterly DIVIDEND PAYABLE ON, November 2, 2026 – to holders of record")).toBeUndefined();
+    expect(releaseDay("Example Corp Update As announced on October 20, 2026, the board met. Revenue rose.")).toBeUndefined();
+    // A mixed-case headline right before the city still reads the dateline itself.
+    expect(releaseDay("Example Corp Reports Results COLUMBUS, Ohio, June 24, 2026 – Example Corp (NYSE: EX) reported results.")).toBe("2026-06-24");
   });
 
   it("a filing accepted 06:00 ET with reportDate and dateline the day before: the earlier day, never bmo", () => {

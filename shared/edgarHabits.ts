@@ -278,7 +278,9 @@ const isoOf = (m: RegExpMatchArray) => {
  * Teradyne, Inc. (NASDAQ: TER) reported…"; Worthington Steel: "COLUMBUS, Ohio, June 24, 2026 – …"): an all-caps city,
  * an optional state, the date, then a dash, slash or parenthesis. Only near the top (the release's opening).
  */
-const CITY_DATELINE = /\b[A-Z][A-Z.'’-]+(?:\s+[A-Z][A-Z.'’-]+)*,\s*(?:[A-Z][A-Za-z.]*(?:\s+[A-Z][A-Za-z.]*)?\s*[,–—-]+\s*)?((?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\.?\s+(\d{1,2}),?\s+(20\d\d))\s*(?:[–—/(]|-)/i;
+// Review: case-sensitive (an all-caps city), so "THREE MONTHS ENDED, September 30, 2026" can't pose as a dateline.
+const MONTH_WORD = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December", "Jan", "Feb", "Mar", "Apr", "Jun", "Jul", "Aug", "Sep", "Sept", "Oct", "Nov", "Dec"].flatMap((m) => [m, m.toUpperCase()]).sort((a, b) => b.length - a.length).join("|");
+const CITY_DATELINE = new RegExp(`\\b(?!(?:THREE|SIX|NINE|TWELVE|MONTHS?|QUARTER|YEAR|PERIODS?|ENDED|ENDING|PAYABLE|ON|AS OF)\\b)[A-Z][A-Z.'’-]+(?:\\s+[A-Z][A-Z.'’-]+)*,\\s*(?:[A-Z][A-Za-z.]*(?:\\s+[A-Z][A-Za-z.]*)?\\s*[,–—-]+\\s*)?((?:${MONTH_WORD})\\.?\\s+(\\d{1,2}),?\\s+(20\\d\\d))\\s*(?:[–—/(]|-)`);
 const CITY_DATELINE_CHARS = 2500;
 /** 0239: a release letterhead, "FOR IMMEDIATE RELEASE July 27, 2026" (UHS), near the very top. */
 const RELEASE_LETTERHEAD = /\bfor\s+(?:immediate\s+)?release:?\s*[–—-]?\s*((?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\.?\s+\d{1,2},?\s+20\d\d)\b/i;
@@ -291,11 +293,20 @@ export function releaseDay(text: string): string | undefined {
   if (hd) return isoOf(hd);
   const top = text.slice(0, CITY_DATELINE_CHARS);
   const m = CITY_DATELINE.exec(top);
-  if (m && /^[A-Z]{2}/.test(m[0]) && !callDate(top, (m.index ?? 0) + m[0].length - 1)) {
+  if (m && /^[A-Z]{2}/.test(m[0]) && !/\b(?:ENDED|ENDING|ON|OF|AS|AT|PAYABLE|THROUGH|DATED)$/.test(m[0].split(",")[0].trim()) && !callDate(top, (m.index ?? 0) + m[0].length - 1)) {
     const d = [...m[1].matchAll(MONTH_YEAR)][0];
     if (d) return isoOf(d);
   }
-  return releaseDateline(text);
+  // Review: the fallback's date must not be a period's end ("THREE MONTHS ENDED, September 30, 2026") or an earlier
+  // announcement ("As announced on October 20, 2026").
+  const d = releaseDateline(text);
+  if (!d) return undefined;
+  for (const m of text.matchAll(MONTH_YEAR)) {
+    if (isoOf(m) !== d) continue;
+    if (/\b(?:ended|ending|through|announced|as of|payable|record|paid)\b(?:[\s,]+on)?[\s,]*$/i.test(text.slice(Math.max(0, (m.index ?? 0) - 30), m.index))) return undefined;
+    break;
+  }
+  return d;
 }
 
 /** 0239: a dateline this far from the 8-K's `reportDate` isn't the release's day (a quarter-end, an unrelated event). */

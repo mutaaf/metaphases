@@ -155,6 +155,7 @@ for (const sym of symbols) {
   }
   // 0239: each filing whose reportDate is before its acceptance day: an evening release filed the next morning?
   const eve = new Map<string, string>();
+  const unread = new Set<string>();
   for (const f of recent) {
     if (morning.has(f.filing) || !f.reportDate || f.reportDate >= f.day) continue;
     const priorEve = prior.get(f.filing);
@@ -163,6 +164,8 @@ for (const sym of symbols) {
     texts.set(f.filing, t);
     const d = t ? eveningRelease(f, t) : priorEve?.[3] === "eve" ? priorEve[0] : undefined;
     if (d) eve.set(f.filing, d);
+    // Review: a release we couldn't read leaves the filing unsettled (a failed read must not bring the next-day bmo back).
+    else if (!t) unread.add(f.filing);
   }
   if (eve.size) {
     const list = file[sym];
@@ -187,7 +190,7 @@ for (const sym of symbols) {
   const entries: (SettledSession | undefined)[] = [];
   for (const f of filings) {
     // 0239: the acceptance is the next morning's; the filing settles no session.
-    if (eve.has(f.filing)) { entries.push(undefined); continue; }
+    if (eve.has(f.filing) || unread.has(f.filing)) { entries.push(undefined); continue; }
     const m = morning.get(f.filing);
     let call: string | undefined;
     if (!m && eveningFiling(f)) {
