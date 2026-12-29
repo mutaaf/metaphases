@@ -1,12 +1,12 @@
 ---
 id: 0020
 title: Weekly shareable recap: "your week in earnings" story card
-status: shipped
+status: ready
 priority: P2
 size: S
 lens: growth
 created: 2026-11-01
-pr: 477
+pr:
 by: operator
 ---
 
@@ -28,7 +28,5 @@ Unit test the recap aggregation and SVG text; Playwright that the card appears o
 ## Out of scope
 Push delivery of the recap (see 0017).
 
-## Shipped (2026-12-29, builder)
-- Today ends Fri–Sun with a recap card before the closing card: her companies (holdings, watchlist, then fund look-through by dollars) that reported Mon–today, else the week's six biggest tracked reports. Each row carries the calendar's own result chip (`reportResult` + `resultChip`, shared by both). No moves: the calendar has no post-report reaction per row, and nothing is invented.
-- A recap read with any "Couldn't load" warning or a day still loading shows no recap (client) and falls back to the site card (worker), never a short week.
-- `/og/story/recap.png?s=…` (≤ 12 tickers, `parseRecapSymbols`) or with no `s` (the week's biggest): the worker reads the calendar and judges the rows itself; nothing but tickers comes from the URL. Cached per hour.
+## Attempt 1 reverted (2026-12-29, builder)
+#477 shipped the Today card and `/og/story/recap.png`, but live the image route answered 502 `Too many subrequests by single Worker invocation`, on every try: calling the full `calendar()` pipeline for a Mon–Fri range inside `storyCard` uses the invocation's 50 subrequests, so even the site-card fallback (`env.ASSETS.fetch`) throws and the outer handler returns JSON. The in-app share button would have saved that as a "PNG". The revert PR undoes it. Next attempt: the code and tests are in #477 (`shared/weekRecap.ts`, `reportResult`, `tests/unit/weekRecap0020.test.ts`, `tests/e2e/recap0020.spec.ts`). Keep the image route's read under budget, e.g. cache-only day rows through the same post-processing as `dayShareRows` (one `calendarDay` per day costs too much for five days), or a per-day read capped like `dayOgCard`. Add a check that the route answers `image/png` when the read throws.

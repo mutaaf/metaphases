@@ -2,7 +2,7 @@ import universeRaw from "../../data/universe.json";
 import etfRaw from "../../data/etf_holdings.json";
 import { EST_TAGS } from "../../shared/epsBasisTags";
 import type { EarningsEvent } from "../../shared/types";
-import { epsVerdict, isReit, reportResult } from "../../shared/compare";
+import { epsVerdict, isReit, revenueVerdict } from "../../shared/compare";
 
 /** `mc` is market value in USD millions (0 = unknown) at the last data refresh; the sheet shows the worker's figure
  *  scaled to the last close (0073). The build strips worker-only fields (mcL, mcCur, fx, fxAt, px, mcAt) from this
@@ -51,7 +51,17 @@ export type Result = "beat" | "mixed" | "miss" | null;
  * an EPS that isn't (0049) leaves the report unjudged.
  */
 export function resultOf(e: EarningsEvent): Result {
-  return reportResult(e, reitOf(e.s), rowCur(e));
+  if (e.eA == null) return null;
+  // An EPS on another basis from its estimate (0049) isn't judged, and neither is the report.
+  const ev = epsOf(e).v;
+  const epsBeat = ev === "beat" ? true : ev === "miss" ? false : null;
+  const rv = revenueVerdict(e, rowCur(e));
+  const revBeat = rv === "beat" ? true : rv === "miss" ? false : null;
+  if (epsBeat == null) return null;
+  if (revBeat == null) return epsBeat ? "beat" : "miss";
+  if (epsBeat && revBeat) return "beat";
+  if (!epsBeat && !revBeat) return "miss";
+  return "mixed";
 }
 /** EPS surprise in %, or null when there's nothing to judge, the bases differ, or both figures are near zero (0049). */
 export const surprise = (e: EarningsEvent) => epsOf(e).pct;
