@@ -1,12 +1,12 @@
 ---
 id: 0020
 title: Weekly shareable recap: "your week in earnings" story card
-status: ready
+status: shipped
 priority: P2
 size: S
 lens: growth
 created: 2026-11-01
-pr:
+pr: 477
 by: operator
 ---
 
@@ -27,3 +27,8 @@ Unit test the recap aggregation and SVG text; Playwright that the card appears o
 
 ## Out of scope
 Push delivery of the recap (see 0017).
+
+## Shipped (2026-12-29, builder)
+- Today ends Fri–Sun with a recap card before the closing card: her companies (holdings, watchlist, then fund look-through by dollars) that reported Mon–today, else the week's six biggest tracked reports. Each row carries the calendar's own result chip (`reportResult` + `resultChip`, shared by both). No moves: the calendar has no post-report reaction per row, and nothing is invented.
+- A recap read with any "Couldn't load" warning or a day still loading shows no recap (client) and falls back to the site card (worker), never a short week.
+- `/og/story/recap.png?s=…` (≤ 12 tickers, `parseRecapSymbols`) or with no `s` (the week's biggest): the worker reads the calendar and judges the rows itself; nothing but tickers comes from the URL. Cached per hour.

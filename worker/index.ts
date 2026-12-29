@@ -18,7 +18,8 @@ import { KID_COMPANIES, KID_BY_SYMBOL, LEVELS } from "../shared/kids";
 import { buildWhyInput, groupFor, whyMoved, type DailySeries, type WhyRange } from "../shared/kidsWhy";
 import channel from "../packs/channel.json" with { type: "json" };
 import guestNova from "../packs/guest-coach-nova/pack.json" with { type: "json" };
-import { storyKidsRecapSvg, storyKidsSvg, storyMacroSvg, storyMoodSvg, storyTickerSvg } from "../shared/story";
+import { storyKidsRecapSvg, storyKidsSvg, storyMacroSvg, storyMoodSvg, storyRecapSvg, storyTickerSvg } from "../shared/story";
+import { biggestReported, parseRecapSymbols, recapRows, recapWeek } from "../shared/weekRecap";
 import { moodPlain, whatTheyDo, whenPlain } from "../shared/plain";
 import { handleAi } from "./ai";
 import { handleSupport, type KvLike } from "./support";
@@ -3739,6 +3740,17 @@ async function storyCard(kind: string, req: Request, env: Env, ctx: ExecutionCon
         const x = parseRecapQuery(new URLSearchParams({ g: rc[1], r: rc[2], l: rc[3], lv: rc[5], ...(rc[4] === "n" ? {} : { p: rc[4] }) }));
         return storyKidsRecapSvg(x, LEVELS[x.lv].name);
       }
+      // 0020: the week's recap, judged here from the calendar (never from numbers in the URL). A read with any failure
+      // or a day still loading throws, so the card falls back to the site card instead of a short or empty week.
+      const rk = kind.match(/^recap:([A-Z.,\-]+|big):\d+$/);
+      if (rk) {
+        const { from, to } = recapWeek(day);
+        const cal = (await (await calendar(new URL(`https://recap.internal${BASE}/api/calendar?from=${from}&to=${to}`), env, ctx)).json()) as CalendarResponse;
+        if (!Array.isArray(cal.events) || cal.warnings?.length || cal.loadingDays?.length) throw new Error("recap: calendar incomplete");
+        const info = { reit: (s: string) => isReit(s, U[s]?.sec), cur: (e: EarningsEvent) => e.ec ?? U[e.s]?.ec ?? "USD", mcap: (s: string) => U[s]?.mc ?? 0 };
+        const syms = rk[1] === "big" ? biggestReported(cal.events, day, info.mcap) : rk[1].split(",");
+        return storyRecapSvg({ mine: rk[1] !== "big", rows: recapRows(cal.events, syms, day, info) }, (s) => U[s]?.n ?? s);
+      }
       const t = kind.match(/^t\/([A-Z.\-]{1,10})$/);
       if (t) {
         const sym = t[1];
@@ -3825,6 +3837,8 @@ export default {
       if (p === "/og/story/kids.png") return await storyCard("kids", req, env, ctx);
       // 0027: counts only; parseRecapQuery drops anything else, so nothing personal can be rendered.
       if (p === "/og/story/kids-recap.png") return await storyCard(`kids-recap:${recapImageKey(parseRecapQuery(url.searchParams))}`, req, env, ctx);
+      // 0020: tickers only (parseRecapSymbols drops anything else); the hour keeps a Friday-evening share current.
+      if (p === "/og/story/recap.png") { const syms = parseRecapSymbols(url.searchParams.get("s")); return await storyCard(`recap:${syms.length ? syms.join(",") : "big"}:${Math.floor(Date.now() / 3_600_000)}`, req, env, ctx); }
       const story = p.match(/^\/og\/story\/(t\/[A-Za-z.\-]{1,10}|mood|week)\.png$/);
       if (story) return await storyCard(story[1].toUpperCase().replace(/^T\//, "t/").replace(/^MOOD$/, "mood").replace(/^WEEK$/, "week"), req, env, ctx);
       const ogDay = p.match(/^\/og\/d\/(\d{4}-\d{2}-\d{2})\.(svg|png)$/);

@@ -3,6 +3,7 @@
 import type { Session } from "./types";
 import { epsIn } from "./currency";
 import { recordStat } from "./reported";
+import { recapLine, TONE_WORD, type RecapTone, type WeekRecap } from "./weekRecap";
 
 const xml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const INK = "#111114", PAPER = "#edeae2", ACCENT = "#2346d8", MUTED = "#6b675e";
@@ -128,4 +129,24 @@ ${moon(840, 1560, 64, x.lv)}
 <text x="96" y="1545" font-family="Instrument Serif" font-style="italic" font-size="64" fill="${ACCENT}">Level: ${xml(levelName)}</text>
 <text x="96" y="1610" font-family="Schibsted Grotesk" font-size="34" fill="#3b3a37">Pretend money. Real prices. No ads.</text>`;
   return frame("Metaphases Kids · Weekly recap", body);
+}
+
+/** 0020: "My week in earnings". Tickers and each report's result only (no prices, no advice); `rows` ≤ RECAP_MAX. */
+export function storyRecapSvg(r: WeekRecap, names: (s: string) => string): string {
+  const tone: Record<RecapTone, string> = { beat: "#2F7D57", miss: "#B23A2E", mixed: "#8a5a12", inline: MUTED, unjudged: MUTED };
+  const short = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
+  const head = r.mine ? ["My companies", "this week"] : ["The week's", "biggest reports"];
+  const line = r.rows.length ? recapLine(r.rows) : r.mine ? "No reports this week" : "A quiet week: no reports from the companies we follow";
+  const rows = r.rows.map((x, i) => {
+    const y = 840 + i * 60;
+    return `<text x="96" y="${y}" font-family="Schibsted Grotesk" font-weight="800" font-size="46" fill="${INK}">${xml(x.s)}</text>
+<text x="330" y="${y}" font-family="Schibsted Grotesk" font-size="32" fill="#3b3a37">${xml(short(names(x.s), 22))}</text>
+<text x="984" y="${y}" text-anchor="end" font-family="Schibsted Grotesk" font-weight="700" font-size="40" fill="${tone[x.tone]}">${xml(TONE_WORD[x.tone])}</text>`;
+  }).join("\n");
+  const body = `
+${lines(head, 84, 440, 110, 116, `font-family="Schibsted Grotesk" font-weight="900" letter-spacing="-4" fill="${INK}"`)}
+${lines(wrap(line, 36), 96, 690, 52, 62, `font-family="Instrument Serif" font-style="italic" fill="${ACCENT}"`)}
+${rows}
+${r.rows.length ? lines(["Beat: earnings a share and sales above Wall Street's", "estimates. Mixed: one above, one below. Not judged:", "the figures aren't on the estimate's basis."], 96, 1608, 26, 34, `font-family="Schibsted Grotesk" fill="${MUTED}"`) : ""}`;
+  return frame(r.mine ? "My week in earnings" : "The week in earnings", body);
 }
