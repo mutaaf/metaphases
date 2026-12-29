@@ -3,22 +3,23 @@
 // economic event; a way into Hype Check. Every card shares as a 9:16 image.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { statedSession } from "../lib/sessionText";
-import type { EarningsEvent } from "../../shared/types";
+import type { CalendarResponse, EarningsEvent } from "../../shared/types";
 import { InstallCoach, LensSwitch } from "../components/Everyday";
 import { GradeBadge, Icon, Phase, Skeleton, Tile } from "../components/bits";
-import { useCalendar, useMacro, useTicker } from "../lib/api";
-import { estTagOf, heldVia, rowCur, nameOf, UNIVERSE } from "../lib/data";
+import { calendarPath, useApi, useCalendar, useMacro, useTicker } from "../lib/api";
+import { estTagOf, heldVia, reitOf, rowCur, nameOf, UNIVERSE } from "../lib/data";
+import { isRecapDay, recapLine, recapNote, recapWeek, reportedThisWeek, TONE_WORD, weekRecap, type RecapTone } from "../../shared/weekRecap";
 import { addDays, nowMinNY, todayISO } from "../lib/dates";
 import { currencyName, epsIn, isUsd, money } from "../lib/format";
 import { moodPlain, movePlain, whatTheyDo, whenPlain } from "../lib/plain";
 import { BASE, navigate, setParam } from "../lib/router";
 import { actions, useStore } from "../lib/store";
 import { PopularChips } from "../components/PopularChips";
-import { pickStories, type Story } from "../lib/stories";
+import { pickStories, withRecap, type Story } from "../lib/stories";
 
 /** Share a story card as a 9:16 image: native share sheet with the file when possible, else download. */
-export async function shareStory(kind: string, title: string, text: string) {
-  const url = `${BASE}/og/story/${kind}.png`;
+export async function shareStory(kind: string, title: string, text: string, query = "") {
+  const url = `${BASE}/og/story/${kind}.png${query}`;
   try {
     const blob = await (await fetch(url)).blob();
     const file = new File([blob], `metaphases-${kind.replace(/\W+/g, "-")}.png`, { type: "image/png" });
@@ -61,7 +62,29 @@ function ReportCard({ s, today }: { s: Extract<Story, { kind: "report" }>; today
   );
 }
 
-function storyShare(s: Story, today: string): { kind: string; title: string; text: string } | null {
+const RECAP_CHIP: Record<RecapTone, string> = { beat: "chip res-beat", miss: "chip res-miss", mixed: "chip res-mixed", inline: "chip chip-inline", pending: "chip chip-nores", fx: "chip chip-nores", basis: "chip chip-nores", noest: "chip chip-nores" };
+
+/** 0020: the week's reports, each with the calendar's own result chip. */
+function RecapCard({ s }: { s: Extract<Story, { kind: "recap" }> }) {
+  const { mine, rows } = s.r;
+  return (
+    <>
+      <span className="st-why">{mine ? "Your week in earnings" : "The week in earnings"}</span>
+      <h2>{mine ? <>Your companies <em>this week</em>.</> : <>The week's <em>biggest reports</em>.</>}</h2>
+      {s.r.noneOfHers && <p className="st-line" data-testid="recap-none">None of your companies reported this week.</p>}
+      <p className="st-line" data-testid="recap-line">{rows.length ? recapLine(rows) : mine ? "No reports this week." : "A quiet week: no reports from the companies we follow yet."}</p>
+      {rows.length > 0 && (
+        <ul className="st-recap">
+          {rows.map((r) => <li key={r.s}><b>{r.s}</b><span className="st-recap-name">{nameOf(r.s)}</span><span className={RECAP_CHIP[r.tone]}>{TONE_WORD[r.tone]}</span></li>)}
+        </ul>
+      )}
+      {rows.length > 0 && <p className="st-recap-note">{recapNote(rows)}</p>}
+    </>
+  );
+}
+
+function storyShare(s: Story, today: string): { kind: string; title: string; text: string; query?: string } | null {
+  if (s.kind === "recap") return s.r.rows.length ? { kind: "recap", query: s.r.mine ? `?s=${s.r.rows.map((r) => r.s).join(",")}` : "", title: s.r.mine ? "My week in earnings" : "The week in earnings", text: `${s.r.mine ? "My companies this week" : "The week's biggest reports"}: ${recapLine(s.r.rows)}.` } : null;
   if (s.kind === "mood") return { kind: "mood", title: "The market's mood today", text: `${moodPlain(s.score).headline} — Market Mood ${s.score}/100.` };
   if (s.kind === "report") return { kind: `t/${s.e.s}`, title: s.e.c ? `${s.e.s}: report date not confirmed yet` : `${s.e.s} reports ${whenPlain(s.e.d, statedSession(s.e), today)}${s.e.xf ? " (date unconfirmed)" : ""}`, text: s.e.c ? `${nameOf(s.e.s)}'s report date isn't confirmed yet.` : `${nameOf(s.e.s)} reports ${whenPlain(s.e.d, statedSession(s.e), today)}${s.e.xf ? ", by Nasdaq's calendar (date unconfirmed)" : ""}.` };
   if (s.kind === "macro") return { kind: "week", title: s.m.name, text: `${s.m.name} ${whenPlain(s.m.date, "", today).replace(" (time not confirmed yet)", "")}.` };
@@ -75,17 +98,28 @@ export default function TodayPage() {
   const horizon = addDays(today, 9);
   const cal = useCalendar(from, horizon);
   const macro = useMacro();
+  // 0020: Friday to Sunday, the week's reports so far (Monday through today).
+  const recapOn = isRecapDay(today);
+  const wk = recapWeek(today);
+  const rc = useApi<CalendarResponse>(recapOn ? calendarPath(wk.from, wk.to) : null);
   const [i, setI] = useState(0);
   const touch = useRef<{ x: number; y: number } | null>(null);
   useEffect(() => { document.title = "Today, in 60 seconds · Metaphases"; }, []);
 
   const stories = useMemo(() => {
     if (!cal.data && !macro.data) return [];
-    return pickStories({
+    const picked = pickStories({
       events: (cal.data?.events ?? []) as EarningsEvent[], macro: macro.data, watch, holdings, today, horizon, nowMin: nowMinNY(),
       mcap: (s) => UNIVERSE[s]?.mc ?? 0, heldVia,
     });
-  }, [cal.data, macro.data, watch, holdings]);
+    // A read with a failure or a day still loading isn't a week: no recap rather than a short or empty one (0026).
+    const d = rc.data;
+    if (!recapOn || !d || d.warnings?.length || d.loadingDays?.length) return picked;
+    const evs = d.events as EarningsEvent[];
+    const fund = reportedThisWeek(evs, today).map((e) => ({ s: e.s, v: heldVia(e.s, holdings).reduce((a, x) => a + x.dollars, 0) })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v).map((x) => x.s);
+    const mine = [...holdings.map((h) => h.s), ...watch.map((w) => w.s), ...fund];
+    return withRecap(picked, weekRecap(evs, mine, today, { reit: reitOf, cur: rowCur, mcap: (s) => UNIVERSE[s]?.mc ?? 0 }));
+  }, [cal.data, macro.data, rc.data, watch, holdings, today, recapOn]);
   const n = stories.length;
   const go = (d: number) => setI((x) => Math.max(0, Math.min(n - 1, x + d)));
   useEffect(() => {
@@ -160,6 +194,7 @@ export default function TodayPage() {
                 <p className="st-line">{s.m.blurb}</p>
               </>
             )}
+            {s.kind === "recap" && <RecapCard s={s} />}
             {s.kind === "cta" && (
               <>
                 <span className="st-why">That's today</span>
@@ -171,7 +206,7 @@ export default function TodayPage() {
             )}
             <footer className="st-foot">
               <span className="eyebrow">{i + 1} / {n} · tap or swipe</span>
-              {sh && <button className="st-share" onClick={(e) => { e.stopPropagation(); shareStory(sh.kind, sh.title, sh.text); }} aria-label="Share this card"><Icon name="share" size={14} /> Share</button>}
+              {sh && <button className="st-share" onClick={(e) => { e.stopPropagation(); shareStory(sh.kind, sh.title, sh.text, sh.query); }} aria-label="Share this card"><Icon name="share" size={14} /> Share</button>}
             </footer>
           </article>
           <div className="st-nav">
