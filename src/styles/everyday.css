@@ -88,11 +88,6 @@ main:has(.drawer-scrim) > .lens-note { display: none; }
 .st-more { justify-self: start; font: 600 14px var(--display); color: var(--accent); min-height: 40px; }
 .st-macro { font-size: clamp(40px, 11vw, 64px) !important; }
 .st-cta { width: 100%; }
-.st-recap { list-style: none; margin: 0; padding: var(--s2) 0 0; border-top: 1px solid var(--line); display: grid; gap: 2px; } /* 0020 */
-.st-recap li { display: grid; grid-template-columns: 5.2em minmax(0, 1fr) auto; align-items: center; gap: var(--s2); min-height: 30px; }
-.st-recap b { font: 800 15px var(--display); letter-spacing: -.01em; }
-.st-recap-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; color: var(--ink-2); }
-.st-recap-note { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
 .story .chip-row { margin: var(--s2) 0; }
 .story .chip-star { min-height: 44px; } /* touch targets on the Today card (0023) */
 .st-foot { display: flex; justify-content: space-between; align-items: center; margin-top: auto; padding-top: var(--s3); }
