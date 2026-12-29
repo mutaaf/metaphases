@@ -1,4 +1,5 @@
 import type { Session } from "./types";
+import { HOLIDAYS } from "./market";
 
 /**
  * 0183: the session the company's own results 8-Ks settled for its recent reports (`settledHabit`), when there is one.
@@ -11,14 +12,46 @@ export type Filed = "bmo" | "amc" | undefined;
  * report day itself: close the day before → close on the day. After the close it reacts the next day: close
  * on the day → close the next day. An unknown session is never guessed (a before-open report read as
  * after-close measures the day after the reaction: Walmart's ±6.1% read as ±1.0%), so it gives null ("—").
+ * 0241: a report dated on a day the market is shut (a weekend or NYSE holiday: BRK.B's Saturdays, BKR's Sundays) has
+ * only one reaction, whatever its session: the last close before it → the first close after it.
  */
 export function reactionMove(session: Session | undefined, date: string, closeOn: (day: string, offset: number) => number | null): number | null {
+  if (date && !isTradingDay(date)) return sessionMove("bmo", nextTradingDay(date), closeOn);
+  return sessionMove(session, date, closeOn);
+}
+
+/** The move on `session`'s reaction day only (no closed-day rule): what the session contests compare. */
+function sessionMove(session: Session | undefined, date: string, closeOn: (day: string, offset: number) => number | null): number | null {
   if (!session) return null;
   const early = session === "bmo" || session === "dmh";
   const before = early ? closeOn(date, -1) : closeOn(date, 0);
   const after = early ? closeOn(date, 0) : closeOn(date, 1);
   return before && after ? ((after - before) / before) * 100 : null;
 }
+
+const HOLIDAY_SET: ReadonlySet<string> = new Set(HOLIDAYS.map((h) => h.date));
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+/** 0241: a weekday that isn't an NYSE holiday (`shared/market.ts`). A string that isn't a day counts as trading (no rule). */
+export function isTradingDay(day: string): boolean {
+  if (!DAY_RE.test(day)) return true;
+  const wd = new Date(day + "T12:00:00Z").getUTCDay();
+  return wd !== 0 && wd !== 6 && !HOLIDAY_SET.has(day);
+}
+/** The first trading day after `day`. */
+export function nextTradingDay(day: string): string {
+  const t = new Date(day + "T12:00:00Z");
+  for (let i = 0; i < 10; i++) {
+    t.setUTCDate(t.getUTCDate() + 1);
+    const d = t.toISOString().slice(0, 10);
+    if (isTradingDay(d)) return d;
+  }
+  return day;
+}
+/**
+ * 0241: whether a report's reaction day is known without its session (it fell on a closed day), so an unknown
+ * session costs it nothing: no "Report times unknown" warning, partial banner or footnote for it.
+ */
+export const closedDayReport = (date: string | undefined): boolean => !!date && DAY_RE.test(date) && !isTradingDay(date);
 
 /**
  * The company's habit, best source first: Finnhub's session for the next report, then Nasdaq's listing for
@@ -46,7 +79,8 @@ export function contestedSession(a: Session, b: Session, dates: string[], closeO
   if (filed && (filed === a || filed === b)) return filed;
   let winsA = 0, winsB = 0, measured = 0;
   for (const d of dates.slice(0, 4)) {
-    const ma = reactionMove(a, d, closeOn), mb = reactionMove(b, d, closeOn);
+    if (closedDayReport(d)) continue; // 0241: one reaction whatever the session, so no evidence either way
+    const ma = sessionMove(a, d, closeOn), mb = sessionMove(b, d, closeOn);
     if (ma == null || mb == null) continue;
     measured++;
     if (Math.abs(ma) > Math.abs(mb)) winsA++;

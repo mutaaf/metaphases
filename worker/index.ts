@@ -28,7 +28,7 @@ import { companyCurrencyPairs, periodEnd, rateOn } from "../shared/adrPairs";
 import { ADS_SHARES, adsMemoEntry, adsMemoKey, fromAdsMemo, mergeAdsMemo, onAdsBasis, restoreAdsReports, type AdsMemo } from "../shared/adsBasis";
 import { isProjected } from "../shared/projected";
 import { buildIcs, cardSvg, quartersFrom, shapeChart, nyDate, type IcsItem } from "../shared/depth";
-import { contestedSession, isContested, pastSession, projectedSession, reactionMove, sessionHabit, typicalMove, usualSession } from "../shared/reaction";
+import { closedDayReport, contestedSession, isContested, pastSession, projectedSession, reactionMove, sessionHabit, typicalMove, usualSession } from "../shared/reaction";
 import { applyPreReport, calendarFeedActual, feedActualsSplit, snapIsBar, epsVerdict, epsJudged, fillMovedFigures, isReit, judgeReaction, matchQuarters, moveEstimatesDisagree, nasdaqHistoryOffBasis, reitEstimateOffBasis, sameActual, nasdaqDayActuals, nasdaqDayEps, needsEpsBasis, periodKey, pickConsensus, sameEpsUnit, type EstSnapshot } from "../shared/compare";
 import { shareEps, yahooSymbol } from "../shared/shareClass";
 import overridesFile from "../data/date-overrides.json" with { type: "json" };
@@ -2549,7 +2549,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
       for (const pd of stale) {
         if (history.some((h) => h.date.length === 10 && Math.abs(daysApart(h.date, pd.date)) <= 3)) continue;
         const session: Session = settledOn(pd.date) ?? pd.session ?? habit;
-        if (!session) untimedDays.push(pd.date);
+        if (!session && !closedDayReport(pd.date)) untimedDays.push(pd.date); // 0241: a closed-day report moves either way
         // Review: the bar's label is the report day ("Nov 4"), never a month that would read as a quarter-end.
         const label = new Date(pd.date + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
         history.push(keep(judgeReaction({ date: pd.date, session, period: label, epsE: null, epsA: null, surprisePct: null, move: reactionMove(session, pd.date, closeOn) } as Reaction, null, reit), null));
@@ -2609,7 +2609,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
       }
       const row = keep(judgeReaction({ date: pd ? pd.date : label, session, period: label, epsE: own ? own.eE : f.estimate, epsA: own ? own.eA : f.actual, surprisePct: own ? surprisePct(own.eE, own.eA) : f.surprisePercent, move: pd ? reactionMove(session, pd.date, closeOn) : null, ...(UNPRINTED_FEED.has(f) ? { unprinted: UNPRINTED_FEED.get(f) } : {}), ...(relHp && !own ? { printed: relHp.printed, excludes: relHp.excludes } : {}) } as Reaction, null, reit), own ? own.eA : f.actual);
       // Review: a dated report whose session nothing settles has no move either, and the note says so.
-      if (pd && !session) untimed.push(label + "\u0000" + periods[periods.length - 1]);
+      if (pd && !session && !closedDayReport(pd.date)) untimed.push(label + "\u0000" + periods[periods.length - 1]);
       if (OFF_BASIS_FEED.has(f) && !own) offBasisLast.add(row);
       history.push(row);
     }
@@ -2647,7 +2647,8 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     // A company-dated report with no stated session stays unknown, whatever the cached feed row says (LESSONS 2026-11-10).
     // 0157: a report the company dated keeps the company's session (none, if it named none), as `ownSession` does for its row.
     const rs: Session = settledOn(reported.date) ?? (recentReport?.said ? (reported.hour as Session) : nextE?.source && !nextE.hour && reported.date === nextE.date ? "" : ownSession(reported));
-    const settled = tradingDaysSince(reported.date, today) >= (rs === "bmo" || rs === "dmh" ? 1 : 2);
+    // 0241 review: a closed-day report reacts on the first trading day after it, so its move waits for that day's close.
+    const settled = tradingDaysSince(reported.date, today) >= ((rs === "bmo" || rs === "dmh") && !closedDayReport(reported.date) ? 1 : 2);
     history.unshift(keep(judgeReaction({
       date: reported.date, session: rs, period: periodOf(reported.quarter, reported.year, reported.date),
       epsE: reportedUsd ? reported.eE : null, epsA: reportedUsd ? reported.eA : null, surprisePct: reportedUsd ? surprisePct(reported.eE, reported.eA) : null,
@@ -2819,7 +2820,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     if (leads) { sessionLead = { h: n, f }; nqNext = undefined; } else nqNext = { date: upNext!.date, session: n };
     // A price-history or report-history outage (fewer than 3 reports measurable) proves nothing either way: the shared
     // verdict is left as it was (review: an empty history must never write "unsettled" over a lead).
-    const measurable = pastDates.slice(0, 4).filter((d) => reactionMove(f, d, closeOn) != null && reactionMove(n, d, closeOn) != null).length >= 3;
+    const measurable = pastDates.slice(0, 4).filter((d) => !closedDayReport(d) && reactionMove(f, d, closeOn) != null && reactionMove(n, d, closeOn) != null).length >= 3;
     if (filedHabit === n || (chart && measurable)) rememberLead(env, ctx, await readLeads(env), symbol, upNext!.date, leads ? { h: n, f } : { h: n, f, u: 1 }, today);
   } else if (upNext && upNext === nextE && projected && !upNext.source && !pending && !duePending && !checking && !closed && !leadNq && !fhDown
     && upNext.date > today && (upNext.hour === "bmo" || upNext.hour === "amc") && !nqLoaded && !nqNext) {

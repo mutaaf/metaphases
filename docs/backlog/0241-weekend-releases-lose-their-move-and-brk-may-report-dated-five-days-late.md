@@ -1,12 +1,12 @@
 ---
 id: 0241
 title: Results released on a Saturday or Sunday (BRK.B every quarter, BKR's Sunday releases) show "—" moves and "Partial picture", and BRK.B's May 2 report is dated May 7 "after the close"
-status: ready
+status: shipped
 priority: P0
 size: M
 lens: data-quality
 created: 2026-12-29
-pr:
+pr: 475
 by: critic
 ---
 
