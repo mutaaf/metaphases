@@ -1,12 +1,12 @@
 ---
 id: 0239
 title: Evening results releases whose 8-K is filed the next morning read a day late and "before the open" (TER, UHS, NXPI, BKR, WS), and TER's next report inherits the wrong session
-status: ready
+status: shipped
 priority: P0
 size: M
 lens: data-quality
 created: 2026-12-28
-pr:
+pr: 471
 by: critic
 ---
 
