@@ -3779,7 +3779,8 @@ async function storyCard(kind: string, req: Request, env: Env, ctx: ExecutionCon
     const hit = await caches.default.match(key);
     if (hit) return hit;
     const { renderPng } = await import("./og");
-    const res = new Response(await renderPng(svg, ctx, 1080), { headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=21600" } });
+    // 0020: the recap changes as the week's reports land, so browsers keep it 15 minutes, not 6 hours.
+    const res = new Response(await renderPng(svg, ctx, 1080), { headers: { "Content-Type": "image/png", "Cache-Control": `public, max-age=${kind.startsWith("recap:") ? 900 : 21600}` } });
     ctx.waitUntil(caches.default.put(key, res.clone()));
     return res;
   } catch {
@@ -3838,7 +3839,8 @@ export default {
       // 0027: counts only; parseRecapQuery drops anything else, so nothing personal can be rendered.
       if (p === "/og/story/kids-recap.png") return await storyCard(`kids-recap:${recapImageKey(parseRecapQuery(url.searchParams))}`, req, env, ctx);
       // 0020: tickers only (parseRecapSymbols drops anything else); the hour keeps a Friday-evening share current.
-      if (p === "/og/story/recap.png") { const syms = parseRecapSymbols(url.searchParams.get("s")); return await storyCard(`recap:${syms.length ? syms.join(",") : "big"}:${Math.floor(Date.now() / 3_600_000)}`, req, env, ctx); }
+      // Only companies we know: an unknown ticker list gets the site card, not a fresh render per hour.
+      if (p === "/og/story/recap.png") { const syms = parseRecapSymbols(url.searchParams.get("s")).filter((s) => s in U); if (url.searchParams.has("s") && !syms.length) return env.ASSETS.fetch(new Request(new URL(`${BASE}/og.png`, req.url), req)); return await storyCard(`recap:${syms.length ? syms.join(",") : "big"}:${Math.floor(Date.now() / 3_600_000)}`, req, env, ctx); }
       const story = p.match(/^\/og\/story\/(t\/[A-Za-z.\-]{1,10}|mood|week)\.png$/);
       if (story) return await storyCard(story[1].toUpperCase().replace(/^T\//, "t/").replace(/^MOOD$/, "mood").replace(/^WEEK$/, "week"), req, env, ctx);
       const ogDay = p.match(/^\/og\/d\/(\d{4}-\d{2}-\d{2})\.(svg|png)$/);

@@ -5,9 +5,13 @@ import type { EarningsEvent } from "./types";
 import { epsVerdict, reportResult } from "./compare";
 import { resultChip } from "./reported";
 
-export type RecapTone = "beat" | "miss" | "mixed" | "inline" | "unjudged";
+/** Judged (beat/miss/mixed/inline) or why not, in the calendar chip's words: "pending" = Nasdaq's matching figure isn't
+ *  out yet ("Not graded yet"), "fx" = actual and estimate in different currencies, "basis" = not counted the way the
+ *  estimate is, "noest" = no estimate to compare. */
+export type RecapTone = "beat" | "miss" | "mixed" | "inline" | "pending" | "fx" | "basis" | "noest";
+export const JUDGED: readonly RecapTone[] = ["beat", "miss", "mixed", "inline"];
 export interface RecapRow { s: string; tone: RecapTone }
-export interface WeekRecap { /** Her own companies (true) or, when none of hers reported, the week's biggest. */ mine: boolean; rows: RecapRow[] }
+export interface WeekRecap { /** Her own companies (true) or, when none of hers reported, the week's biggest. */ mine: boolean; rows: RecapRow[]; /** She has companies, and none of them reported this week. */ noneOfHers?: true }
 
 /** Most companies a card lists (fits 1080×1920). */
 export const RECAP_MAX = 12;
@@ -44,8 +48,8 @@ export function reportedThisWeek(events: EarningsEvent[], today: string): Earnin
 /** The calendar chip's tone for a reported row: the same `reportResult` and half-percent "in line" rule. */
 export function rowTone(e: EarningsEvent, reit: boolean, cur: string | null | undefined): RecapTone {
   const r = reportResult(e, reit, cur);
-  if (!r) return "unjudged";
   const j = epsVerdict({ ...e, reit });
+  if (!r) return j.fx ? "fx" : j.pending ? "pending" : j.v === "not-comparable" ? "basis" : e.eE == null ? "noest" : "pending";
   return resultChip(r, j.pct, j.act ?? e.eA, j.est).tone;
 }
 
@@ -73,7 +77,7 @@ export function biggestReported(events: EarningsEvent[], today: string, mcap: (s
 export function weekRecap(events: EarningsEvent[], mine: string[], today: string, info: RecapInfo): WeekRecap {
   const rows = recapRows(events, mine, today, info);
   if (rows.length) return { mine: true, rows };
-  return { mine: false, rows: recapRows(events, biggestReported(events, today, info.mcap), today, info) };
+  return { mine: false, rows: recapRows(events, biggestReported(events, today, info.mcap), today, info), ...(mine.length ? { noneOfHers: true as const } : {}) };
 }
 
 /** `?s=` of the share image: tickers only, at most RECAP_MAX, no repeats. Anything else is dropped. */
@@ -87,13 +91,27 @@ export function parseRecapSymbols(q: string | null | undefined): string[] {
   return out;
 }
 
-export const TONE_WORD: Record<RecapTone, string> = { beat: "Beat", miss: "Missed", mixed: "Mixed", inline: "In line", unjudged: "Not judged" };
+export const TONE_WORD: Record<RecapTone, string> = { beat: "Beat", miss: "Missed", mixed: "Mixed", inline: "In line", pending: "Not graded yet", fx: "Other currency", basis: "Basis differs", noest: "No estimate" };
+
+const TONE_NOTE: [RecapTone[], string][] = [
+  [["beat", "miss"], "Beat or missed: earnings a share against Wall Street's estimate, and sales too where they can be compared."],
+  [["mixed"], "Mixed: earnings and sales landed on different sides of their estimates."],
+  [["inline"], "In line: within half a percent of the estimate."],
+  [["pending"], "Not graded yet: the matching figure isn't out yet."],
+  [["basis"], "Basis differs: the figure isn't counted the way the estimate is."],
+  [["fx"], "Other currency: the actual and the estimate are in different currencies."],
+  [["noest"], "No estimate: Wall Street had no figure to compare."],
+];
+/** What each result on the card means, only for the results it shows. */
+export const recapNote = (rows: RecapRow[]): string => TONE_NOTE.filter(([ts]) => rows.some((r) => ts.includes(r.tone))).map(([, w]) => w).join(" ");
 
 /** "3 reported · 2 beat · 1 missed": counts only, every tone that occurs, in a fixed order. */
 export function recapLine(rows: RecapRow[]): string {
   if (!rows.length) return "No reports this week";
   const n = (t: RecapTone) => rows.filter((r) => r.tone === t).length;
   const parts = [`${rows.length} reported`];
-  for (const [t, w] of [["beat", "beat"], ["miss", "missed"], ["mixed", "mixed"], ["inline", "in line"], ["unjudged", "not judged"]] as const) if (n(t)) parts.push(`${n(t)} ${w}`);
+  for (const [t, w] of [["beat", "beat"], ["miss", "missed"], ["mixed", "mixed"], ["inline", "in line"]] as const) if (n(t)) parts.push(`${n(t)} ${w}`);
+  const open = rows.filter((r) => !JUDGED.includes(r.tone)).length;
+  if (open) parts.push(`${open} not judged`);
   return parts.join(" · ");
 }

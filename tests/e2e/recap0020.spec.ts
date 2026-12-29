@@ -53,8 +53,9 @@ test.describe("weekly recap (0020)", () => {
     const rows = story.locator(".st-recap li");
     await expect(rows).toHaveCount(6);
     await expect(rows.first()).toContainText("VZ");
-    await expect(story.locator(".st-recap li", { hasText: "PSA" }).locator(".chip")).toHaveText("Not judged"); // FFO against a GAAP estimate
+    await expect(story.locator(".st-recap li", { hasText: "PSA" }).locator(".chip")).toHaveText("Basis differs"); // FFO against a GAAP estimate
     await expect(story).not.toContainText(/your watchlist/i);
+    await expect(story.getByTestId("recap-none")).toHaveText("None of your companies reported this week.");
     const req = page.waitForRequest(/\/og\/story\/recap\.png/);
     await story.getByRole("button", { name: /share this card/i }).click();
     expect(new URL((await req).url()).search).toBe("");
@@ -71,6 +72,20 @@ test.describe("weekly recap (0020)", () => {
       await tabs.nth(k).click();
       await expect(page.locator(".story")).not.toHaveClass(/story-recap/);
     }
+  });
+
+  test.describe("twelve of hers reported", () => {
+    test.use({ seedWatch: ["VZ", "WELL", "CDNS", "PSA", "NUE", "HIG", "CINF", "BRO", "PFG", "ARE", "AMKR", "PSMT", "WHR"] });
+    test("a phone shows 12 rows, and the share button can be reached", async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      const story = await openRecap(page);
+      await expect(story.locator(".st-recap li")).toHaveCount(12);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      const share = story.getByRole("button", { name: /share this card/i });
+      await share.scrollIntoViewIfNeeded();
+      await expect(share).toBeInViewport();
+      await page.screenshot({ path: test.info().outputPath("recap-390-12.png"), fullPage: true });
+    });
   });
 
   for (const vp of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {

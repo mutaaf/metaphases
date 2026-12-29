@@ -8,7 +8,7 @@ import { InstallCoach, LensSwitch } from "../components/Everyday";
 import { GradeBadge, Icon, Phase, Skeleton, Tile } from "../components/bits";
 import { calendarPath, useApi, useCalendar, useMacro, useTicker } from "../lib/api";
 import { estTagOf, heldVia, reitOf, rowCur, nameOf, UNIVERSE } from "../lib/data";
-import { isRecapDay, recapLine, recapWeek, reportedThisWeek, TONE_WORD, weekRecap, type RecapTone } from "../../shared/weekRecap";
+import { isRecapDay, recapLine, recapNote, recapWeek, reportedThisWeek, TONE_WORD, weekRecap, type RecapTone } from "../../shared/weekRecap";
 import { addDays, nowMinNY, todayISO } from "../lib/dates";
 import { currencyName, epsIn, isUsd, money } from "../lib/format";
 import { moodPlain, movePlain, whatTheyDo, whenPlain } from "../lib/plain";
@@ -62,7 +62,7 @@ function ReportCard({ s, today }: { s: Extract<Story, { kind: "report" }>; today
   );
 }
 
-const RECAP_CHIP: Record<RecapTone, string> = { beat: "chip res-beat", miss: "chip res-miss", mixed: "chip res-mixed", inline: "chip chip-inline", unjudged: "chip chip-nores" };
+const RECAP_CHIP: Record<RecapTone, string> = { beat: "chip res-beat", miss: "chip res-miss", mixed: "chip res-mixed", inline: "chip chip-inline", pending: "chip chip-nores", fx: "chip chip-nores", basis: "chip chip-nores", noest: "chip chip-nores" };
 
 /** 0020: the week's reports, each with the calendar's own result chip. */
 function RecapCard({ s }: { s: Extract<Story, { kind: "recap" }> }) {
@@ -71,13 +71,14 @@ function RecapCard({ s }: { s: Extract<Story, { kind: "recap" }> }) {
     <>
       <span className="st-why">{mine ? "Your week in earnings" : "The week in earnings"}</span>
       <h2>{mine ? <>Your companies <em>this week</em>.</> : <>The week's <em>biggest reports</em>.</>}</h2>
+      {s.r.noneOfHers && <p className="st-line" data-testid="recap-none">None of your companies reported this week.</p>}
       <p className="st-line" data-testid="recap-line">{rows.length ? recapLine(rows) : mine ? "No reports this week." : "A quiet week: no reports from the companies we follow yet."}</p>
       {rows.length > 0 && (
         <ul className="st-recap">
           {rows.map((r) => <li key={r.s}><b>{r.s}</b><span className="st-recap-name">{nameOf(r.s)}</span><span className={RECAP_CHIP[r.tone]}>{TONE_WORD[r.tone]}</span></li>)}
         </ul>
       )}
-      {rows.length > 0 && <p className="st-recap-note">Beat: earnings a share and sales above Wall Street's estimates. Mixed: one above, one below.{rows.some((r) => r.tone === "unjudged") && " Not judged: the figures aren't on the estimate's basis."}</p>}
+      {rows.length > 0 && <p className="st-recap-note">{recapNote(rows)}</p>}
     </>
   );
 }
@@ -118,7 +119,7 @@ export default function TodayPage() {
     const fund = reportedThisWeek(evs, today).map((e) => ({ s: e.s, v: heldVia(e.s, holdings).reduce((a, x) => a + x.dollars, 0) })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v).map((x) => x.s);
     const mine = [...holdings.map((h) => h.s), ...watch.map((w) => w.s), ...fund];
     return withRecap(picked, weekRecap(evs, mine, today, { reit: reitOf, cur: rowCur, mcap: (s) => UNIVERSE[s]?.mc ?? 0 }));
-  }, [cal.data, macro.data, rc.data, watch, holdings]);
+  }, [cal.data, macro.data, rc.data, watch, holdings, today, recapOn]);
   const n = stories.length;
   const go = (d: number) => setI((x) => Math.max(0, Math.min(n - 1, x + d)));
   useEffect(() => {

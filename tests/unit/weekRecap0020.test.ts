@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import type { CalendarResponse, EarningsEvent } from "../../shared/types";
-import { biggestReported, isRecapDay, parseRecapSymbols, recapLine, recapRows, recapWeek, reportedThisWeek, rowTone, weekRecap, RECAP_MAX, type RecapRow } from "../../shared/weekRecap";
+import { biggestReported, isRecapDay, JUDGED, parseRecapSymbols, recapLine, recapNote, recapRows, recapWeek, reportedThisWeek, rowTone, weekRecap, RECAP_MAX, type RecapRow } from "../../shared/weekRecap";
 import { storyRecapSvg } from "../../shared/story";
 import { resultChip } from "../../shared/reported";
 import { epsOf, nameOf, reitOf, resultOf, rowCur, UNIVERSE } from "../../src/lib/data";
@@ -39,7 +39,8 @@ describe("only real reported results", () => {
     expect(reportedThisWeek(evs, SAT).map((e) => e.s)).toEqual(["OK1"]);
   });
   it("keeps one row per company", () => {
-    expect(reportedThisWeek([row({ s: "TW", d: "2026-10-26" }), row({ s: "TW", d: "2026-10-28" })], SAT)).toHaveLength(1);
+    expect(reportedThisWeek([row({ s: "TW", d: "2026-10-26" }), row({ s: "TW", d: "2026-10-28" })], SAT).map((e) => e.d)).toEqual(["2026-10-28"]);
+    expect(reportedThisWeek([row({ s: "TW", d: "2026-10-28" }), row({ s: "TW", d: "2026-10-26" })], SAT).map((e) => e.d)).toEqual(["2026-10-28"]);
   });
   it("judges every reported row exactly as the calendar's chip does", () => {
     const rep = reportedThisWeek(CAL.events, SAT);
@@ -47,12 +48,20 @@ describe("only real reported results", () => {
     for (const e of rep) {
       const r = resultOf(e);
       const j = epsOf(e);
-      expect(rowTone(e, reitOf(e.s), rowCur(e)), e.s).toBe(r ? resultChip(r, j.pct, j.act ?? e.eA, j.est).tone : "unjudged");
+      const t = rowTone(e, reitOf(e.s), rowCur(e));
+      if (r) expect(t, e.s).toBe(resultChip(r, j.pct, j.act ?? e.eA, j.est).tone);
+      else expect(JUDGED, e.s).not.toContain(t);
     }
   });
   it("never calls a basis mix a beat (PSA's FFO against a GAAP estimate)", () => {
     const psa = CAL.events.find((e) => e.s === "PSA" && e.d === "2026-10-26")!;
-    expect(rowTone(psa, reitOf("PSA"), rowCur(psa))).toBe("unjudged");
+    expect(rowTone(psa, reitOf("PSA"), rowCur(psa))).toBe("basis");
+  });
+  it("names why a report isn't judged, as the calendar's chip does", () => {
+    expect(rowTone(row({ eE: null }), false, "USD")).toBe("noest");
+    expect(rowTone(row({ ac: "VND" }), false, "USD")).toBe("fx");
+    expect(rowTone(row({ pr: "n", nA: null }), false, "USD")).toBe("pending");
+    expect(rowTone(row({ eE: 1, eA: 4 }), false, "USD")).toBe("basis");
   });
 });
 
@@ -69,7 +78,8 @@ describe("whose week", () => {
     expect(biggestReported(CAL.events, SAT, info.mcap)).not.toContain("AMKR"); // untracked
   });
   it("a quiet week has no rows", () => {
-    expect(weekRecap([], ["AAPL"], SAT, info)).toEqual({ mine: false, rows: [] });
+    expect(weekRecap([], ["AAPL"], SAT, info)).toEqual({ mine: false, rows: [], noneOfHers: true });
+    expect(weekRecap([], [], SAT, info)).toEqual({ mine: false, rows: [] });
   });
   it("caps the card at 12 companies", () => {
     const evs = Array.from({ length: 20 }, (_, i) => row({ s: `S${String.fromCharCode(65 + i)}` }));
@@ -84,12 +94,12 @@ describe("the share image", () => {
     expect(parseRecapSymbols(null)).toEqual([]);
   });
   it("counts in one line", () => {
-    const rows: RecapRow[] = [{ s: "A", tone: "beat" }, { s: "B", tone: "beat" }, { s: "C", tone: "miss" }, { s: "D", tone: "unjudged" }];
-    expect(recapLine(rows)).toBe("4 reported · 2 beat · 1 missed · 1 not judged");
+    const rows: RecapRow[] = [{ s: "A", tone: "beat" }, { s: "B", tone: "beat" }, { s: "C", tone: "miss" }, { s: "D", tone: "basis" }, { s: "E", tone: "pending" }];
+    expect(recapLine(rows)).toBe("5 reported · 2 beat · 1 missed · 2 not judged");
     expect(recapLine([])).toBe("No reports this week");
   });
   it("fits 12 companies inside the 1080×1920 frame, above the footer", () => {
-    const rows: RecapRow[] = Array.from({ length: 12 }, (_, i) => ({ s: ["GOOGL", "BRK.B", "MSFT", "AAPL"][i % 4] + (i > 3 ? "X" : ""), tone: (["beat", "miss", "mixed", "inline", "unjudged"] as const)[i % 5] }));
+    const rows: RecapRow[] = Array.from({ length: 12 }, (_, i) => ({ s: ["GOOGL", "BRK.B", "MSFT", "AAPL"][i % 4] + (i > 3 ? "X" : ""), tone: (["beat", "miss", "mixed", "inline", "basis"] as const)[i % 5] }));
     const svg = storyRecapSvg({ mine: true, rows }, () => "AT&T Inc. and its many subsidiaries");
     const ys = [...svg.matchAll(/<text x="\d+" y="(\d+)"[^>]*font-size="(\d+)"/g)].map((m) => +m[1]);
     const rowYs = [...svg.matchAll(/<text x="96" y="(\d+)"[^>]*font-size="46"/g)].map((m) => +m[1]);
@@ -117,11 +127,27 @@ describe("Today", () => {
 
 describe("the share image's count line", () => {
   it("stays on two lines, clear of the rows, even with every kind of result", () => {
-    const rows: RecapRow[] = Array.from({ length: 12 }, (_, i) => ({ s: `S${i}`, tone: (["beat", "miss", "mixed", "inline", "unjudged"] as const)[i % 5] }));
+    const rows: RecapRow[] = Array.from({ length: 12 }, (_, i) => ({ s: `S${i}`, tone: (["beat", "miss", "mixed", "inline", "basis"] as const)[i % 5] }));
     const svg = storyRecapSvg({ mine: true, rows }, () => "X");
     const countYs = [...svg.matchAll(/<text x="96" y="(\d+)" font-size="52"/g)].map((m) => +m[1]);
     const firstRow = Math.min(...[...svg.matchAll(/<text x="96" y="(\d+)"[^>]*font-size="46"/g)].map((m) => +m[1]));
     expect(countYs.length).toBeLessThanOrEqual(2);
     expect(firstRow - Math.max(...countYs)).toBeGreaterThanOrEqual(70);
+  });
+});
+
+describe("the note under the rows", () => {
+  it("explains only the results shown, and never says sales beat when only earnings were compared", () => {
+    expect(recapNote([{ s: "A", tone: "beat" }])).toBe("Beat or missed: earnings a share against Wall Street's estimate, and sales too where they can be compared.");
+    expect(recapNote([{ s: "A", tone: "inline" }])).toBe("In line: within half a percent of the estimate.");
+    expect(recapNote([{ s: "A", tone: "pending" }, { s: "B", tone: "fx" }])).toContain("Not graded yet");
+    expect(recapNote([{ s: "A", tone: "beat" }])).not.toContain("Basis");
+  });
+  it("fits under the rows on the card with every result shown", () => {
+    const tones = ["beat", "miss", "mixed", "inline", "pending", "fx", "basis", "noest"] as const;
+    const svg = storyRecapSvg({ mine: true, rows: Array.from({ length: 12 }, (_, i) => ({ s: `S${i}`, tone: tones[i % 8] })) }, () => "X");
+    const noteYs = [...svg.matchAll(/<text x="96" y="(\d+)" font-size="24"/g)].map((m) => +m[1]);
+    expect(noteYs.length).toBeGreaterThan(0);
+    expect(Math.max(...noteYs)).toBeLessThan(1700);
   });
 });
