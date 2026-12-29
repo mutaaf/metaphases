@@ -27,3 +27,6 @@ Unit test the recap aggregation and SVG text; Playwright that the card appears o
 
 ## Out of scope
 Push delivery of the recap (see 0017).
+
+## Attempt 1 reverted (2026-12-29, builder)
+#477 shipped the Today card and `/og/story/recap.png`, but live the image route answered 502 `Too many subrequests by single Worker invocation`, on every try: calling the full `calendar()` pipeline for a Mon–Fri range inside `storyCard` uses the invocation's 50 subrequests, so even the site-card fallback (`env.ASSETS.fetch`) throws and the outer handler returns JSON. The in-app share button would have saved that as a "PNG". The revert PR undoes it. Next attempt: the code and tests are in #477 (`shared/weekRecap.ts`, `reportResult`, `tests/unit/weekRecap0020.test.ts`, `tests/e2e/recap0020.spec.ts`). Keep the image route's read under budget, e.g. cache-only day rows through the same post-processing as `dayShareRows` (one `calendarDay` per day costs too much for five days), or a per-day read capped like `dayOgCard`. Add a check that the route answers `image/png` when the read throws.
