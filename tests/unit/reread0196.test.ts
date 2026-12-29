@@ -22,3 +22,22 @@ describe("0196 re-reads of the Jan 5–7 notices", () => {
     }
   });
 });
+
+// 0196: re-read 2026-12-29 ET, all unchanged: the Jan 14 banks (checked 12-21) and CNXC, DAL (Jan 12, checked 12-23).
+const REREAD_1229 = ["JPM", "C", "WFC", "MS", "CNXC", "DAL"];
+
+describe("0196 re-reads of the Jan 12–14 notices", () => {
+  it("each keeps its company date and holds the 30-day gate through its tail (Jan 26–28)", () => {
+    const sub = Object.fromEntries(REREAD_1229.map((s) => [s, FILE[s]]));
+    for (const s of REREAD_1229) {
+      expect(FILE[s].date >= "2027-01-12" && FILE[s].date <= "2027-01-14", s).toBe(true);
+      expect(FILE[s].checked >= "2026-12-29", s).toBe(true);
+      const from = new Date(Date.parse(FILE[s].date + "T12:00:00Z") - 16 * 864e5).toISOString().slice(0, 10);
+      expect(FILE[s].checked >= from, `${s} read ${FILE[s].checked} before ${from}`).toBe(true);
+    }
+    for (let t = Date.parse("2026-12-29"); t <= Date.parse("2027-01-29"); t += 864e5) {
+      const d = new Date(t).toISOString().slice(0, 10);
+      expect(validateOverrides(sub, d), d).toEqual([]);
+    }
+  });
+});
