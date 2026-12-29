@@ -40,7 +40,9 @@ describe("0209 the big banks' own report dates, Jan 14 – 19 2027", () => {
       expect(overrideSession(FILE[c.s])).toBe(c.h);
       expect(FILE[c.s].source).toMatch(/^https:\/\//);
       // Read 2026-12-21: the 30-day gate holds to Jan 20; the 14-day tail runs past that, so 0196 must re-read by then.
-      for (const d of [today, "2027-01-14", "2027-01-19", "2027-01-20"]) expect(validateOverrides({ [c.s]: FILE[c.s] }, d), d).toEqual([]);
+      // From the entry's own read on (a re-read stamps a later `checked`, and a date before it reads "in the future").
+      const checked = FILE[c.s].checked as string;
+      for (const d of [today, checked, "2027-01-14", "2027-01-19", "2027-01-20"].filter((d) => d >= checked)) expect(validateOverrides({ [c.s]: FILE[c.s] }, d), d).toEqual([]);
     });
 
     it(`${c.s}: the sheet's next report is the company's, with the feed's estimate${c.title ? "; the share title is firm" : ""}`, () => {
