@@ -1,12 +1,12 @@
 ---
 id: 0240
 title: The 2027 FOMC dates are the Fed's old tentative list: June is a week off and July to November are missing
-status: ready
+status: shipped
 priority: P0
 size: S
 lens: data-quality
 created: 2026-12-29
-pr:
+pr: 473
 by: scout
 ---
 
