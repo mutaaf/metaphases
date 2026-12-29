@@ -51,7 +51,7 @@ describe("0220 company-announced dates, Jan 7–12 2027", () => {
     expect(applyToEvents([ev], FILE, "2027-01-06", "2027-01-06", today, () => false).filter((e) => e.s === "CMC")).toEqual([]);
   });
 
-  it("every entry here holds the 30-day gate through Jan 16 (0196 re-reads them between Dec 30 and Jan 16)", () => {
+  it("every entry here holds the 30-day gate through Jan 16 (CNXC and DAL re-read 2026-12-29 for 0196)", () => {
     const sub = Object.fromEntries(CASES.map((c) => [c.s, FILE[c.s]]));
     // Each entry from its own read on (a re-read stamps a later `checked`, and a date before it reads "in the future").
     for (const c of CASES) {
