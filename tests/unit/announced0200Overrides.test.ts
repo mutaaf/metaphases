@@ -49,7 +49,6 @@ const feed = CASES.map((c, i) => ({ symbol: c.s, date: c.feedD, hour: c.feedH, q
 describe("0200 company-announced dates, Jan 15 – Feb 2 2027", () => {
   for (const c of CASES) {
     it(`${c.s}: the entry passes the gate, ${c.date} ${c.h || "no session"}`, () => {
-      expect(c.s in U, c.s).toBe(true);
       expect(FILE[c.s]).toMatchObject({ date: c.date, quarter: c.q, year: c.y });
       expect(overrideSession(FILE[c.s])).toBe(c.h);
       expect(FILE[c.s].source).toMatch(/^https:\/\/finviz\.com\/news\/\d+\/[a-z0-9-]+$/);
@@ -65,6 +64,20 @@ describe("0200 company-announced dates, Jan 15 – Feb 2 2027", () => {
       expect(tickerShareTitle(c.s, c.s, next, undefined)).toBe(c.title);
     });
   }
+
+  // 0242: index membership is the weekly refresh's to change (ARE left the S&P 500 on Dec 27), so the gate above doesn't
+  // pin it. The rule: a company-dated report never vanishes because its symbol left the universe. It keeps its row on
+  // the company's day and session, with the company's link, marked untracked (t: 0), feed row or not.
+  it("ARE outside the universe: the company's Jan 25 after-close row stays, untracked", () => {
+    const outside = (s: string) => s !== "ARE";
+    const ev: EarningsEvent = { s: "ARE", d: "2027-01-25", h: "amc", q: 4, y: 2026, eE: 0.4, eA: null, rE: 7.5e8, rA: null, t: 0 };
+    const withFeed = applyToEvents([ev], FILE, "2027-01-25", "2027-01-25", today, outside).filter((e) => e.s === "ARE");
+    expect(withFeed).toEqual([expect.objectContaining({ d: "2027-01-25", h: "amc", o: FILE.ARE.source, eE: 0.4, t: 0 })]);
+    const bare = applyToEvents([], FILE, "2027-01-25", "2027-01-25", today, outside).filter((e) => e.s === "ARE");
+    expect(bare).toEqual([expect.objectContaining({ d: "2027-01-25", h: "amc", q: 4, y: 2026, o: FILE.ARE.source, eE: null, t: 0 })]);
+    // In the universe, the same entry builds a tracked row.
+    expect(applyToEvents([], FILE, "2027-01-25", "2027-01-25", today, () => true).find((e) => e.s === "ARE")?.t).toBe(1);
+  });
 
   it("NFLX: a feed row on MLK Day plus the company's later trading day is one row, on the company's day, with no holiday caveat", () => {
     const ev: EarningsEvent = { s: "NFLX", d: "2027-01-18", h: "amc", q: 4, y: 2026, eE: 0.55, eA: null, rE: 1.2e10, rA: null, t: 1 };

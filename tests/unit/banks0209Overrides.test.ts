@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import overridesFile from "../../data/date-overrides.json" with { type: "json" };
 import settledFile from "../../data/settled-sessions.json" with { type: "json" };
-import universe from "../../data/universe.json" with { type: "json" };
 import { applyToEvents, applyToRows, overrideSession, validateOverrides, type DateOverrides } from "../../shared/dateOverrides";
 import { applyFiledHabit, type SettledSessions } from "../../shared/settledSessions";
 import { tickerShareTitle } from "../../shared/pending";
@@ -15,7 +14,9 @@ import worker from "../../worker/index";
 
 const FILE = overridesFile as unknown as DateOverrides;
 const SETTLED = settledFile as unknown as SettledSessions;
-const U = universe as Record<string, unknown>;
+// 0242: the universe members this file relies on, pinned here: the weekly refresh changes data/universe.json
+// (index changes), and an override keeps its row in or out of it (announced0200Overrides.test.ts, "outside the universe").
+const U: Record<string, unknown> = Object.fromEntries(["BNY", "C", "GS", "JPM", "MS", "USB", "WFC"].map((s) => [s, 1]));
 const today = "2026-12-21";
 type Case = { s: string; date: string; h: "bmo" | ""; filed?: "bmo"; feedD?: string; feedH?: string; title: string };
 const CASES: Case[] = [

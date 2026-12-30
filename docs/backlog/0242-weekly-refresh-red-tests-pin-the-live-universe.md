@@ -1,7 +1,7 @@
 ---
 id: 0242
 title: The weekly data refresh (#460) is red because two tests pin facts from the live universe (ARE left the S&P 500, MSFT passed NVDA), so the universe can't be refreshed
-status: ready
+status: in-progress
 priority: P1
 size: S
 lens: tech-health

@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import overridesFile from "../../data/date-overrides.json" with { type: "json" };
-import universe from "../../data/universe.json" with { type: "json" };
 import { applyToEvents, applyToRows, overrideSession, validateOverrides, type DateOverrides } from "../../shared/dateOverrides";
 import type { EarningsEvent } from "../../shared/types";
 import { tickerShareTitle } from "../../shared/pending";
@@ -21,7 +20,9 @@ import worker from "../../worker/index";
 // CMC's Dec 7 notice names only the call (Thu Jan 7 11:00 a.m. ET); 0220 later read it as the release day ("in conjunction with" the release, 8-Ks each morning) and added an entry.
 
 const FILE = overridesFile as unknown as DateOverrides;
-const U = universe as Record<string, unknown>;
+// 0242: the universe members this file relies on, pinned here: the weekly refresh changes data/universe.json
+// (index changes), and an override keeps its row in or out of it (announced0200Overrides.test.ts, "outside the universe").
+const U: Record<string, unknown> = Object.fromEntries(["CFG", "STT", "STZ"].map((s) => [s, 1]));
 const today = "2026-12-18";
 type Case = { s: string; date: string; h: "bmo" | "amc"; q: number; y: number; call?: string; feedD: string; feedH: string; title: string; inU: boolean };
 const CASES: Case[] = [

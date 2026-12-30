@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import overridesFile from "../../data/date-overrides.json" with { type: "json" };
-import universe from "../../data/universe.json" with { type: "json" };
 import { applyToEvents, applyToRows, overrideSession, validateOverrides, type DateOverrides } from "../../shared/dateOverrides";
 import type { EarningsEvent } from "../../shared/types";
 import { tickerShareTitle } from "../../shared/pending";
@@ -20,7 +19,9 @@ import worker from "../../worker/index";
 // PAYX (Dec 17 vs Nasdaq Dec 18): no Paychex notice yet.
 
 const FILE = overridesFile as unknown as DateOverrides;
-const U = universe as Record<string, unknown>;
+// 0242: the universe members this file relies on, pinned here: the weekly refresh changes data/universe.json
+// (index changes), and an override keeps its row in or out of it (announced0200Overrides.test.ts, "outside the universe").
+const U: Record<string, unknown> = Object.fromEntries(["FCEL", "MU", "ORCL"].map((s) => [s, 1]));
 const today = "2026-12-08";
 const CASES = [
   { s: "TTC", date: "2026-12-16", h: "bmo", hour: "bmo", q: 4, y: 2026, call: "10 a.m. CT", feedD: "2026-12-15", feedH: "amc", title: "TTC reports Wed, Dec 16 before the open · Metaphases" },
