@@ -4,6 +4,7 @@
 //   /api/ticker/:symbol     the deep sheet: Compass grade, setup grade, reaction history, street view
 //   /api/macro              macro event strip (FRED release calendar + FOMC) and the Market Mood index
 // Every route is "graceful in failure" (Compass UX principle #2/#3): partial data + warnings, never a blank 500.
+import { blankRepeatedPairs } from "../shared/repeatedPairs";
 import { profileCap } from "../shared/marketCap";
 import universe from "../data/universe.json";
 import etfHoldings from "../data/etf_holdings.json";
@@ -2384,6 +2385,8 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   // 0058: each row's actual as Finnhub reports it (the company's measure, the basis of Finnhub's upcoming estimate).
   const fhActual = new Map<Reaction, number | null>();
   const offBasisLast = new Set<Reaction>(); // 0194: settled reported rows with no bar: no "versus last quarter" in The Read
+  // 0245: rows whose pair our own settled sources or the report just out supply: a repeat of one blanks only the other row.
+  const verifiedRows = new Set<Reaction>();
   const nqSplitActual = new Map<Reaction, number>(); // 0152 (a): Nasdaq's actual where 0147 put the feed's pair in its place
   const keep = (h: Reaction, fa: unknown) => { fhActual.set(h, typeof fa === "number" && Number.isFinite(fa) ? fa : null); return h; };
   const reportedOn = (r: any) => { const [mm, dd, yy] = String(r.dateReported).split("/"); return `${yy}-${(mm ?? "").padStart(2, "0")}-${(dd ?? "").padStart(2, "0")}`; };
@@ -2498,7 +2501,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
       // 0194 review: a reported (GAAP) figure with no bar on its basis isn't on the feed estimate's basis (NTRS: $3.40 holds
       // one-time gains; the feed's $3.13 next bar excludes them), so The Read never sets the two side by side.
       if (filedH.basis === "reported" && filedH.est === null) offBasisLast.add(settledRow);
-      history.push(settledRow);
+      history.push(settledRow); verifiedRows.add(settledRow);
       return;
     }
     // 0227: our committed settled day for this report (`data/settled-days.json`, the snapshot bar and an actual) is the
@@ -2511,7 +2514,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
       const { basis: _b, ...rest } = h as Reaction & { basis?: "differs" };
       const own = keep(judgeReaction({ ...rest, epsE: dayPair.eE, epsA: dayPair.eA, surprisePct: surprisePct(dayPair.eE, dayPair.eA) } as Reaction, null, reit), dayPair.eA);
       if (isLast(date) && lastE.offBasis) Object.assign(own, { surprisePct: null, basis: "differs" as const });
-      history.push(own);
+      history.push(own); verifiedRows.add(own);
       return;
     }
     if (nqSplitA != null && Number.isFinite(nqSplitA)) nqSplitActual.set(h, nqSplitA);
@@ -2611,6 +2614,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
       // Review: a dated report whose session nothing settles has no move either, and the note says so.
       if (pd && !session && !closedDayReport(pd.date)) untimed.push(label + "\u0000" + periods[periods.length - 1]);
       if (OFF_BASIS_FEED.has(f) && !own) offBasisLast.add(row);
+      if (own || (rel && rel.currency === "USD")) verifiedRows.add(row);
       history.push(row);
     }
     // 0206: the partial note names only the quarters still undated (none: no note). Review: labels carry no year (0053),
@@ -2638,6 +2642,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     const act: number = own ? own.eA : lastE.epsActual;
     const row = keep(judgeReaction({ date: lastE.date, session, period: periodOf(lastE.quarter, lastE.year, lastE.date), epsE: est, epsA: act, surprisePct: est ? ((act - est) / Math.abs(est)) * 100 : null, move: reactionMove(session, lastE.date, closeOn) } as Reaction, null, reit), act);
     if (OFF_BASIS_FEED.has(lastE) && !own) offBasisLast.add(row);
+    if (own) verifiedRows.add(row);
     history.unshift(row);
   }
 
@@ -2654,6 +2659,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
       epsE: reportedUsd ? reported.eE : null, epsA: reportedUsd ? reported.eA : null, surprisePct: reportedUsd ? surprisePct(reported.eE, reported.eA) : null,
       move: settled ? reactionMove(rs, reported.date, closeOn) : null,
     } as Reaction, reportedUsd ? reported.nE : null, reit, reportedUsd ? reported.nA : undefined, reportedSame), reportedUsd ? reported.eA : null));
+    verifiedRows.add(history[0]); // 0245: the just-out pair is the card's and The Read's; a repeat blanks the older row
     // 0158: the calendar row's `ob` (Nasdaq's pair beside a feed estimate that isn't its figure) reads "basis differs" here too.
     if (reportedUsd && reported.ob && history[0].epsA != null) Object.assign(history[0], { surprisePct: null, basis: "differs" as const });
   }
@@ -2675,6 +2681,13 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
       history.splice(0, history.length, ...next);
     }
   }
+
+  // 0245: a pair two reports share (DAL, Nasdaq down: the feed's Dec 2025 quarter carried Mar 2026's 0.5783 → 0.64) belongs to
+  // one of them at most, and nothing says which: both rows read "—", leave the record and The Read, and the sheet says why.
+  // Review: also cleared from the per-row actual maps, which The Read's "versus last quarter" reads.
+  const repeated = blankRepeatedPairs(history, verifiedRows);
+  for (const h of repeated.rows) { fhActual.set(h, null); nqSplitActual.delete(h); }
+  warnings.push(...repeated.notes);
 
   // 0141: the feed has no row for this company at all now (`symbol=` lists future dates only, and it lists no next
   // quarter yet: PVH, DG, ULTA the day after Dec 3), so nothing above says the report is out. Nasdaq's newest row, a few
