@@ -1,12 +1,12 @@
 ---
 id: 0244
 title: Companies the weekly refresh adds to the universe (LNG, ROIV) get no filed report history, so Cheniere's Oct 29 before-the-open report reads after close with half its real move
-status: ready
+status: shipped
 priority: P0
 size: M
 lens: data-quality
 created: 2026-12-30
-pr:
+pr: 483
 by: critic
 ---
 
@@ -40,3 +40,7 @@ The new coverage test (`tests/unit/`). The existing `pastDates`/`settledSessions
 
 ## Out of scope
 Foreign filers with no 8-Ks (already in `report-dates-skipped.json` as `foreign`). The Nasdaq outage itself (0233).
+
+## Shipped notes (builder, #483)
+- LNG, ROIV and SN: four dated `bmo` rows each. RKT: four `amc` settled sessions, but its Q4 (2026-02-26, the earnings release) sits beside a second item 2.02 8-K on 2026-02-03 (no exhibit). `dropSideFilings` needs that pattern twice, so RKT's 4th history row stays undated (fails safe, never mis-dated). Follow-up idea: a 2.02 with no EX-99 isn't a release.
+- LNG's acceptance is 11:31Z = **07:31 EDT** (minute 451), not 06:31 as written above. It's `bmo` either way.

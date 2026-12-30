@@ -413,6 +413,13 @@ export function validateReportDates(raw: unknown): string[] {
   return errs;
 }
 
+/** 0244: universe symbols with no filed history and no recorded reason: in neither `report-dates.json` `dates` nor
+ *  `report-dates-skipped.json` `skipped`. A weekly refresh that adds a company (LNG, ROIV) leaves it here until
+ *  `npm run settle:habits -- --only SYM` runs; until then its sheet falls back to Finnhub's hour and Nasdaq's dates. */
+export function unsettledUniverse(universe: Record<string, unknown>, dates: Record<string, unknown>, skipped: Record<string, unknown>): string[] {
+  return Object.keys(universe).filter((s) => !(s in dates) && !(s in skipped)).sort();
+}
+
 /** 0216 bounce 1: the feed's newest quarter ended this many days before the newest known report: the feed stopped covering
  *  the company (a feed one report behind is under ~190 days, two behind under ~280). */
 export const FEED_STALE_DAYS = 300;

@@ -17,6 +17,9 @@ one concern each.
    onto a fresh `keep/data-refresh-land-YYYYMMDD` branch from main and open that PR. Once it merges, close the original
    and every older refresh PR with a one-line "superseded by #n" note. If our land PR is itself stuck, rebase it,
    don't re-land it.
+   **New members need their 8-Ks (0244).** A refresh that adds universe symbols turns `universeSettled0244` red
+   until each has filed history: in the land PR, run `npm run settle:habits -- --only <new symbols>` and commit
+   `data/report-dates.json` and `data/settled-sessions.json` (and `report-dates-skipped.json` for a foreign filer).
    **Settled days (0148, 0154).** Every run, `npm run settle:days`: it adds each finished day 4+ days old to
    `data/settled-days.json` from production's calendar (merging every colo's read), and re-settles days younger than
    14 from production's live copies (`settle=fresh`), so a late actual still lands. If it wrote
