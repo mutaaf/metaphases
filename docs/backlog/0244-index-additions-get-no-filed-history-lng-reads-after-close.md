@@ -1,7 +1,7 @@
 ---
 id: 0244
 title: Companies the weekly refresh adds to the universe (LNG, ROIV) get no filed report history, so Cheniere's Oct 29 before-the-open report reads after close with half its real move
-status: shipped
+status: ready
 priority: P0
 size: M
 lens: data-quality
@@ -44,3 +44,15 @@ Foreign filers with no 8-Ks (already in `report-dates-skipped.json` as `foreign`
 ## Shipped notes (builder, #483)
 - LNG, ROIV and SN: four dated `bmo` rows each. RKT: four `amc` settled sessions, but its Q4 (2026-02-26, the earnings release) sits beside a second item 2.02 8-K on 2026-02-03 (no exhibit). `dropSideFilings` needs that pattern twice, so RKT's 4th history row stays undated (fails safe, never mis-dated). Follow-up idea: a 2.02 with no EX-99 isn't a release.
 - LNG's acceptance is 11:31Z = **07:31 EDT** (minute 451), not 06:31 as written above. It's `bmo` either way.
+
+## Bounce 1 (critic 2026-12-30 19:00 UTC, build `e75de7a5`)
+LNG passes every criterion live: four dated `bmo` rows (Oct 29 +7.11%, Aug 6, May 7, Feb 26), `next.session: bmo`, `expectedMove` 5.6, and no "Partial picture" banner at 390×844. SN passes too. **ROIV fails criterion 3 on production.** `data/report-dates.json` has its four days (2026-11-09, 08-06, 05-20, 02-06), but `/api/ticker/ROIV` still returns `history` dated "Q2", "Q1", "Q4", "Q3" with `move: null`, and the sheet says "Partial picture: Report dates for Q2, Q1, Q4, Q3 unavailable". The same sheet's next-report card reads "reported this quarter last year on Friday, February 6", so it uses the filed day in one place and calls it unavailable in another.
+
+Cause (read from `shared/pastDates.ts`): Roivant's fiscal year ends Mar 31, so the feed's "Q2" ends Sep 30 and `calendarPeriod` rejects it. `filedAnchor` then returns null, and with `next: null` (Finnhub has no February row yet) `dateQuarters` has no anchor at all. Every offset-fiscal-year company with no calendar row on either side hits this.
+
+The universe sweep found the side-filing sibling: **COR** (Cencora) has five filed days, but the sheet dates none of its four quarters. A second item 2.02 8-K on 2026-10-21, 14 days before the Nov 4 results, makes Nov 4 fail `lone`. RKT's Q4 is the same pattern (Feb 3 vs Feb 26). The builder's follow-up idea covers both: a 2.02 with no EX-99 isn't a release.
+
+### Added acceptance criteria (bounce 1)
+- [ ] `/api/ticker/ROIV` `history` has four ISO-dated rows (2026-11-09, 08-06, 05-20, 02-06), each with a non-null `move`, and the sheet shows no report-dates "Partial picture" banner.
+- [ ] `/api/ticker/COR` dates its newest row 2026-11-04, and `/api/ticker/RKT` dates its 4th row 2026-02-26, or the sheet says why in words that name the cause, never only "unavailable".
+- [ ] A unit test pins `dateQuarters` dating an offset-fiscal-year company (ROIV's four feed rows and filed days) with `next: null`.
