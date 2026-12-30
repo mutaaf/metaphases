@@ -71,6 +71,7 @@ describe("0200 company-announced dates, Jan 15 – Feb 2 2027", () => {
   it("ARE outside the universe: the company's Jan 25 after-close row stays, untracked", () => {
     const outside = (s: string) => s !== "ARE";
     const ev: EarningsEvent = { s: "ARE", d: "2027-01-25", h: "amc", q: 4, y: 2026, eE: 0.4, eA: null, rE: 7.5e8, rA: null, t: 0 };
+    // A feed row keeps its own mark (the worker sets t from the universe); the override moves nothing but day, session, link.
     const withFeed = applyToEvents([ev], FILE, "2027-01-25", "2027-01-25", today, outside).filter((e) => e.s === "ARE");
     expect(withFeed).toEqual([expect.objectContaining({ d: "2027-01-25", h: "amc", o: FILE.ARE.source, eE: 0.4, t: 0 })]);
     const bare = applyToEvents([], FILE, "2027-01-25", "2027-01-25", today, outside).filter((e) => e.s === "ARE");

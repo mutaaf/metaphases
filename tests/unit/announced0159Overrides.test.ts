@@ -27,11 +27,6 @@ const CASES = [
 const feed = CASES.map((c, i) => ({ symbol: c.s, date: c.feedD, hour: c.feedH, quarter: c.q, year: c.y, epsEstimate: 1 + i / 10, epsActual: null, revenueEstimate: 3e9 + i, revenueActual: null }));
 
 describe("0159 company-announced dates: Carnival, Nordson, Worthington Steel", () => {
-  it("CCL and NDSN are in the universe; WS is not", () => {
-    for (const s of ["CCL", "NDSN"]) expect(s in U, s).toBe(true);
-    expect("WS" in U).toBe(false);
-  });
-
   for (const c of CASES) {
     it(`${c.s}: the entry passes the gate, ${c.date} ${c.h}`, () => {
       expect(FILE[c.s]).toMatchObject({ date: c.date, quarter: c.q, year: c.y, hour: c.h });

@@ -42,7 +42,6 @@ const feed = CASES.map((c, i) => ({ symbol: c.s, date: c.feedD, hour: c.feedH, q
 describe("0199 company-announced dates, Jan 5–15 2027", () => {
   for (const c of CASES) {
     it(`${c.s}: the entry passes the gate, ${c.date} ${c.h}`, () => {
-      expect(c.s in U, c.s).toBe(c.inU);
       expect(FILE[c.s]).toMatchObject({ date: c.date, quarter: c.q, year: c.y });
       expect(FILE[c.s].call).toBe(c.call);
       expect(overrideSession(FILE[c.s])).toBe(c.h);

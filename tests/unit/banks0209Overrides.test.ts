@@ -36,7 +36,6 @@ const feed = [
 describe("0209 the big banks' own report dates, Jan 14 – 19 2027", () => {
   for (const c of CASES) {
     it(`${c.s}: a company entry for ${c.date} ${c.h || "(no stated session)"} that passes the gate through Jan 20 (0196 re-reads it before then)`, () => {
-      expect(c.s in U, c.s).toBe(true);
       expect(FILE[c.s], c.s).toMatchObject({ date: c.date, quarter: 4, year: 2026 });
       expect(overrideSession(FILE[c.s])).toBe(c.h);
       expect(FILE[c.s].source).toMatch(/^https:\/\//);

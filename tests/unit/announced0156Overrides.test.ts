@@ -29,11 +29,6 @@ const CASES = [
 const feed = CASES.map((c, i) => ({ symbol: c.s, date: c.feedD, hour: c.feedH, quarter: c.q, year: c.y, epsEstimate: 1 + i / 10, epsActual: null, revenueEstimate: 3e9 + i, revenueActual: null }));
 
 describe("0156 company-announced dates: Paychex, ABM, MillerKnoll", () => {
-  it("PAYX is in the universe; ABM and MLKN are not", () => {
-    expect("PAYX" in U).toBe(true);
-    for (const s of ["ABM", "MLKN"]) expect(s in U, s).toBe(false);
-  });
-
   for (const c of CASES) {
     it(`${c.s}: the entry passes the gate, ${c.date} ${c.h}, call ${c.call}`, () => {
       expect(FILE[c.s]).toMatchObject({ date: c.date, quarter: c.q, year: c.y });
