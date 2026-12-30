@@ -310,6 +310,19 @@ export function dateQuarters(sym: string, rows: FeedQuarter[], src: Sources, tod
   return out;
 }
 
+/**
+ * 0244 bounce 1: the newest known report day before `before` (when given) and the one before it, when closer than REPORT_STEP.min, as
+ * [older, newer]: the pair that leaves a quarter undated (which was the results?). Cencora's Oct 21 deal 8-K, filed under
+ * item 2.02, 14 days before its Nov 4 results; Rocket's Feb 3 beside its Feb 26 results. The sheet names it so an undated
+ * row says why, never only "unavailable". Null when there's no such pair.
+ */
+export function closeFilings(sym: string, src: Sources, today: string, before?: string): [string, string] | null {
+  // Review: only the day the chain takes next (the newest before `before`) and its older neighbour: a pair further back,
+  // or one beside a day that was skipped for another reason (a feed a report behind), isn't the cause.
+  const days = knownReportDays(sym, src, today).filter((d) => !before || d.date < before);
+  return days.length > 1 && dayNum(days[0].date) - dayNum(days[1].date) < REPORT_STEP.min ? [days[1].date, days[0].date] : null;
+}
+
 /** Review: only a report within about a quarter of today anchors (an older row could pair every feed quarter with the
  *  report a year earlier once the file holds more than one year). */
 export const SETTLED_ANCHOR_MAX_DAYS = 120;
@@ -355,6 +368,20 @@ const calendarPeriod = (f: FeedQuarter): string | null => {
   if (!ISO.test(p) || q == null || y == null) return null;
   return +p.slice(0, 4) === y && Math.ceil(+p.slice(5, 7) / 3) === q ? p : null;
 };
+/** 0244 bounce 1: a `period` that is a calendar quarter-end date (Mar 31, Jun 30, Sep 30, Dec 31), whatever the feed's
+ *  label. HD's Oct 31 and NVDA's Oct 26 aren't, and never anchor (0216). */
+const quarterEndPeriod = (f: FeedQuarter): string | null => {
+  const p = String(f.period ?? "").slice(0, 10);
+  return ISO.test(p) && ["03-31", "06-30", "09-30", "12-31"].includes(p.slice(5)) ? p : null;
+};
+/** 0244 bounce 1: with an offset label, every report day must fall at most this long after its quarter-end. A feed one
+ *  report behind puts it 91 days plus the company's own lag on, less up to 31 days where the feed rounds a fiscal
+ *  month-end up to the calendar quarter's (KB Home), so 61+; Roivant's longest (its fourth quarter) is 50. */
+export const OFFSET_FILED_ANCHOR_MAX_LAG = 60;
+/** 0244 review: and only once the newest report is this old, so a feed that rounds periods up and hasn't yet listed the
+ *  report that's out (the only state where such a feed passes the lag check) fails closed. Residual risk: a feed of that
+ *  kind still a report behind four weeks on. */
+export const OFFSET_FILED_ANCHOR_MIN_AGE = 28;
 /**
  * 0216: RTX, Teledyne, Hut 8 and Domino's had all four report days in `data/report-dates.json` but no anchor: the calendar
  * had no past report, their next was undated (or 132 days on, past the into-Q4 cap: Domino's 16-week fourth quarter), and
@@ -364,12 +391,23 @@ const calendarPeriod = (f: FeedQuarter): string | null => {
  * the feed's newest quarter, or null.
  */
 export function filedAnchor(sym: string, rows: FeedQuarter[], src: Sources, today: string, next?: NextReport | null): CalendarAnchor | null {
-  const f = rows[0], p = f && calendarPeriod(f);
+  const f = rows[0];
+  if (!f) return null;
+  // 0244 bounce 1: an offset fiscal year whose quarters end on calendar quarter-ends (Roivant, year to Mar 31) fails
+  // `calendarPeriod` on its label, but its `period` still places the quarter. The newest row and the older ones the lag
+  // check reads (at least two) must then be calendar quarter-ends with lags of at most OFFSET_FILED_ANCHOR_MAX_LAG, and the
+  // newest day at least OFFSET_FILED_ANCHOR_MIN_AGE old (review: a feed that rounds a fiscal quarter-end up 2–3 months,
+  // Jul 31 → Sep 30, one report behind, reads 30–50 days on; it is behind only until it lists the report, days at most).
+  const offset = !calendarPeriod(f);
+  const periodOf = offset ? quarterEndPeriod : calendarPeriod;
+  const maxLag = offset ? OFFSET_FILED_ANCHOR_MAX_LAG : FILED_ANCHOR_AFTER_PERIOD.max;
+  const p = periodOf(f);
   if (!p) return null;
   const days = knownReportDays(sym, src, today), d = days[0];
   if (!d || dayNum(today) - dayNum(d.date) > FILED_ANCHOR_MAX_AGE) return null;
+  if (offset && dayNum(today) - dayNum(d.date) < OFFSET_FILED_ANCHOR_MIN_AGE) return null;
   const after = dayNum(d.date) - dayNum(p);
-  if (after < FILED_ANCHOR_AFTER_PERIOD.min || after > FILED_ANCHOR_AFTER_PERIOD.max) return null;
+  if (after < FILED_ANCHOR_AFTER_PERIOD.min || after > maxLag) return null;
   // Review: a dated next report under a quarter after the newest day says that day isn't the last report (HON's side 2.02
   // of Dec 22 before its Jan 29 results): the next anchor's refusal stands.
   if (next && ISO.test(String(next.date)) && dayNum(next.date) - dayNum(d.date) < REPORT_STEP.min) return null;
@@ -379,10 +417,10 @@ export function filedAnchor(sym: string, rows: FeedQuarter[], src: Sources, toda
   // with its audit, may run FILED_ANCHOR_Q4_EXTRA later). At least two older lags are needed to judge.
   const lags: number[] = [];
   for (let i = 1; i < Math.min(rows.length, days.length); i++) {
-    const pi = calendarPeriod(rows[i]);
+    const pi = periodOf(rows[i]);
     if (!pi) break;
     const lag = dayNum(days[i].date) - dayNum(pi);
-    if (lag < FILED_ANCHOR_AFTER_PERIOD.min || lag > FILED_ANCHOR_AFTER_PERIOD.max) break;
+    if (lag < FILED_ANCHOR_AFTER_PERIOD.min || lag > maxLag) break;
     lags.push(lag);
   }
   if (lags.length < 2) return null;

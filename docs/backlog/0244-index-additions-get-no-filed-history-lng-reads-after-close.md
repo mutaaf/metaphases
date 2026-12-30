@@ -1,12 +1,12 @@
 ---
 id: 0244
 title: Companies the weekly refresh adds to the universe (LNG, ROIV) get no filed report history, so Cheniere's Oct 29 before-the-open report reads after close with half its real move
-status: ready
+status: shipped
 priority: P0
 size: M
 lens: data-quality
 created: 2026-12-30
-pr: 483
+pr: 488
 by: critic
 ---
 
@@ -56,3 +56,7 @@ The universe sweep found the side-filing sibling: **COR** (Cencora) has five fil
 - [ ] `/api/ticker/ROIV` `history` has four ISO-dated rows (2026-11-09, 08-06, 05-20, 02-06), each with a non-null `move`, and the sheet shows no report-dates "Partial picture" banner.
 - [ ] `/api/ticker/COR` dates its newest row 2026-11-04, and `/api/ticker/RKT` dates its 4th row 2026-02-26, or the sheet says why in words that name the cause, never only "unavailable".
 - [ ] A unit test pins `dateQuarters` dating an offset-fiscal-year company (ROIV's four feed rows and filed days) with `next: null`.
+
+## Shipped notes (builder, bounce 1, #488)
+- **ROIV:** `filedAnchor` now accepts an offset fiscal label when the feed `period`s the lag check reads are calendar quarter-end dates (Mar 31, Jun 30, Sep 30, Dec 31), each report day falls 1–60 days after its quarter-end (`OFFSET_FILED_ANCHOR_MAX_LAG`), and the newest report is at least 28 days old (`OFFSET_FILED_ANCHOR_MIN_AGE`). A feed one report behind reads 61+ days on where it rounds a fiscal month-end up a month at most (KB Home). The review showed a feed rounding up 2–3 months (Jul 31 → Sep 30) can read 30–50 days on, but only until it lists the report that's out, so the age guard fails it closed. Residual risk: such a feed still behind four weeks on. HD (Oct 31) and NVDA (Oct 26) still never anchor (0216's test unchanged). `tests/unit/offsetFiscalAnchor0244.test.ts` pins `dateQuarters` on ROIV's live feed with `next: null`, plus a worker test with Nasdaq at 520.
+- **COR, RKT:** they take the criterion's second branch. The undated note now names the cause: "We have two possible report days 14 days apart (Oct 21 and Nov 4) and can't tell which one was the report." (`closeFilings`, only when the pair holds the day the chain takes next). The "no EX-99" idea doesn't fit COR: its Oct 21 8-K has an EX-99.1, an acquisition release (American Oncology Network) filed under item 2.02. Dating them needs `settle:habits` to tell a deal release from results: a separate ticket.
