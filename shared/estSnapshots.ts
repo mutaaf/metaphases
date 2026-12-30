@@ -34,6 +34,8 @@ export function withBundledSnap(cached: EstSnapshot, file: EstSnapshotsFile | nu
   // Review: a committed entry missing a figure the colo's own has (the feed dropped `rE` for a read) would fail
   // `snapIsBar` and push every colo to Nasdaq's estimate; the colo's complete one stays.
   for (const [s, v] of Object.entries(b)) {
+    // 0243 review: a hand-read third-party seed (`src`) is a labelled pre-print figure, never an unlabelled post-print bar.
+    if (v.src) continue;
     const o = cached[s];
     if (o && ((o.eE != null && v.eE == null) || (o.rE != null && v.rE == null))) continue;
     out[s] = v;
@@ -122,7 +124,7 @@ export function validateEstSnapshots(file: EstSnapshotsFile): string[] {
  */
 export function committedBar(file: EstSnapshotsFile | null | undefined, s: string, d: string, sd?: string, ok: (b: { eE: number | null; rE: number | null }) => boolean = () => true): { eE: number | null; rE: number | null } | undefined {
   // Review: an entry the caller can't use (a thin one `snapIsBar` refuses) doesn't hide a usable one on the other day.
-  return [sd, d].map((x) => (x ? file?.days?.[x]?.[s] : undefined)).find((b) => b && ok(b));
+  return [sd, d].map((x) => (x ? file?.days?.[x]?.[s] : undefined)).find((b) => b && !b.src && ok(b));
 }
 
 /**

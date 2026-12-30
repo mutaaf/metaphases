@@ -2958,7 +2958,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     : nqEst != null && !pending ? (history[0] && !history[0].cur && history[0].epsA != null && !history[0].unprinted ? readEstimate(name, nqEst, currency, history[0].epsA)?.replace(/^Wall Street expects/, "Nasdaq's consensus is") ?? null : null)
       ?? `Nasdaq's consensus is ${epsIn(nqEst, currency)} a share for the next report; our data feed has no estimate for it.`
     // 0243: a dated seed is said as what it is: a consensus recorded on that day, never a live read.
-    : seedAt && seedE != null && !pending ? `A consensus we recorded on ${seedDay(seedAt)} had ${epsIn(seedE, currency)} a share for the next report. It isn't a live read: our data feed has no estimate for it, and Nasdaq's calendar ${nqUnread ? "isn't answering" : "doesn't list it yet"}.`
+    : seedAt && seedE != null && !pending && upNext === nextE && estNext === nextE ? `A consensus we recorded on ${seedDay(seedAt)} had ${epsIn(seedE, currency)} a share for the next report. It isn't a live read: our data feed has no estimate for it, and Nasdaq's calendar ${nqUnread ? "isn't answering" : "doesn't list it yet"}.`
     : readEstimate(name, pending ? pending.eE : estNext?.epsEstimate, currency, history[0] ? fhActual.get(history[0]) ?? (reportCur ? history[0].epsA : null) : null, history[0] && !history[0].cur ? history[0].epsA : null, history[0] ? nqSplitActual.get(history[0]) : null);
   // 0149: an estimate on another basis from the company's headline EPS (Chewy: GAAP vs adjusted) says so, every time.
   const estBasisOf = !ffo && !duePending && !checking ? estimateBasis(EPS_BASIS, symbol) : undefined;

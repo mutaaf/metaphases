@@ -3,7 +3,7 @@ import overridesFile from "../../data/date-overrides.json" with { type: "json" }
 import { readFileSync } from "node:fs";
 import estFile from "../../data/est-snapshots.json" with { type: "json" };
 import { sheetEstimateKnown, sheetEstimateOf, type DateOverrides } from "../../shared/dateOverrides";
-import { fillFromSeeds, harvestSnapshots, SEED_MAX_AGE_DAYS, seededEstimate, seedNote, validateEstSnapshots, type EstSnapshotsFile } from "../../shared/estSnapshots";
+import { committedBar, fillFromSeeds, harvestSnapshots, withBundledSnap, SEED_MAX_AGE_DAYS, seededEstimate, seedNote, validateEstSnapshots, type EstSnapshotsFile } from "../../shared/estSnapshots";
 import { SHEET_DEGRADED_TTL, sheetTtl } from "../../shared/sheetCache";
 import worker from "../../worker/index";
 
@@ -113,6 +113,12 @@ describe("seededEstimate / fillFromSeeds (0243)", () => {
     expect(sheetEstimateOf(next)).toBeNull();
     expect(sheetEstimateKnown(next)).toBe(false);
   });
+  it("review: a hand-read seed (`src`) is never an unlabelled post-print bar; a dated feed read still is", () => {
+    const f: EstSnapshotsFile = { days: { "2027-01-19": { GS: { eE: 15.37, rE: null, at: "2026-12-30", src: "https://example.com" }, MS: { eE: 2.4, rE: 1.8e10, at: "2027-01-08" } } } };
+    expect(withBundledSnap({}, f, "2027-01-19")).toEqual({ MS: { eE: 2.4, rE: 1.8e10, at: "2027-01-08" } });
+    expect(committedBar(f, "GS", "2027-01-19")).toBeUndefined();
+    expect(committedBar(f, "MS", "2027-01-19")).toMatchObject({ eE: 2.4 });
+  });
   it("the note names the day and never calls the figure live", () => {
     expect(seedNote("2026-12-30", true)).toMatch(/^Consensus as of Dec 30, a figure we recorded then, not a live read/);
     expect(seedNote("2026-12-30", true)).toContain("isn't answering");
@@ -157,5 +163,11 @@ describe("Goldman's Jan 19 report through the worker with Nasdaq down (0243)", (
     const r = await get("/api/ticker/GS");
     expect(r.next).toMatchObject({ epsE: 15.41, estFrom: "nasdaq" });
     expect(r.next.estAsOf).toBeUndefined();
+  });
+
+  it("review: on report morning, no figures yet, the sheet keeps the labelled seed", async () => {
+    vi.setSystemTime(new Date("2027-01-19T14:00:00Z"));
+    const r = await get("/api/ticker/GS");
+    expect(r.next).toMatchObject({ date: "2027-01-19", epsE: 15.37, estFrom: "seed", estAsOf: "2026-12-30" });
   });
 });
