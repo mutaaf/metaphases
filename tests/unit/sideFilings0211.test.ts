@@ -123,7 +123,8 @@ class MemKv {
 }
 let env: any, waits: Promise<unknown>[] = [];
 const ctx = { waitUntil: (p: Promise<unknown>) => { waits.push(p); }, passThroughOnException() {} } as any;
-const q4 = (actual: number[]) => ENDS.map((period, i) => ({ period, quarter: CAL[i][0], year: CAL[i][1], estimate: 1, actual: actual[i], surprisePercent: 4 }));
+// 0245: each quarter its own estimate (two quarters never share a consensus and an actual; TSLA printed $0.50 twice).
+const q4 = (actual: number[]) => ENDS.map((period, i) => ({ period, quarter: CAL[i][0], year: CAL[i][1], estimate: 1 + i / 100, actual: actual[i], surprisePercent: 4 }));
 const EARNINGS: Record<string, any[]> = { TSLA: q4([0.5, 0.4, 0.27, 0.5]), ABBV: q4([3.82, 2.97, 2.46, 2.71]) };
 beforeEach(() => {
   waits = [];

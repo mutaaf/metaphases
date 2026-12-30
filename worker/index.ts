@@ -4,6 +4,7 @@
 //   /api/ticker/:symbol     the deep sheet: Compass grade, setup grade, reaction history, street view
 //   /api/macro              macro event strip (FRED release calendar + FOMC) and the Market Mood index
 // Every route is "graceful in failure" (Compass UX principle #2/#3): partial data + warnings, never a blank 500.
+import { blankRepeatedPairs } from "../shared/repeatedPairs";
 import { profileCap } from "../shared/marketCap";
 import universe from "../data/universe.json";
 import etfHoldings from "../data/etf_holdings.json";
@@ -2686,6 +2687,10 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   // 0172: a non-dollar report Nasdaq lists before its release is settled here: the card's estimate is the bar the calendar
   // row shows for that day (BIRK's €0.4793), never "no estimate" beside a row that has one. Only the estimate: the
   // figures stay pending (Nasdaq's 0.60 is a dollar conversion of the 6-K's €0.52).
+  // 0245: a pair two reports share (DAL, Nasdaq down: the feed's Dec 2025 quarter carried Mar 2026's 0.5783 → 0.64) belongs to
+  // one of them at most, and nothing says which: both rows read "—", leave the record and The Read, and the sheet says why.
+  const repeatedNote = blankRepeatedPairs(history);
+  if (repeatedNote) warnings.push(repeatedNote);
   const pendingBar = !usd && !reported && history[0]?.date === newestNq && newestNq <= today && tradingDaysSince(newestNq, today) <= JUST_DAYS && !(symbol in ADS_SHARES) && !settledNearDay(symbol, newestNq, today)
     ? await nonUsdPendingBar(symbol, newestNq, currency) : null;
   const latest = ((): { date: string; session: Session; quarter: number; year: number; eE: number | null; eA: number | null; same?: "nasdaq"; ob?: 1 } | null => {
