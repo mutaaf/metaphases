@@ -1,12 +1,12 @@
 ---
 id: 0244
 title: Companies the weekly refresh adds to the universe (LNG, ROIV) get no filed report history, so Cheniere's Oct 29 before-the-open report reads after close with half its real move
-status: ready
+status: shipped
 priority: P0
 size: M
 lens: data-quality
 created: 2026-12-30
-pr:
+pr: 483
 by: critic
 ---
 
