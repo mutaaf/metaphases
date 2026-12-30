@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import overridesFile from "../../data/date-overrides.json" with { type: "json" };
-import universe from "../../data/universe.json" with { type: "json" };
 import { applyToEvents, applyToRows, overrideSession, validateOverrides, type DateOverrides } from "../../shared/dateOverrides";
 import type { EarningsEvent } from "../../shared/types";
 import { tickerShareTitle } from "../../shared/pending";
@@ -16,7 +15,9 @@ import worker from "../../worker/index";
 // FDX: no notice yet (checked 2026-12-09 ET); no December row on the feed. Due again next run.
 
 const FILE = overridesFile as unknown as DateOverrides;
-const U = universe as Record<string, unknown>;
+// 0242: the universe members this file relies on, pinned here: the weekly refresh changes data/universe.json
+// (index changes), and an override keeps its row in or out of it (announced0200Overrides.test.ts, "outside the universe").
+const U: Record<string, unknown> = Object.fromEntries(["CCL", "NDSN"].map((s) => [s, 1]));
 const today = "2026-12-10";
 const CASES = [
   { s: "CCL", date: "2026-12-18", h: "bmo", q: 4, y: 2026, call: "10 a.m. ET" as string | undefined, feedD: "2026-12-18", feedH: "amc", title: "CCL reports Fri, Dec 18 before the open · Metaphases" },
@@ -26,11 +27,6 @@ const CASES = [
 const feed = CASES.map((c, i) => ({ symbol: c.s, date: c.feedD, hour: c.feedH, quarter: c.q, year: c.y, epsEstimate: 1 + i / 10, epsActual: null, revenueEstimate: 3e9 + i, revenueActual: null }));
 
 describe("0159 company-announced dates: Carnival, Nordson, Worthington Steel", () => {
-  it("CCL and NDSN are in the universe; WS is not", () => {
-    for (const s of ["CCL", "NDSN"]) expect(s in U, s).toBe(true);
-    expect("WS" in U).toBe(false);
-  });
-
   for (const c of CASES) {
     it(`${c.s}: the entry passes the gate, ${c.date} ${c.h}`, () => {
       expect(FILE[c.s]).toMatchObject({ date: c.date, quarter: c.q, year: c.y, hour: c.h });

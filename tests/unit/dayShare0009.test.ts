@@ -6,6 +6,8 @@ import { dayCardData, dayCardInRange, dayCardLine, dayCardSvg, dayLabel } from "
 import { isRealDay, SHARE_DAY } from "../../shared/dayPath";
 import { isDeepLink } from "../../src/lib/deepLink";
 import type { EarningsEvent } from "../../shared/types";
+import universe from "../../data/universe.json" with { type: "json" };
+const U = universe as unknown as Record<string, { mc?: number }>;
 
 // 0009: every day has a share link (/d/YYYY-MM-DD) that unfurls with the date, the count and a card naming the day's
 // five biggest reporters with their phase glyphs and how many are S&P 500 companies.
@@ -112,7 +114,10 @@ describe("0009 through the worker", () => {
   it("/d/2027-04-14 unfurls with the date, the count and the day card image", async () => {
     const m = await meta("/d/2027-04-14");
     expect(m?.title).toBe("6 earnings on Wednesday, April 14 · Metaphases");
-    expect(m?.desc).toMatch(/^AAPL, NVDA, MSFT, JPM and 2 more \(6 in all\)/);
+    // 0242: the order is by market cap in the committed universe, which the weekly refresh changes (MSFT passed NVDA
+    // on Dec 27), so the expected names are derived from it rather than pinned to one week's caps.
+    const top = APR14.map((e) => e.s).sort((a, b) => (U[b]?.mc ?? 0) - (U[a]?.mc ?? 0)).slice(0, 4);
+    expect(m?.desc).toMatch(new RegExp(`^${top.join(", ")} and 2 more \\(6 in all\\)`));
     expect(m?.image).toBe("https://mutaafaziz.com/metaphases/og/d/2027-04-14.png");
   });
   it("the drawer's ?day= link unfurls the same way, card included", async () => {
