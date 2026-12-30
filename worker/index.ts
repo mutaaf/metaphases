@@ -72,7 +72,7 @@ import { dateQuarters, feedNewestOn, filedAnchor, recordHabitBefore, settledAnch
 import sameQuarterFile from "../data/same-quarter.json" with { type: "json" };
 import { earlyProjection, earlyRow, fileCurrent, nextPeriod, sameQuarterOf, withoutEarly, type SameQuarterFile } from "../shared/sameQuarter";
 import estSnapshotsFile from "../data/est-snapshots.json" with { type: "json" };
-import { committedBar, withBundledSnap, type EstSnapshotsFile } from "../shared/estSnapshots";
+import { committedBar, fillFromSeeds, seededEstimate, seedDay, withBundledSnap, type EstSnapshotsFile } from "../shared/estSnapshots";
 import { settledDayPair, settledDayRows, settledPulls, SETTLED_FINAL_AGE_DAYS, type SettledDaysFile } from "../shared/settledDays";
 import { rsiLine, trendLine } from "../shared/trend";
 import { macroKnownThrough } from "../shared/macroGap";
@@ -1738,6 +1738,8 @@ async function calendar(url: URL, env: Env, ctx: ExecutionContext): Promise<Resp
   // Bounce 1: per symbol, the newer reading of the document every colo shares (KV) and this colo's own copy.
   // 0135: any company-dated row still waiting for figures shows the sheet's estimate, in its own currency (TD, BNS).
   if (hasOpenOverrideRow(fixed)) fixed = fillFromSheets(fixed, sest ?? (await sheetEstimates(env, ctx).catch(() => null)), estCur);
+  // 0243: a company-dated row still bare takes a dated seed for its day (`ez`), as its sheet does.
+  if (hasOpenOverrideRow(fixed)) fixed = fillFromSeeds(fixed, EST_BUNDLE, today, estCur);
   // 0103: a report Nasdaq confirmed is never missing because the feed (or the supplement) dropped it this time.
   if (adsMemo) fixed = restoreAdsReports(fixed, adsMemo, from, to, (d) => loaded.has(d));
   // 0015: only ranges that reach the next 14 days (or a month past them, for a projected date Nasdaq lists sooner).
@@ -2268,6 +2270,19 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
       nqUnread = nqEst == null;
     }
     if (nqEst != null) nextE.epsEstimate = nqEst;
+  }
+  // 0243: with no live estimate from either source (GS Jan 19: no feed row for the quarter, Nasdaq answering 520), a dated
+  // consensus committed in `data/est-snapshots.json` is the bar, labelled with the day it was read (`estFrom: "seed"`).
+  let seedAt: string | null = null;
+  let seedE: number | null = null;
+  if (nextE && nqEst == null && isUsd(currency ?? "USD") && bareCompanyDated(nextE, today)) {
+    const seed = seededEstimate(EST_BUNDLE, symbol, nextE.date, today);
+    if (seed) {
+      nextE.epsEstimate = seed.eE;
+      nextE.revenueEstimate = seed.rE;
+      seedAt = seed.at;
+      seedE = seed.eE;
+    }
   }
   const nyNow = todayNY();
   const nowMin = nyNow.getHours() * 60 + nyNow.getMinutes();
@@ -2942,6 +2957,8 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     // same source's basis; with no such figure, the bar alone, said as Nasdaq's.
     : nqEst != null && !pending ? (history[0] && !history[0].cur && history[0].epsA != null && !history[0].unprinted ? readEstimate(name, nqEst, currency, history[0].epsA)?.replace(/^Wall Street expects/, "Nasdaq's consensus is") ?? null : null)
       ?? `Nasdaq's consensus is ${epsIn(nqEst, currency)} a share for the next report; our data feed has no estimate for it.`
+    // 0243: a dated seed is said as what it is: a consensus recorded on that day, never a live read.
+    : seedAt && seedE != null && !pending && upNext === nextE && estNext === nextE ? `A consensus we recorded on ${seedDay(seedAt)} had ${epsIn(seedE, currency)} a share for the next report. It isn't a live read: our data feed has no estimate for it, and Nasdaq's calendar ${nqUnread ? "isn't answering" : "doesn't list it yet"}.`
     : readEstimate(name, pending ? pending.eE : estNext?.epsEstimate, currency, history[0] ? fhActual.get(history[0]) ?? (reportCur ? history[0].epsA : null) : null, history[0] && !history[0].cur ? history[0].epsA : null, history[0] ? nqSplitActual.get(history[0]) : null);
   // 0149: an estimate on another basis from the company's headline EPS (Chewy: GAAP vs adjusted) says so, every time.
   const estBasisOf = !ffo && !duePending && !checking ? estimateBasis(EPS_BASIS, symbol) : undefined;
@@ -2965,13 +2982,13 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     profile: profile?.name ? { name: profile.name, logo: profile.logo, industry: profile.finnhubIndustry, country: profile.country, web: profile.weburl, ...profileCap(U[symbol], profile, chart), exchange: profile.exchange, ipo: profile.ipo } : null,
     quote: quote?.c ? { price: quote.c, change: quote.d, changePct: quote.dp, prevClose: quote.pc, asOf: quote.t } : null,
     next: checking ? { date: checking.date, session: checking.hour as Session, quarter: checking.quarter, year: checking.year, epsE: checking.eE, revE: checking.rE, currency, status: "checking" }
-      : duePending ? { date: duePending.date, session: duePending.hour as Session, quarter: duePending.quarter, year: duePending.year, epsE: duePending.eE, revE: duePending.rE, currency, status: "results-pending", ...(nqEst != null && duePending.eE === nqEst ? { estFrom: "nasdaq" as const } : {}), ...(nqUnread && duePending.eE == null ? { estMissing: "unreached" as const } : {}) }
+      : duePending ? { date: duePending.date, session: duePending.hour as Session, quarter: duePending.quarter, year: duePending.year, epsE: duePending.eE, revE: duePending.rE, currency, status: "results-pending", ...(nqEst != null && duePending.eE === nqEst ? { estFrom: "nasdaq" as const } : {}), ...(nqUnread && (duePending.eE == null || seedAt) ? { estMissing: "unreached" as const } : {}), ...(seedAt && duePending.eE != null && duePending.eE === seedE ? { estFrom: "seed" as const, estAsOf: seedAt } : {}) }
       : pending ? { date: pending.passed, session: pending.hour, quarter: pending.quarter, year: pending.year, epsE: pending.eE, revE: pending.rE, currency, overdue: true }
       : undated?.late ? { date: "", session: "", quarter: undated.quarter, year: undated.year, epsE: null, revE: null, currency, overdue: true }
       : undated ? { date: "", session: "", quarter: undated.quarter, year: undated.year, epsE: undated.early ? estNext?.epsEstimate ?? null : null, revE: undated.early ? estNext?.revenueEstimate ?? null : null, currency, undated: true, ...(undated.lastYear ? { lastYear: undated.lastYear, around: undated.around } : {}), ...(undated.early ? { early: 1 as const } : {}), ...(feedless && !skip ? { feedless: 1 as const } : {}) }
       : upNext && leadNq ? { date: leadNq.date, session: leadNq.session, quarter: upNext.quarter, year: upNext.year, epsE: upNext.epsEstimate, revE: upNext.revenueEstimate, currency, hs: "n", feedDay: upNext.date }
       : upNext && sessionLead ? { date: upNext.date, session: sessionLead.h, quarter: upNext.quarter, year: upNext.year, epsE: upNext.epsEstimate, revE: upNext.revenueEstimate, currency, hs: "n", feedSession: sessionLead.f, ...(leadFiled ? { leadFiled: 1 as const } : {}), ...(projected ? { projected: true as const } : {}) }
-      : upNext ? { date: upNext.date, session: (upNext.hour || "") as Session, quarter: upNext.quarter, year: upNext.year, epsE: upNext.epsEstimate, revE: upNext.revenueEstimate, currency, ...(upNext.source ? { confirmed: upNext.source } : {}), ...(nqEst != null && upNext === nextE && upNext.epsEstimate === nqEst ? { estFrom: "nasdaq" as const } : {}), ...(nqUnread && upNext === nextE && upNext.epsEstimate == null ? { estMissing: "unreached" as const } : {}), ...((upNext.hs === "n" || (upNext.hs === "h" && !upNext.source)) && upNext.hour ? { hs: upNext.hs as "n" | "h" } : {}), ...(closed ? { closed } : {}), ...(nqNext ? { nasdaq: nqNext } : {}), ...(projected ? { projected: true as const } : {}), ...(timeUnchecked ? { unchecked: true as const } : {}), ...(usual ? { usual } : {}), ...(call ? { call } : {}) } : null,
+      : upNext ? { date: upNext.date, session: (upNext.hour || "") as Session, quarter: upNext.quarter, year: upNext.year, epsE: upNext.epsEstimate, revE: upNext.revenueEstimate, currency, ...(upNext.source ? { confirmed: upNext.source } : {}), ...(nqEst != null && upNext === nextE && upNext.epsEstimate === nqEst ? { estFrom: "nasdaq" as const } : {}), ...(nqUnread && upNext === nextE && (upNext.epsEstimate == null || seedAt) ? { estMissing: "unreached" as const } : {}), ...(seedAt && upNext === nextE && (upNext.epsEstimate != null || upNext.revenueEstimate != null) ? { estFrom: "seed" as const, estAsOf: seedAt } : {}), ...((upNext.hs === "n" || (upNext.hs === "h" && !upNext.source)) && upNext.hour ? { hs: upNext.hs as "n" | "h" } : {}), ...(closed ? { closed } : {}), ...(nqNext ? { nasdaq: nqNext } : {}), ...(projected ? { projected: true as const } : {}), ...(timeUnchecked ? { unchecked: true as const } : {}), ...(usual ? { usual } : {}), ...(call ? { call } : {}) } : null,
     ...(latest ? { justReported: { date: latest.date, session: latest.session, quarter: latest.quarter, year: latest.year, epsE: latest.eE, epsA: latest.eA, currency, ...(reit ? { reit: true as const } : {}), ...(latest.same ? { same: latest.same } : {}), ...(latest.ob ? { ob: latest.ob } : {}), ...(printedNow ? { printed: printedNow.printed, excludes: printedNow.excludes } : {}) } } : {}),
     ...(reported && tradingDaysSince(reported.date, today) <= JUST_DAYS ? { justReported: { date: reported.date, session: (settledOn(reported.date) ?? reported.hour) as Session, quarter: reported.quarter, year: reported.year, epsE: reported.eE, epsA: reported.eA, currency, ...(outAc !== undefined ? { ac: outAc } : {}), ...(reportedUsd && reported.nE != null ? { nE: reported.nE } : {}), ...(reportedUsd && reported.nA !== undefined ? { nA: reported.nA } : {}), ...(reportedUsd && reported.ob ? { ob: 1 as const } : {}), ...(reportedSame ? { same: "nasdaq" as const } : {}), ...(reit ? { reit: true as const } : {}), ...(printedNow && reported.eA != null ? { printed: printedNow.printed, excludes: printedNow.excludes } : {}) } } : {}),
     compass, setup, history, expectedMove, beatRate, street,
