@@ -91,8 +91,20 @@ describe("0245: a pair two reports share is nobody's", () => {
     expect(row(t, "2026-07-10")).toMatchObject({ epsE: 1.4938, epsA: 1.56 });
     // The record counts only the two rows still standing (Q2 beat, Q3 miss), never the copied +10.7% twice.
     expect(t.beatRate).toMatchObject({ beats: 1, total: 2 });
-    expect(t.warnings.join(" ")).toMatch(/Our sources gave Q1 \(Apr 8, 2026\) and Q4 \(Jan 13, 2026\) the same EPS estimate and actual/);
+    expect(t.warnings).toContain("Our sources gave Q1 (Apr 8, 2026) and Q4 (Jan 13, 2026) the same EPS estimate and actual, which two reports never share. We can't tell which report they belong to, so they're not shown or counted.");
     expect(JSON.stringify(t.read ?? [])).not.toMatch(/10\.7|0\.64/);
+  });
+
+  it("a repeat on the newest row: The Read never quotes the blanked actual as \"last quarter\"", async () => {
+    const q = dal(false);
+    q[0] = { ...q[1], period: "2026-09-30", quarter: 3 }; // Q3 carries Q2's 1.4938 → 1.56
+    EARNINGS = { DAL: q };
+    const t = await get("/api/ticker/DAL");
+    expect(row(t, "2026-10-09")).toMatchObject({ epsE: null, epsA: null });
+    expect(row(t, "2026-07-10")).toMatchObject({ epsE: null, epsA: null });
+    const read = JSON.stringify(t.read ?? []);
+    expect(read).not.toMatch(/1\.56|1\.49|last quarter/);
+    expect(t.justReported).toBeUndefined();
   });
 
   it("DAL with the feed's own Q4 pair: every row keeps its figures and no note", async () => {
@@ -110,16 +122,36 @@ describe("0245: blankRepeatedPairs", () => {
     ({ date, session: "bmo", period, epsE, epsA, surprisePct: epsE && epsA != null ? ((epsA - epsE) / Math.abs(epsE)) * 100 : null, move: 1, ...extra });
   it("blanks both rows of a repeated pair, leaves the rest and their moves", () => {
     const h = [r("2026-10-09", "Q3", 1.7725, 1.72), r("2026-04-08", "Q1", 0.5783, 0.64), r("2026-01-13", "Q4", 0.5783, 0.64, { basis: "differs" })];
-    const note = blankRepeatedPairs(h);
+    const { rows, notes } = blankRepeatedPairs(h);
+    expect(rows).toEqual([h[1], h[2]]);
     expect(h.map((x) => [x.epsE, x.epsA, x.surprisePct])).toEqual([[1.7725, 1.72, h[0].surprisePct], [null, null, null], [null, null, null]]);
     expect(h[2].basis).toBeUndefined();
     expect(h.every((x) => x.move === 1)).toBe(true);
-    expect(note).toBe("Our sources gave Q1 (Apr 8, 2026) and Q4 (Jan 13, 2026) the same EPS estimate and actual, so one of them belongs to another quarter. We can't tell which, so neither is shown or counted.");
+    expect(notes).toEqual(["Our sources gave Q1 (Apr 8, 2026) and Q4 (Jan 13, 2026) the same EPS estimate and actual, which two reports never share. We can't tell which report they belong to, so they're not shown or counted."]);
+  });
+  it("a row our own sources verified keeps its pair; only the copy is blanked", () => {
+    const h = [r("2026-10-09", "Q3", 1.7725, 1.72), r("2026-04-08", "Q1", 0.5783, 0.64), r("2026-01-13", "Q4", 0.5783, 0.64)];
+    const { rows, notes } = blankRepeatedPairs(h, new Set([h[1]]));
+    expect(rows).toEqual([h[2]]);
+    expect([h[1].epsE, h[1].epsA]).toEqual([0.5783, 0.64]);
+    expect([h[2].epsE, h[2].epsA]).toEqual([null, null]);
+    expect(notes).toEqual(["Our sources gave Q4 (Jan 13, 2026) the EPS estimate and actual of Q1 (Apr 8, 2026), so that figure isn't shown or counted."]);
+    // Two verified rows: our own sources stand, nothing blanked.
+    const k = [r("2026-04-08", "Q1", 0.5, 0.6), r("2026-01-13", "Q4", 0.5, 0.6)];
+    expect(blankRepeatedPairs(k, new Set(k))).toEqual({ rows: [], notes: [] });
+  });
+  it("two separate repeats get one note each", () => {
+    const h = [r("2026-10-01", "Q3", 1, 1.1), r("2026-07-01", "Q2", 2, 2.2), r("2026-04-01", "Q1", 1, 1.1), r("2026-01-01", "Q4", 2, 2.2)];
+    const { rows, notes } = blankRepeatedPairs(h);
+    expect(rows.length).toBe(4);
+    expect(notes.length).toBe(2);
+    expect(notes[0]).toMatch(/^Our sources gave Q3 \(Oct 1, 2026\) and Q1 \(Apr 1, 2026\) the same/);
+    expect(notes[1]).toMatch(/^Our sources gave Q2 \(Jul 1, 2026\) and Q4 \(Jan 1, 2026\) the same/);
   });
   it("a shared actual or a shared estimate alone is no repeat; nulls and own-currency rows never match", () => {
     const h = [r("2026-10-01", "Q3", 1, 1.1), r("2026-07-01", "Q2", 1, 1.2), r("2026-04-01", "Q1", 0.9, 1.1), r("2026-01-01", "Q4", null, 1.1), r("2025-10-01", "Q3", 1, 1.1, { cur: "EUR" })];
     expect(repeatedPairRows(h)).toEqual([]);
-    expect(blankRepeatedPairs(h)).toBeNull();
+    expect(blankRepeatedPairs(h)).toEqual({ rows: [], notes: [] });
   });
   it("the recorded fixture sheets hold no repeated pair", () => {
     for (const t of [NVDA, NIO] as any[]) expect(repeatedPairRows(t.history ?? [])).toEqual([]);
