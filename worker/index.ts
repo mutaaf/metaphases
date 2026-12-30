@@ -68,7 +68,7 @@ import { nasdaqFillRows, nasdaqListsDay } from "../shared/nasdaqFill";
 import { FEED_ACTUAL_MAX, feedListTtl, feedQuarterFor, knownDollars, profileUsd, wantsFeedActual, withFeedActual } from "../shared/feedActual";
 import settledDaysFile from "../data/settled-days.json" with { type: "json" };
 import reportDatesFile from "../data/report-dates.json" with { type: "json" };
-import { dateQuarters, feedNewestOn, filedAnchor, recordHabitBefore, settledAnchor, staleFeedDays, type ReportDatesFile } from "../shared/pastDates";
+import { closeFilings, dateQuarters, feedNewestOn, filedAnchor, recordHabitBefore, settledAnchor, staleFeedDays, type ReportDatesFile } from "../shared/pastDates";
 import sameQuarterFile from "../data/same-quarter.json" with { type: "json" };
 import { earlyProjection, earlyRow, fileCurrent, nextPeriod, sameQuarterOf, withoutEarly, type SameQuarterFile } from "../shared/sameQuarter";
 import estSnapshotsFile from "../data/est-snapshots.json" with { type: "json" };
@@ -2636,10 +2636,18 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     // so a repeated "Q3" is named by its quarter-end month instead.
     const labels = [...undated, ...untimed].map((x) => x.split("\u0000")[0]);
     const name = (xs: string[]) => xs.map((x) => { const [l, pm] = x.split("\u0000"); return labels.filter((y) => y === l).length > 1 && pm ? `the quarter to ${pm}` : l; }).join(", ");
+    // 0244 bounce 1: two results filings closer than a quarter, older than every dated row, are why a row is undated.
+    const pairWords = () => {
+      const datedDays = history.filter((h) => h.date.length === 10).map((h) => h.date).sort();
+      const pair = closeFilings(symbol, dateSrc, today, datedDays[0]);
+      if (!pair) return "";
+      const md = (d: string) => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+      return ` The company filed two results notices ${daysApart(pair[0], pair[1])} days apart (${md(pair[0])} and ${md(pair[1])}), so we can't tell which one was the report.`;
+    };
     const at = warnings.indexOf(PAST_DATES_DOWN);
     if (at >= 0) {
       const notes = [
-        ...(undated.length ? [`Report ${undated.length > 1 ? "dates" : "date"} for ${name(undated)} unavailable — ${undated.length > 1 ? "their moves" : "its move"} skipped.`] : []),
+        ...(undated.length ? [`Report ${undated.length > 1 ? "dates" : "date"} for ${name(undated)} unavailable — ${undated.length > 1 ? "their moves" : "its move"} skipped.${pairWords()}`] : []),
         ...(untimed.length ? [`Report ${untimed.length > 1 ? "times" : "time"} for ${name(untimed)} unknown — ${untimed.length > 1 ? "their moves" : "its move"} skipped.`] : []),
       ];
       warnings.splice(at, 1, ...notes);

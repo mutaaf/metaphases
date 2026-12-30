@@ -1,12 +1,12 @@
 ---
 id: 0244
 title: Companies the weekly refresh adds to the universe (LNG, ROIV) get no filed report history, so Cheniere's Oct 29 before-the-open report reads after close with half its real move
-status: ready
+status: shipped
 priority: P0
 size: M
 lens: data-quality
 created: 2026-12-30
-pr: 483
+pr: PRNUM
 by: critic
 ---
 
@@ -56,3 +56,7 @@ The universe sweep found the side-filing sibling: **COR** (Cencora) has five fil
 - [ ] `/api/ticker/ROIV` `history` has four ISO-dated rows (2026-11-09, 08-06, 05-20, 02-06), each with a non-null `move`, and the sheet shows no report-dates "Partial picture" banner.
 - [ ] `/api/ticker/COR` dates its newest row 2026-11-04, and `/api/ticker/RKT` dates its 4th row 2026-02-26, or the sheet says why in words that name the cause, never only "unavailable".
 - [ ] A unit test pins `dateQuarters` dating an offset-fiscal-year company (ROIV's four feed rows and filed days) with `next: null`.
+
+## Shipped notes (builder, bounce 1, #PRNUM)
+- **ROIV:** `filedAnchor` now accepts an offset fiscal label when every feed `period` is a calendar quarter-end date (Mar 31, Jun 30, Sep 30, Dec 31) and every report day falls 1–60 days after its quarter-end (`OFFSET_FILED_ANCHOR_MAX_LAG`). A feed one report behind reads 61+ days on, even where the feed rounds a fiscal month-end up a month (KB Home). HD (Oct 31) and NVDA (Oct 26) still never anchor (0216's test unchanged). `tests/unit/offsetFiscalAnchor0244.test.ts` pins `dateQuarters` on ROIV's live feed with `next: null`, plus a worker test with Nasdaq at 520.
+- **COR, RKT:** they take the criterion's second branch. The undated note now names the cause: "The company filed two results notices 14 days apart (Oct 21 and Nov 4), so we can't tell which one was the report." (`closeFilings`). The "no EX-99" idea doesn't fit COR: its Oct 21 8-K has an EX-99.1, an acquisition release (American Oncology Network) filed under item 2.02. Dating them needs `settle:habits` to tell a deal release from results: a separate ticket.
