@@ -1,12 +1,12 @@
 ---
 id: 0245
 title: Delta's Jan 13, 2026 history row shows EPS $0.64 against $0.58 (+10.7%), a copy of its Apr 8 row; the company reported $1.55 against about $1.53
-status: in-progress
+status: shipped
 priority: P0
 size: M
 lens: data-quality
 created: 2026-12-30
-pr:
+pr: 485
 by: scout
 ---
 
@@ -29,7 +29,7 @@ Unit test pinning the DAL fiscal-quarter mapping (Nasdaq row labels in, correct 
 ## Out of scope
 Other estimate-source disagreements (0243), the Nasdaq 520 retries (0233).
 
-## Shipped notes (builder)
+## Shipped notes (builder, #485)
 - Root cause: with Nasdaq's table down (520 since Dec 25) the sheet takes its past pairs straight from Finnhub's `stock/earnings` (the 0206 fallback in `worker/index.ts`). DAL has no settled figures, settled days or overrides for those quarters, so nothing replaced the feed's pair: the feed itself gives its Dec 2025 quarter (`quarter: 4`) the Mar 2026 quarter's 0.5783 → 0.64. No join of ours mixed the quarters, so there is no mapping to correct, and no allowed source gives the Q4 consensus to fill in.
 - Fix: `shared/repeatedPairs.ts` `blankRepeatedPairs`, applied once to the finished history (every path: Nasdaq, the feed fallback, settled rows) before the record and The Read are built. Both rows of a repeated non-null estimate+actual pair read "—" (no surprise, no basis flag, out of `beatRate`), and the sheet's "Partial picture" note names them. Dates, sessions and moves stay. Own-currency rows (`cur`) are never compared with dollar rows.
 - DAL's beat rate becomes 1 of 2 (Q2 beat, Q3 miss) until Nasdaq answers again; Nasdaq's own table then supplies four distinct pairs.
