@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { closeFilings, dateQuarters, filedAnchor, OFFSET_FILED_ANCHOR_MAX_LAG } from "../../shared/pastDates";
+import { closeFilings, dateQuarters, filedAnchor, OFFSET_FILED_ANCHOR_MAX_LAG, OFFSET_FILED_ANCHOR_MIN_AGE } from "../../shared/pastDates";
 import reportDates from "../../data/report-dates.json" with { type: "json" };
 import settledSessions from "../../data/settled-sessions.json" with { type: "json" };
 import worker from "../../worker/index";
@@ -41,6 +41,19 @@ describe("0244: an offset fiscal year on calendar quarter-ends anchors on its fi
     expect(filedAnchor("KBX", rows, { settled: {}, days: null, filed } as any, TODAY)).toBeNull();
     expect(OFFSET_FILED_ANCHOR_MAX_LAG).toBeLessThanOrEqual(60);
   });
+  it("review: a feed rounding a fiscal quarter-end up 2 or 3 months, one report behind, fails closed", () => {
+    // Retailer: quarters to Jul 31 / Apr 30 / Jan 31 / Oct 31 read Sep 30 / Jun 30 / Mar 31 / Dec 31; Nov 20 not listed yet.
+    const retail = { settled: {}, days: null, filed: { dates: { RTL: [["2026-11-20", "a", 400], ["2026-08-20", "b", 400], ["2026-05-20", "c", 400], ["2026-02-20", "d", 400]] } } } as any;
+    const rrows = [["2026-09-30", 2, 2026], ["2026-06-30", 1, 2026], ["2026-03-31", 4, 2025], ["2025-12-31", 3, 2025]].map(([period, quarter, year]) => ({ period, quarter, year, actual: 1 }));
+    for (const today of ["2026-11-21", "2026-12-17"]) expect(filedAnchor("RTL", rrows, retail, today)).toBeNull();
+    // 52/53-week year: quarters to Jul 2 / Oct 1 read as Sep 30 / Jun 30 / ...; Oct 29 not listed yet.
+    const wk = { settled: {}, days: null, filed: { dates: { WK: [["2026-10-29", "a", 1000], ["2026-07-30", "b", 1000], ["2026-04-30", "c", 1000], ["2026-01-29", "d", 1000]] } } } as any;
+    const wrows = [["2026-09-30", 4, 2026], ["2026-06-30", 3, 2026], ["2026-03-31", 2, 2026], ["2025-12-31", 1, 2026]].map(([period, quarter, year]) => ({ period, quarter, year, actual: 1 }));
+    expect(filedAnchor("WK", wrows, wk, "2026-11-10")).toBeNull();
+    expect(OFFSET_FILED_ANCHOR_MIN_AGE).toBeGreaterThanOrEqual(28);
+    // ROIV inside the window after its Nov 9 report fails closed too.
+    expect(filedAnchor("ROIV", ROIV_FEED, SRC, "2026-11-20")).toBeNull();
+  });
   it("a file missing its newest 8-K dates nothing", () => {
     const filed = { dates: { ROIV: (reportDates as any).dates.ROIV.slice(1) } };
     expect(dates("ROIV", ROIV_FEED, { settled: {}, days: null, filed })).toBeNull();
@@ -58,6 +71,10 @@ describe("0244 bounce 1: two results filings closer than a quarter are named (CO
     expect(closeFilings("COR", SRC, TODAY)).toEqual(["2026-10-21", "2026-11-04"]);
     expect(closeFilings("RKT", SRC, TODAY, "2026-05-07")).toEqual(["2026-02-03", "2026-02-26"]);
     expect(closeFilings("ROIV", SRC, TODAY)).toBeNull();
+  });
+  it("review: a pair that isn't next in line is never named (RKT with nothing dated: its newest day is lone)", () => {
+    expect(closeFilings("RKT", SRC, TODAY)).toBeNull();
+    expect(closeFilings("RKT", SRC, TODAY, "2026-08-06")).toBeNull();
   });
 });
 
@@ -119,12 +136,13 @@ const get = async (path: string) => {
 describe("0244 bounce 1: the undated note names the two filings (COR, RKT)", () => {
   it("COR: every row undated, and the note says why", async () => {
     const t = await get("/api/ticker/COR");
-    expect(t.warnings.join(" ")).toMatch(/The company filed two results notices 14 days apart \(Oct 21 and Nov 4\), so we can't tell which one was the report\./);
+    expect(t.history.every((h: any) => h.date.length !== 10 && h.move === null)).toBe(true);
+    expect(t.warnings.join(" ")).toMatch(/We have two possible report days 14 days apart \(Oct 21 and Nov 4\) and can't tell which one was the report\./);
   });
   it("RKT: three rows dated, the fourth's note names Feb 3 and Feb 26", async () => {
     const t = await get("/api/ticker/RKT");
     expect(t.history.slice(0, 3).map((h: any) => h.date)).toEqual(["2026-10-29", "2026-08-06", "2026-05-07"]);
-    expect(t.warnings.join(" ")).toMatch(/Report date for Q4 unavailable — its move skipped\. The company filed two results notices 23 days apart \(Feb 3 and Feb 26\)/);
+    expect(t.warnings.join(" ")).toMatch(/Report date for Q4 unavailable — its move skipped\. We have two possible report days 23 days apart \(Feb 3 and Feb 26\)/);
   });
 });
 

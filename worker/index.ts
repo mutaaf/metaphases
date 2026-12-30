@@ -2642,7 +2642,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
       const pair = closeFilings(symbol, dateSrc, today, datedDays[0]);
       if (!pair) return "";
       const md = (d: string) => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-      return ` The company filed two results notices ${daysApart(pair[0], pair[1])} days apart (${md(pair[0])} and ${md(pair[1])}), so we can't tell which one was the report.`;
+      return ` We have two possible report days ${daysApart(pair[0], pair[1])} days apart (${md(pair[0])} and ${md(pair[1])}) and can't tell which one was the report.`;
     };
     const at = warnings.indexOf(PAST_DATES_DOWN);
     if (at >= 0) {
