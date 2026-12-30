@@ -195,7 +195,9 @@ export const sameEpsBasis = (a: number | null | undefined, b: number | null | un
   a != null && b != null && Number.isFinite(a) && Number.isFinite(b) && a !== 0 && b !== 0 && Math.sign(a) === Math.sign(b) && Math.abs(a / b - 1) <= EPS_BASIS_MAX;
 
 /** Pre-report estimates for one day, by symbol. */
-export type EstSnapshot = Record<string, { eE: number | null; rE: number | null }>;
+/** 0243: `at` = the day a pre-print consensus was read (a dated seed a bare company-dated row may show); `src` = where, for a hand entry. */
+export interface EstEntry { eE: number | null; rE: number | null; at?: string; src?: string }
+export type EstSnapshot = Record<string, EstEntry>;
 
 /**
  * Before the print (`record`: days after today only): record each row's estimate (`updates` holds the entries that are new or changed,

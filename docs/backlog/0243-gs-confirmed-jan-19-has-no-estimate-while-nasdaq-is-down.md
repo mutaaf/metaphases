@@ -1,12 +1,12 @@
 ---
 id: 0243
 title: Goldman Sachs (confirmed Jan 19) has no EPS or revenue estimate, the only row of 186 in Jan 16–31, because Nasdaq is its only estimate source
-status: ready
+status: shipped
 priority: P1
 size: M
 lens: data-quality
 created: 2026-12-29
-pr:
+pr: 486
 by: critic
 ---
 

@@ -28,6 +28,7 @@ import { basisFootnote, noBarFootnote, surpriseWords, unprintedNotes } from "../
 import { periodText, quarterLabel } from "../../shared/quarterLabel";
 import { basisNote } from "../../shared/epsBasis";
 import { ESTIMATE_UNREACHED } from "../../shared/dateOverrides";
+import { seedDay, seedNote } from "../../shared/estSnapshots";
 const SESSION_WORDS: Record<string, string> = { bmo: "before the open", amc: "after the close", dmh: "during market hours", "": "at another time" };
 
 /** 0039: a report that's out, said plainly before the next one. */
@@ -305,7 +306,7 @@ export function TickerSheet({ symbol, onClose }: { symbol: string; onClose: () =
                   {data.next.confirmed && <span className="nc-confirmed small"><Term k="companydate">Confirmed by the company</Term> · <a href={data.next.confirmed} target="_blank" rel="noopener noreferrer">source</a></span>}
                 </div>
                 <dl className="nc-stats">
-                  <div><dt><Term k="consensus">{data.next.estFrom === "nasdaq" ? "EPS est (Nasdaq)" : "EPS est"}</Term>{data.next.estBasis && !data.next.epsBasis && <> <Term k="gaapeps">({data.next.estBasis.est === "gaap" ? "GAAP" : "adjusted"})</Term></>}</dt><dd>{data.next.epsBasis ? "—" : epsIn(data.next.epsE, estCur)}{everyday && <WhyButton why={whyNext} field="eps" />}</dd></div>
+                  <div><dt><Term k="consensus">{data.next.estFrom === "nasdaq" ? "EPS est (Nasdaq)" : data.next.estFrom === "seed" && data.next.estAsOf ? `EPS est (${seedDay(data.next.estAsOf)})` : "EPS est"}</Term>{data.next.estBasis && !data.next.epsBasis && <> <Term k="gaapeps">({data.next.estBasis.est === "gaap" ? "GAAP" : "adjusted"})</Term></>}</dt><dd>{data.next.epsBasis ? "—" : epsIn(data.next.epsE, estCur)}{everyday && <WhyButton why={whyNext} field="eps" />}</dd></div>
                   <div><dt><Term k="revenue">Revenue est</Term></dt><dd>{moneyIn(data.next.revE, estCur)}{everyday && <WhyButton why={whyNext} field="revenue" />}</dd></div>
                   <div><dt><Term k="expectedmove">Typical move</Term></dt><dd>{data.expectedMove != null ? `±${data.expectedMove.toFixed(1)}%` : "—"}{everyday && <WhyButton why={whyNext} field="move" />}</dd></div>
                 </dl>
@@ -315,6 +316,7 @@ export function TickerSheet({ symbol, onClose }: { symbol: string; onClose: () =
                   : `Because the two calendars disagree on the time, the typical move is measured on the day this stock has usually moved after a report: ${data.moveSession.session === "bmo" ? "the report day itself (as for a report before the open)" : "the day after (as for a report after the close)"}.`
                   : "Because the two calendars disagree on the time, and the stock's past moves don't settle it, we can't tell which day the market reacted, so past moves show “—”."}</p>}
                 {data.next.estMissing === "unreached" && data.next.epsE == null && <p className="nc-cur muted small" data-testid="nc-est-unreached">{ESTIMATE_UNREACHED}</p>}
+                {data.next.estFrom === "seed" && data.next.estAsOf && <p className="nc-cur muted small" data-testid="nc-est-seed">{seedNote(data.next.estAsOf, data.next.estMissing === "unreached")}</p>}
                 {data.next.estBasis && !data.next.epsBasis && data.next.epsE != null && <p className="nc-cur muted small" data-testid="nc-est-basis">{basisNote(name, { estimate: data.next.estBasis.est, headline: data.next.estBasis.headline })}</p>}
                 {data.next.epsBasis && <p className="nc-cur muted small" data-testid="nc-ffo">This <Term k="reit">REIT</Term>'s recent results came in on a different measure from the feed's estimate (usually funds from operations, FFO, against net income a share), so we don't show the estimate as the bar.</p>}
                 {!isUsd(estCur) && <p className="nc-cur muted small" data-testid="nc-currency">Estimates are in <Term k="reportingcurrency">{currencyName(estCur)}</Term>, not US dollars, and so are the quarterly figures from its filings. {data.history.some((h) => h.cur)

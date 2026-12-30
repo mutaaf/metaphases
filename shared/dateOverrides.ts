@@ -241,7 +241,8 @@ interface SheetNext { date: string; quarter: number; year: number; epsE: number 
 export function sheetEstimateOf(next: SheetNext | null | undefined): QuarterEstimate | null {
   // A due report's `next` ("results-pending") no longer carries the link; it is still that company-dated report (the
   // calendar matches its date and quarter to the override row).
-  if (!next || !(next.confirmed || next.status === "results-pending") || next.feedDay || next.epsBasis || next.overdue || next.status === "checking") return null;
+  // 0243: a dated seed isn't a reading of anything live: the calendar takes it from the committed file itself (`fillFromSeeds`).
+  if (!next || !(next.confirmed || next.status === "results-pending") || next.feedDay || next.epsBasis || next.overdue || next.status === "checking" || next.estFrom === "seed") return null;
   if (next.epsE == null && next.revE == null) return null;
   const cur = next.currency ?? "USD";
   if (!/^[A-Z]{3}$/.test(cur)) return null;
@@ -255,7 +256,7 @@ export function sheetEstimateOf(next: SheetNext | null | undefined): QuarterEsti
  */
 /** 0191 bounce 1: the sheet's note (beside the "—") when the only estimate source for a company-dated report couldn't be read. */
 export const ESTIMATE_UNREACHED = "Couldn't reach the estimate source just now: our data feed has no estimate for this report, and Nasdaq's calendar, where we read the consensus, didn't answer. The EPS estimate shows “—” for now.";
-export const sheetEstimateKnown = (next: SheetNext | null | undefined): boolean => !next?.estMissing;
+export const sheetEstimateKnown = (next: SheetNext | null | undefined): boolean => !next?.estMissing && next?.estFrom !== "seed";
 
 /**
  * 0128: the document with this symbol's latest answer and old entries pruned; the same object when nothing changed.
