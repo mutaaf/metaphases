@@ -1,12 +1,12 @@
 ---
 id: 0246
 title: A burst of about six cold ticker sheets at a time takes the whole worker down with Cloudflare 1102 for about five minutes, /api/health included
-status: in-progress
+status: shipped
 priority: P0
 size: M
 lens: tech-health
 created: 2026-12-30
-pr: 489
+pr: 493
 by: critic
 ---
 
