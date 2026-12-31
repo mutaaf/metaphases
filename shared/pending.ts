@@ -190,6 +190,20 @@ export const isDated = (n: { closed?: string; overdue?: true; status?: string; d
 
 /** Trading days strictly after `day` and up to `today` (weekdays that aren't NYSE holidays). */
 export function tradingDaysSince(day: string, today: string, holidays: ReadonlySet<string> = HOLIDAY_SET): number {
+  // 0246: a day-by-day walk (a year back is 365 Date allocations), asked many times per sheet build: memoized for the
+  // built-in holidays, whose answer only depends on the two days. Bounded.
+  if (holidays !== HOLIDAY_SET) return countTradingDays(day, today, holidays);
+  const key = `${day}|${today}`;
+  let n = SINCE.get(key);
+  if (n === undefined) {
+    n = countTradingDays(day, today, holidays);
+    if (SINCE.size >= 5_000) SINCE.clear();
+    SINCE.set(key, n);
+  }
+  return n;
+}
+const SINCE = new Map<string, number>();
+function countTradingDays(day: string, today: string, holidays: ReadonlySet<string>): number {
   let n = 0;
   for (let d = day; ;) {
     const t = new Date(d + "T12:00:00Z"); t.setUTCDate(t.getUTCDate() + 1); d = t.toISOString().slice(0, 10);

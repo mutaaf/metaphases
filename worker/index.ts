@@ -741,7 +741,7 @@ async function nasdaqDayOnDemand(day: string, today: string, ctx: ExecutionConte
   const hit = await readJson<NqDay>(NQX_DAY(day));
   if (hit) return hit;
   // 0114 bounce 3 review: a fresh copy another colo shared is as good as this colo's (no Nasdaq call for it).
-  if (env?.SUPPORT) { const got = sharedDays(await readWindowShared(env), [day], Date.now())[day]; if (got) return got.h; }
+  if (env?.SUPPORT) { const got = sharedDays(await sheetShared(env), [day], Date.now())[day]; if (got) return got.h; }
   const failed = (await readJson<Record<string, number>>(NQX_FAIL)) ?? {};
   if (failed[day] > Date.now()) return null;
   try {
@@ -825,6 +825,25 @@ async function nasdaqWindow(today: string, ctx: ExecutionContext, build: boolean
   if (w.loaded.length === days.length && !stale.length) ctx.waitUntil(putJson(NQX_IDX(today), w, 3600));
   return w;
 }
+/**
+ * 0246: the cross-check window as a ticker sheet reads it, kept in this isolate's memory for a minute. Building it reads
+ * the shared KV copy (`NQW_LOCAL`) and up to 20 day copies, parses them and indexes every listing. While any day is stale
+ * (Nasdaq down: 0233) the result is never folded into `NQX_IDX`, so every cold sheet rebuilt it: 2.5–5 ms of CPU each in
+ * workerd, on top of a cold sheet's ~7 ms, over the free plan's 10 ms (Cloudflare 1102, the whole isolate down).
+ * Only the resolved window is shared (never a pending promise: one request must not wait on another's I/O), and nobody
+ * mutates it (`withDay` copies). As fresh as `NQW_LOCAL`'s own 60 s copy. The calendar and `/api/xcheck/fill` read their own.
+ */
+export const SHEET_WIN_MS = 60_000;
+let sheetWin: { today: string; at: number; cache: Cache; w: NqWindow | null } | null = null;
+export async function sheetWindow(today: string, ctx: ExecutionContext, env: Env, now: () => number = Date.now): Promise<NqWindow | null> {
+  const m = sheetWin, cache = caches.default; // a copy of what this cache held (tests swap the cache: a new one starts empty)
+  if (m && m.today === today && m.cache === cache && now() - m.at >= 0 && now() - m.at < SHEET_WIN_MS) return m.w;
+  const w = await nasdaqWindow(today, ctx, false, undefined, env).catch(() => null);
+  sheetWin = { today, at: now(), cache, w };
+  return w;
+}
+/** Tests: forget the memoized window. */
+export const resetSheetWindow = () => { sheetWin = null; };
 /** A shared day this young is taken without reading this colo's copy (the share is rewritten only past an hour). */
 const NQW_RECENT_MS = 3600_000;
 
@@ -910,6 +929,22 @@ async function readWindowShared(env: Env): Promise<NqShareDoc | null> {
   } catch { return null; }
 }
 /**
+ * 0246: the parsed shared window as a ticker sheet's on-demand day lookup reads it, kept in this isolate for 30 s. With
+ * Nasdaq down no day is in this colo's cache, so every cold sheet parsed the whole document again, once or twice. Only
+ * the resolved value is kept (never mutated: readers look days up), and only for sheets: the calendar's range reads
+ * keep their own per-invocation reads (0177). This isolate's own write replaces it at once (`offerWindow`).
+ */
+const NQW_MEMO_MS = 30_000;
+let nqwMemo: { at: number; kv: KvLike; cache: Cache; m: NqShareDoc | null } | null = null;
+const rememberNqw = (env: Env, m: NqShareDoc | null) => { if (env.SUPPORT) nqwMemo = { at: Date.now(), kv: env.SUPPORT, cache: caches.default, m }; };
+async function sheetShared(env: Env): Promise<NqShareDoc | null> {
+  const memo = nqwMemo, age = Date.now() - (memo?.at ?? 0);
+  if (memo && memo.kv === env.SUPPORT && memo.cache === caches.default && age >= 0 && age < NQW_MEMO_MS) return memo.m;
+  const m = await readWindowShared(env);
+  rememberNqw(env, m);
+  return m;
+}
+/**
  * 0177: the cache and KV reads every week of one range read alike (each costs one of the invocation's 50 subrequests).
  * A two-week read used to repeat them per week: the second week's 10 cap reads plus the shared documents pushed both
  * range calls past the budget on a cold colo, and every weekday came back "Couldn't load" with its rows present.
@@ -944,10 +979,11 @@ async function offerWindow(env: Env, fetched: Record<string, NqShareDay>, today:
     if (raw === undefined) return;
     let latest: NqShareDoc | null = null;
     try { const p = raw ? JSON.parse(raw) : null; latest = shareDocOk(p) ? p : null; } catch { latest = null; } // corrupt: rewrite it
-    if (!shareGrows(latest, fetched, Date.now()) || !shareBudgetLeft(latest, utc)) { await putJson(NQW_LOCAL, { m: latest }, 60); return; }
+    if (!shareGrows(latest, fetched, Date.now()) || !shareBudgetLeft(latest, utc)) { await putJson(NQW_LOCAL, { m: latest }, 60); rememberNqw(env, latest); return; }
     const merged = mergeShare(latest, fetched, today, utc);
     try { await kv.put(NQW_KV, JSON.stringify(merged), { expirationTtl: NQW_KV_TTL }); } catch { return; }
     await Promise.all([putJson(countKey, n + 1, 86400), putJson(NQW_LOCAL, { m: merged }, 60)]);
+    rememberNqw(env, merged);
   } finally { nqwOffering = false; }
 }
 
@@ -2024,7 +2060,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   // worked out from it.
   // The rows the calendar's crossCheck compares: no company date, no figures in, not projected onto a closed day.
   const xcheck = !!nextE && !nextE.source && nextE.epsActual == null && nextE.revenueActual == null && !closedDay(nextE.date);
-  let nqWin = xcheck ? await nasdaqWindow(today, ctx, false, undefined, env).catch(() => null) : null;
+  let nqWin = xcheck ? await sheetWindow(today, ctx, env) : null;
   // 0083: the contests any colo has seen (read once, only when a cold window leaves a question open).
   let memosP: Promise<XMemos | null> | null = null;
   const memosOf = () => (memosP ??= readMemos(env));
@@ -2218,7 +2254,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     // is contested, not missed and not "results expected". Same check as the calendar's row (crossOne's past path).
     // 0083: a cold window is no evidence either way, so the row is "still checking", never "results expected".
     if (!companyDated && row && row.eA == null && row.rA == null && !row.od) {
-      const w = nqWin ?? (await nasdaqWindow(today, ctx, false, undefined, env).catch(() => null));
+      const w = nqWin ?? (await sheetWindow(today, ctx, env));
       if (w && !w.stale?.length) seen.push({ s: symbol, d: row.d, c: crossOne(symbol, row.d, (row.h ?? "") as Session, w), clear: windowCovered(w, today) });
       const st = dayStanding(symbol, row.d, (row.h ?? "") as Session, w, windowCovered(w, today) ? null : await memosOf(), today);
       if (st.k === "contested") skipContested = { date: st.c.xd!, session: st.c.xh ?? "" };

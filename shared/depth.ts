@@ -41,7 +41,18 @@ export function shapeChart(t: number[], c: number[], days = 252, max = 260) {
 /** Trading-day date (YYYY-MM-DD) of a Yahoo daily bar. Daily bars are stamped at the 9:30 ET open (13:30/14:30 UTC),
  *  so the UTC calendar date *is* the New York date. Plain arithmetic, not Intl: a timezone-aware toLocaleDateString
  *  per candle cost ~10k Intl calls per sheet and blew the Workers free-plan CPU budget (Cloudflare 1102). */
-export const nyDate = (t: number) => new Date(t * 1000).toISOString().slice(0, 10);
+/** 0246: memoized per timestamp. Every US stock's daily bars share the same timestamps, so after the first sheet in an
+ *  isolate a 2-year chart's 500 dates cost lookups, not 500 Date allocations and ISO prints. Bounded. */
+const NY_DATES = new Map<number, string>();
+export const nyDate = (t: number): string => {
+  let d = NY_DATES.get(t);
+  if (d === undefined) {
+    d = new Date(t * 1000).toISOString().slice(0, 10);
+    if (NY_DATES.size >= 20_000) NY_DATES.clear();
+    NY_DATES.set(t, d);
+  }
+  return d;
+};
 
 /** Place each past report on the chart: the first chart point on/after the report date. */
 export function placeMarkers(chartT: number[], history: Reaction[]) {

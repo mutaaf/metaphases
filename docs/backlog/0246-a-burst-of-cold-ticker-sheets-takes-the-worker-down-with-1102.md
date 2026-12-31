@@ -1,7 +1,7 @@
 ---
 id: 0246
 title: A burst of about six cold ticker sheets at a time takes the whole worker down with Cloudflare 1102 for about five minutes, /api/health included
-status: ready
+status: in-progress
 priority: P0
 size: M
 lens: tech-health
@@ -49,3 +49,12 @@ Next run: workerd itself has to be measured, which needs `wrangler tail` (operat
 - `cached()` re-serializing the 2-year Yahoo payload on every cold sheet.
 
 Don't re-run the production check more than once per fix.
+
+## Bounce 2 (builder, 2026-12-31): measured in workerd
+`scripts/sheet-cpu.mjs` runs the worker in the `workerd` binary with mocked upstreams sized like production's (Yahoo 2y ~37 KB, Finnhub `metric=all` ~170 KB) and reads the workerd process's CPU around each cold sheet. Findings:
+- **Memory isn't it.** 600 cold sheets 6 at a time peak at ~22 MB of heap (128 MB limit), back to 9 MB after.
+- **CPU is.** On `main`, a cold sheet with Nasdaq down (production's state since about Dec 24) costs 12.5–13.2 ms mean, p50 11–11.7 ms; 111–117 of 150 sheets are over 10 ms. With Nasdaq up: 10.6 ms mean.
+- **The Nasdaq-down cause.** No window day is cached anywhere (the KV copies are older than 24 h), so the window is never folded into `NQX_IDX`, and every cold sheet rebuilt it: the KV document's colo copy parsed, 20 day reads, then `nasdaqDayOnDemand` parsed the document again. That adds 2.5–5 ms to every sheet.
+- **Scans of committed files on every call.** `settledReportDays` walked every settled day's rows per call; `activeOverrides` (about 10 calls per sheet), `tradingDaysSince` (a day-by-day walk) and `nyDate` (500 bars) recomputed the same answers.
+
+Fix: the sheet's window is kept per isolate for 60 s, and the shared document for its on-demand day lookups for 30 s. Only resolved values are kept, keyed by the cache, and the calendar's reads are unchanged. Committed-file answers are indexed or memoized, and the answers are pinned equal to the old scans. Result: 7.9–8.1 ms mean with Nasdaq down (18–19 of 150 over 10 ms), 8.2 ms with Nasdaq up. The first sheet on a fresh isolate is still 35–65 ms (V8 compiling the code it runs for the first time). If production still 1102s at 3 at a time, that first-request cost is the next lead.
