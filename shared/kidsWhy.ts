@@ -1,10 +1,10 @@
-import { cmp } from "./clock";
 // "Why did it move?" — a pure, honest explainer for kids. Given a company's day or week move plus the
 // context we already fetch (its report card, the whole market = SPY, its group = an equal-weight sector
 // ETF, a dividend cut-off day, and how big its normal moves are), it ranks the CLUES in kid words. It
 // never invents news: every cause comes from a number we have, and when the numbers don't explain a big
 // move it says "we're not sure". Reviewed by both curriculum experts (moon-club docs/CURRICULUM.md).
 // Mirrored in Swift (MoonClubCore Why.swift) and pinned by the `why` vectors.
+import { cmp } from "./clock";
 
 export type WhyRange = "1d" | "5d";
 export interface WhyInput {

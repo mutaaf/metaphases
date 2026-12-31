@@ -1,7 +1,7 @@
-import { cmp } from "./clock";
 // 0016: a watchlist shared as a link (/w?s=AAPL,MSFT,…). The client and the worker both read the list through
 // `parseWatchShare`, so the page and its unfurl always agree on which companies are in it. No accounts: the list
 // lives only in the URL.
+import { cmp } from "./clock";
 
 /** The most symbols a shared list carries (the ticket's cap; the unfurl reads one cached feed call per symbol). */
 export const WATCH_SHARE_MAX = 40;
