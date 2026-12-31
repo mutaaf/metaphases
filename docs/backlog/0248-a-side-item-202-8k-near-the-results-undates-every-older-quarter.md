@@ -1,12 +1,12 @@
 ---
 id: 0248
 title: A second item 2.02 8-K near a company's results (a pre-release, a deal note) undates that quarter and every older one, so 14+ S&P 500 sheets lose 1–4 report days and their moves
-status: in-progress
+status: shipped
 priority: P1
 size: M
 lens: data-quality
 created: 2026-12-31
-pr:
+pr: 495
 by: critic
 ---
 
