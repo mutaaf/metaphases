@@ -188,7 +188,9 @@ describe("0206 bounce 1: dateQuarters aligns by order, never by the feed's perio
     expect(dates(dateQuarters("TSLA", xyRows(2), { ...src(ts), habit: "amc" as const }, TODAY, { next: { date: "2027-01-27", quarter: 4, year: 2026 } }))).toEqual(["2026-10-21", "2026-07-22"]);
     const nk = F("NKE", [["2026-12-17", 975], ["2026-10-01", 975], ["2026-06-30", 975], ["2026-06-23", 984], ["2026-03-31", 975]]);
     const nRows = ["2026-11-30", "2026-08-31", "2026-05-31", "2026-02-28"].map((period, i) => ({ period, quarter: [2, 1, 4, 3][i], year: i < 2 ? 2027 : 2026, actual: 0.5 }));
-    expect(dates(dateQuarters("NKE", nRows, src(nk), TODAY, { last: { date: "2026-12-17", quarter: 2, year: 2027 } }))).toEqual(["2026-12-17", "2026-10-01", null, null]);
+    // 0248: Nike's Jun 23 / Jun 30 pair (a fourth quarter, both a fair step from Oct 1 and Mar 31, 9 minutes apart) stays
+    // undated, but no longer stops the chain: Mar 31, a quarter before both, dates the quarter after it.
+    expect(dates(dateQuarters("NKE", nRows, src(nk), TODAY, { last: { date: "2026-12-17", quarter: 2, year: 2027 } }))).toEqual(["2026-12-17", "2026-10-01", null, "2026-03-31"]);
   });
   it("a feed that skips a quarter stops the chain there; an 8-K before 9:30 ET is before the open, at or after 4 p.m. after the close", () => {
     const f = F("XYZ", [["2026-10-22", 380], ["2026-07-23", 1000], ["2026-04-22", 700]]);

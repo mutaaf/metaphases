@@ -95,10 +95,12 @@ const FEEDS: Record<string, any[]> = {
   ROIV: ROIV_FEED,
   COR: [q("2026-09-30", 4, 2026, 4.2), q("2026-06-30", 3, 2026, 4.1), q("2026-03-31", 2, 2026, 4.4), q("2025-12-31", 1, 2026, 4.0)],
   RKT: [q("2026-09-30", 3, 2026, 0.1), q("2026-06-30", 2, 2026, 0.07), q("2026-03-31", 1, 2026, 0.08), q("2025-12-31", 4, 2025, 0.04)],
+  HOOD: [q("2026-09-30", 3, 2026, 0.6), q("2026-06-30", 2, 2026, 0.42), q("2026-03-31", 1, 2026, 0.37), q("2025-12-31", 4, 2025, 0.3)],
 };
 const CAL = [
   { symbol: "COR", date: "2027-02-02", hour: "bmo", quarter: 1, year: 2027, epsEstimate: 4.5, epsActual: null, revenueEstimate: 8e10, revenueActual: null },
   { symbol: "RKT", date: "2027-02-24", hour: "amc", quarter: 4, year: 2026, epsEstimate: 0.1, epsActual: null, revenueEstimate: 2e9, revenueActual: null },
+  { symbol: "HOOD", date: "2027-02-10", hour: "amc", quarter: 4, year: 2026, epsEstimate: 0.5, epsActual: null, revenueEstimate: 1e9, revenueActual: null },
 ];
 let env: any, waits: Promise<unknown>[] = [];
 const ctx = { waitUntil: (p: Promise<unknown>) => { waits.push(p); }, passThroughOnException() {} } as any;
@@ -133,16 +135,22 @@ const get = async (path: string) => {
   await Promise.all(waits); waits = [];
   return r.json() as Promise<any>;
 };
-describe("0244 bounce 1: the undated note names the two filings (COR, RKT)", () => {
-  it("COR: every row undated, and the note says why", async () => {
+describe("0244 bounce 1 → 0248: a close pair is settled where the filings can, and named where they can't", () => {
+  it("0248 COR: the 06:37 results beat the agent's 07:48 deal 8-K; all four rows dated with moves, no note", async () => {
     const t = await get("/api/ticker/COR");
-    expect(t.history.every((h: any) => h.date.length !== 10 && h.move === null)).toBe(true);
-    expect(t.warnings.join(" ")).toMatch(/We have two possible report days 14 days apart \(Oct 21 and Nov 4\) and can't tell which one was the report\./);
+    expect(t.history.map((h: any) => h.date)).toEqual(["2026-11-04", "2026-08-05", "2026-05-06", "2026-02-04"]);
+    expect(t.history.every((h: any) => typeof h.move === "number")).toBe(true);
+    expect(t.warnings.join(" ")).not.toMatch(/Report dates? for .* unavailable|two possible report days/);
   });
-  it("RKT: three rows dated, the fourth's note names Feb 3 and Feb 26", async () => {
+  it("0248 RKT: Feb 26 at Rocket's 5:22 p.m. habit, not Feb 3's 4:37; four rows dated", async () => {
     const t = await get("/api/ticker/RKT");
-    expect(t.history.slice(0, 3).map((h: any) => h.date)).toEqual(["2026-10-29", "2026-08-06", "2026-05-07"]);
-    expect(t.warnings.join(" ")).toMatch(/Report date for Q4 unavailable — its move skipped\. We have two possible report days 23 days apart \(Feb 3 and Feb 26\)/);
+    expect(t.history.map((h: any) => h.date)).toEqual(["2026-10-29", "2026-08-06", "2026-05-07", "2026-02-26"]);
+    expect(t.warnings.join(" ")).not.toMatch(/two possible report days/);
+  });
+  it("HOOD: Jan 30 and Feb 10 (same minute, a fourth quarter): that row stays undated and the note names the pair", async () => {
+    const t = await get("/api/ticker/HOOD");
+    expect(t.history.slice(0, 3).map((h: any) => h.date)).toEqual(["2026-10-27", "2026-07-29", "2026-04-28"]);
+    expect(t.warnings.join(" ")).toMatch(/Report date for Q4 unavailable — its move skipped\. We have two possible report days 11 days apart \(Jan 30 and Feb 10\)/);
   });
 });
 

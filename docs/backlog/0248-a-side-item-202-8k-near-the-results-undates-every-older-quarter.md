@@ -1,12 +1,12 @@
 ---
 id: 0248
 title: A second item 2.02 8-K near a company's results (a pre-release, a deal note) undates that quarter and every older one, so 14+ S&P 500 sheets lose 1–4 report days and their moves
-status: ready
+status: shipped
 priority: P1
 size: M
 lens: data-quality
 created: 2026-12-31
-pr:
+pr: 495
 by: critic
 ---
 
@@ -46,3 +46,10 @@ Unit tests in `tests/unit/` on `dateQuarters` with COR's, EOG's and MCHP's commi
 
 ## Out of scope
 The Nasdaq outage (0233), AMCR's undated rows if their cause turns out to be something other than a close pair (note it in the PR), and foreign filers.
+
+## Builder notes (2026-12-31)
+- `dateQuarters` (shared/pastDates.ts) now walks clusters of known days (at most `CLOSE_PAIR_MAX_GAP` = 45 days apart) instead of stopping at the first day with a close neighbour. A pair is settled by `settlePair` only when at least one piece of evidence votes and none disagree: the step from the newer dated report (range, or "about 91 days" when the candidate isn't a fiscal fourth quarter), the step to the next older unambiguous day, and the acceptance minute against the company's habit (median of its unambiguous and dated days, ±6 min, loser 10+ min off). The calendar's next report (maybe projected) only votes by range. A pair nothing settles leaves only that quarter undated; older quarters are still dated when the pair is at most 31 days apart and every day of the next cluster sits a quarter after both of its days. Review: a settled pair must be at most 40 days apart, and its loser must not read as the next quarter's report, or the chain stops (a wider pair could be two late reports).
+- The undated note names the pair with `undatedPair` (the pair may now sit between dated rows).
+- With the committed `report-dates.json` and a calendar-shaped feed: COR 4/4, EOG 3/4 (Aug 4, not Jul 9; Feb's 8-K is past the six kept), EQT/FANG/OXY 3/4, ES/REGN/CCI/HON/RKT/HPQ/MCHP 4/4, HOOD 3/4 (Jan 30/Feb 10, same minute, a fourth quarter: named). Across the whole file, 156 rows gain a date and no row that was dated changes or loses its date (after the review tightening).
+- AMCR has no close pair (Nov 4, Aug 12, May 6, Feb 3, all spaced); its undated rows have another cause (an offset fiscal year: periods to June). Out of scope, as the ticket says.
+- On production today Nasdaq's past dates are answering again (COR and EOG read four Nasdaq-dated rows), so this path is the fallback; the unit and worker tests pin it with Nasdaq down.

@@ -311,23 +311,168 @@ export function dateQuarters(sym: string, rows: FeedQuarter[], src: Sources, tod
       if (lag < OFFSET_YEAR_FOLLOWS.lag.min || lag > OFFSET_YEAR_FOLLOWS.lag.max || dayNum(nd) - dayNum(p) < OFFSET_YEAR_FOLLOWS.outAfter) return out;
     }
   }
-  // A day with a neighbour closer than a quarter is ambiguous (which of the two was the results?).
-  const lone = (j: number) => (j === 0 || dayNum(days[j - 1].date) - dayNum(days[j].date) >= REPORT_STEP.min) && (j === days.length - 1 || dayNum(days[j].date) - dayNum(days[j + 1].date) >= REPORT_STEP.min);
+  // The calendar's own report (or our settled day) pins the newest quarter's day, even beside a side filing (COR's Nov 4).
+  const pinned = !!anchor && sameReport(anchor, rows[0]);
+  // Unpinned, a day newer than the first one and closer than a quarter leaves it ambiguous (which was the results?).
+  if (!pinned && k > 0 && dayNum(days[k - 1].date) - dayNum(days[k].date) < REPORT_STEP.min) return out;
+  // 0248: the known days from the first one on, as clusters (days at most CLOSE_PAIR_MAX_GAP apart: a results release and
+  // its side filing): one cluster per feed quarter. Days between clusters must still be a quarter apart (checked below).
+  const clusters: number[][] = [];
+  for (let j = k; j < days.length; j++) {
+    const c = clusters[clusters.length - 1];
+    if (c && dayNum(days[c[c.length - 1]].date) - dayNum(days[j].date) <= CLOSE_PAIR_MAX_GAP) c.push(j);
+    else clusters.push([j]);
+  }
+  const minute = filedMinutes(sym, src);
+  // Habit samples: the minutes of every unambiguous day (a cluster of one in the whole list) and of each day dated so far.
+  const loneAll = days.filter((d, j) => (j === 0 || dayNum(days[j - 1].date) - dayNum(d.date) >= REPORT_STEP.min) && (j === days.length - 1 || dayNum(d.date) - dayNum(days[j + 1].date) >= REPORT_STEP.min));
+  let prev: number | null = null; // the previous quarter's day (an index into `days`), when it was dated
   for (let i = 0; i < rows.length; i++) {
-    const j = k + i;
-    if (j >= days.length || !lone(j)) break;
+    const c = clusters[i];
+    if (!c || c.length > 2) break;
     if (i > 0) {
-      const step = dayNum(days[j - 1].date) - dayNum(days[j].date);
-      if (step < REPORT_STEP.min || step > stepMax(num(rows[i - 1].quarter))) break;
       const pa = String(rows[i - 1].period ?? "").slice(0, 10), pb = String(rows[i].period ?? "").slice(0, 10);
       if (!ISO.test(pa) || !ISO.test(pb)) break;
       const fstep = dayNum(pa) - dayNum(pb);
       if (fstep < FEED_STEP.min || fstep > FEED_STEP.max) break;
+      // Every day of this cluster at least REPORT_STEP.min after the previous quarter's day (after an undated pair, after
+      // both of its days), and some step within its max: a day closer than that is ambiguous, and the chain stops.
+      const max = stepMax(num(rows[i - 1].quarter));
+      const before = prev != null ? [prev] : clusters[i - 1];
+      const steps = c.flatMap((j) => before.map((p) => dayNum(days[p].date) - dayNum(days[j].date)));
+      if (steps.some((s) => s < REPORT_STEP.min) || !steps.some((s) => s <= max)) break;
     }
-    const d = days[j];
-    out[i] = { ...d };
+    let pick: number | null;
+    if (c.length === 1) pick = c[0];
+    else if (i === 0 && pinned) pick = k;
+    else {
+      // Review: the calendar's next report may be a projection, so its step only votes by range, never by "about 91 days".
+      const newer = i === 0 ? (next ? { date: String(next.date), q: num(next.quarter), rangeOnly: true } : null) : prev != null ? { date: days[prev].date, q: num(rows[i - 1].quarter) } : null;
+      const olderC = clusters[i + 1];
+      const older = olderC?.length === 1 ? days[olderC[0]].date : null;
+      const sampleDays = new Set([...loneAll, ...out.filter((x): x is PastDate => !!x)].map((d) => d.date));
+      const samples = [...sampleDays].map((d) => minute.get(d)).filter((m): m is number => typeof m === "number");
+      pick = settlePair([c[0], c[1]].map((j) => ({ date: days[j].date, min: minute.get(days[j].date) })) as [PairDay, PairDay], num(rows[i].quarter), newer, older, habitMinute(samples));
+      pick = pick == null ? null : c[pick];
+      // Review: unpinned, the first quarter's checks (the step from the report that's out, its period) were made on the
+      // later day: an earlier pick is left undated rather than re-checked.
+      if (i === 0 && pick !== k) pick = null;
+    }
+    if (c.length === 2) {
+      const gap = dayNum(days[c[0]].date) - dayNum(days[c[1]].date);
+      // Review (two late reports?): REPORT_STEP.min already says two reports never sit this close, but going on past a
+      // pair is only safe while it has a side filing's shape. Settled: at most SETTLED_PAIR_MAX_GAP apart, and the loser
+      // must not read as the next quarter's report (nearer a quarter to the next cluster than the winner). Unsettled: at
+      // most UNSETTLED_PAIR_MAX_GAP apart; anything wider stops the chain, as before 0248.
+      if (pick == null && gap > UNSETTLED_PAIR_MAX_GAP) break;
+      if (pick != null) {
+        if (gap > SETTLED_PAIR_MAX_GAP) break;
+        const loser = c[0] === pick ? c[1] : c[0];
+        const nxt = clusters[i + 1];
+        const dev = (j: number) => Math.min(...(nxt ?? []).map((n) => Math.abs(dayNum(days[j].date) - dayNum(days[n].date) - QUARTER_DAYS)));
+        // Only against a lone next day: beside a next pair, the side filings line up with each other (EOG's Oct 8 and Jul 9).
+        if (nxt?.length === 1 && dayNum(days[loser].date) - dayNum(days[nxt[0]].date) >= REPORT_STEP.min && dev(loser) < dev(pick)) break;
+      }
+    }
+    if (pick == null) { prev = null; continue; }
+    // The next quarter's days must be a quarter older than this one too (a lone day 50 days from the next is ambiguous).
+    if ((clusters[i + 1] ?? []).some((j) => dayNum(days[pick!].date) - dayNum(days[j].date) < REPORT_STEP.min)) break;
+    if (i > 0 && prev != null) {
+      const step = dayNum(days[prev].date) - dayNum(days[pick].date);
+      if (step < REPORT_STEP.min || step > stepMax(num(rows[i - 1].quarter))) break;
+    }
+    out[i] = { ...days[pick] };
+    prev = pick;
   }
   return out;
+}
+
+/** 0248: two results 8-Ks at most this far apart are a results release and a side filing (those sit 7–38 days apart: EQT's
+ *  operations update, HON's December 2.02); further apart (but under REPORT_STEP.min) they could be two reports, and the
+ *  chain stops there. */
+export const CLOSE_PAIR_MAX_GAP = 45;
+/** Review: the widest pair settled and gone past (the widest side filing seen: HON's Dec 22 before Jan 29, 38 days). */
+export const SETTLED_PAIR_MAX_GAP = 40;
+/** Review: the widest pair left undated that older quarters are still dated past (wider ones could be two late reports). */
+export const UNSETTLED_PAIR_MAX_GAP = 31;
+/** 0248: a step this close to a quarter (91 days) beside one at least QUARTER_GAP further off settles a pair, but only
+ *  when the candidate isn't a fiscal fourth quarter: a year-end report comes late, so the step from it to the first
+ *  quarter is short and the step into it long (CCI's Jan 12 2.02 is 100 days before Apr 22, its Feb 4 results 77). */
+export const QUARTER_NEAR = 10;
+export const QUARTER_GAP = 12;
+/** 0248: an acceptance minute within MINUTE_NEAR of the company's habit, beside one more than MINUTE_NEAR + MINUTE_GAP
+ *  off it, settles a pair (COR's 06:37 results vs its agent's 07:48 deal 8-K; EQT's 4:31 p.m. vs a 4:15 update). */
+export const MINUTE_NEAR = 6;
+export const MINUTE_GAP = 3;
+const QUARTER_DAYS = 91;
+
+interface PairDay { date: string; min?: number }
+
+/** Acceptance minutes of untagged results 8-Ks (a "bmo"/"eve" tag's minute isn't the release's), by day. */
+function filedMinutes(sym: string, src: Sources): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const f of src.filed?.dates?.[sym] ?? []) if (Array.isArray(f) && f[3] == null && typeof f[2] === "number" && typeof f[0] === "string") m.set(f[0], f[2]);
+  return m;
+}
+
+/** The company's usual acceptance minute: the median of `samples` (one per day), when more than half of them sit within
+ *  MINUTE_NEAR of it (review: one odd minute, ASTS's 4:49 p.m. beside three 4:38s, mustn't void the habit). */
+function habitMinute(samples: number[]): number | undefined {
+  if (!samples.length) return undefined;
+  const s = [...samples].sort((a, b) => a - b);
+  const h = s[Math.floor(s.length / 2)];
+  return s.filter((x) => Math.abs(x - h) <= MINUTE_NEAR).length * 2 > s.length ? h : undefined;
+}
+
+/**
+ * 0248: which of a close pair ([later, earlier]) is the results: 0, 1 or null. Each piece of evidence votes: the step from
+ * the newer dated report (or the report that's out) and to the next older unambiguous day (only one in REPORT_STEP's
+ * range; or, for a candidate that isn't a fiscal fourth quarter, one about a quarter beside one well off it), and the
+ * acceptance minute against the company's habit. Settled only when at least one votes and none disagree: never a guess.
+ */
+function settlePair(pair: [PairDay, PairDay], q: number | null, newer: { date: string; q: number | null; rangeOnly?: boolean } | null, older: string | null, habit: number | undefined): 0 | 1 | null {
+  const votes = new Set<0 | 1>();
+  const byStep = (steps: [number, number], max: number, rangeOnly = false) => {
+    const inRange = steps.map((s) => s >= REPORT_STEP.min && s <= max);
+    if (inRange[0] !== inRange[1]) return votes.add(inRange[0] ? 0 : 1);
+    if (!inRange[0] || rangeOnly || q == null || q === 4) return;
+    const dev = steps.map((s) => Math.abs(s - QUARTER_DAYS));
+    for (const x of [0, 1] as const) if (dev[x] <= QUARTER_NEAR && dev[1 - x] >= dev[x] + QUARTER_GAP) votes.add(x);
+  };
+  if (newer && ISO.test(newer.date)) byStep([dayNum(newer.date) - dayNum(pair[0].date), dayNum(newer.date) - dayNum(pair[1].date)], stepMax(newer.q), newer.rangeOnly);
+  if (older) byStep([dayNum(pair[0].date) - dayNum(older), dayNum(pair[1].date) - dayNum(older)], stepMax(q));
+  if (habit != null && pair.every((d) => typeof d.min === "number")) {
+    const off = pair.map((d) => Math.abs(d.min! - habit));
+    for (const x of [0, 1] as const) if (off[x] <= MINUTE_NEAR && off[1 - x] > MINUTE_NEAR + MINUTE_GAP) votes.add(x);
+  }
+  return votes.size === 1 ? [...votes][0] : null;
+}
+
+/**
+ * 0248: the close pair ([older, newer]) that leaves a quarter undated now that the chain goes on past it: the newest pair
+ * of known days closer than a quarter (REPORT_STEP.min), neither of them a dated row's day, and older than the newest dated row
+ * (a side filing beside the report that's out isn't a history row's cause). With nothing dated, `closeFilings`' pair.
+ */
+export function undatedPair(sym: string, src: Sources, today: string, datedDays: string[], newestUndated = false): [string, string] | null {
+  if (!datedDays.length) return closeFilings(sym, src, today);
+  const newest = [...datedDays].sort().at(-1)!;
+  const isDated = (d: string) => datedDays.some((x) => Math.abs(dayNum(x) - dayNum(d)) <= SAME_REPORT_DAYS);
+  // Review: with the newest row undated, its pair sits after every dated row: the first pair a quarter or more after the
+  // newest dated day (never one beside the report that's out, which is no history row).
+  if (newestUndated) {
+    const after = knownReportDays(sym, src, today).filter((d) => dayNum(d.date) - dayNum(newest) >= REPORT_STEP.min).reverse();
+    for (let j = 0; j + 1 < after.length; j++) {
+      const a = after[j].date, b = after[j + 1].date;
+      if (dayNum(b) - dayNum(a) < REPORT_STEP.min) return [a, b];
+      break; // only the day right after the newest dated row's quarter and its neighbour
+    }
+  }
+  const days = knownReportDays(sym, src, today).filter((d) => d.date < newest);
+  for (let j = 0; j + 1 < days.length; j++) {
+    const a = days[j].date, b = days[j + 1].date;
+    if (dayNum(a) - dayNum(b) < REPORT_STEP.min && !isDated(a) && !isDated(b)) return [b, a];
+  }
+  return null;
 }
 
 /**
