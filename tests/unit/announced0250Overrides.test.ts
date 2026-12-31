@@ -85,4 +85,21 @@ describe("0250 through the worker", () => {
     expect(r.next).toMatchObject({ date: "2027-01-14", session: "bmo", confirmed: FILE.TSM.source, call: "1:00 a.m. ET" });
     expect(r.next.projected).toBeUndefined();
   });
+
+  it("/t/TSM unfurls as Thu, Jan 14 before the open, never 'not yet confirmed' or Jan 13", async () => {
+    vi.stubGlobal("HTMLRewriter", class {
+      hs: [string, any][] = [];
+      on(sel: string, h: any) { this.hs.push([sel, h]); return this; }
+      transform(res: Response) {
+        const out: Record<string, string> = {};
+        for (const [sel, h] of this.hs) h.element?.({ setInnerContent: (v: string) => { out[sel] = v; }, setAttribute: (_a: string, v: string) => { out[sel] = v; }, getAttribute: (a: string) => (sel.includes("og:title") && a === "property" ? "og:title" : null), append: (v: string) => { out[sel] = v; } });
+        return new Response(JSON.stringify(out), { status: res.status, headers: res.headers });
+      }
+    });
+    const r = await worker.fetch(new Request("https://mutaafaziz.com/metaphases/t/TSM", { headers: { "user-agent": "Twitterbot/1.0" } }), env, ctx);
+    await Promise.all(pending); pending = [];
+    const out = (await r.json()) as Record<string, string>;
+    expect(out['meta[property="og:title"], meta[name="twitter:title"]']).toMatch(/^TSM reports Thu, Jan 14 before the open/);
+    expect(JSON.stringify(out)).not.toMatch(/not yet confirmed|unconfirmed|Jan 13/i);
+  });
 });
