@@ -1,6 +1,7 @@
 // Plain-English helpers for the Everyday lens: what a company does, when it reports, how the market feels.
 // Pure and deterministic (unit-tested) — no AI spend, no network.
 import type { Session } from "./types";
+import { fmtDay } from "./clock";
 
 const parse = (s: string) => { const [y, m, d] = s.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d, 12)); };
 const daysBetween = (a: string, b: string) => Math.round((parse(b).getTime() - parse(a).getTime()) / 86400000);
@@ -124,7 +125,7 @@ const SESSION_WORDS: Record<Session, string> = { bmo: "before the market opens",
 /** The day alone: "today", "tomorrow", "Thursday", "on Nov 17". */
 export function dayPlain(date: string, today: string): string {
   const n = daysBetween(today, date);
-  return n === 0 ? "today" : n === 1 ? "tomorrow" : n > 1 && n < 7 ? parse(date).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" }) : `on ${parse(date).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}`;
+  return n === 0 ? "today" : n === 1 ? "tomorrow" : n > 1 && n < 7 ? fmtDay(date, { weekday: "long" }) : `on ${fmtDay(date, { month: "short", day: true })}`;
 }
 
 /** "tomorrow after the market closes", "Thursday before the market opens", "on Nov 17 …". */

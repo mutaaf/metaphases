@@ -1,3 +1,4 @@
+import { cmp } from "./clock";
 // "Why did it move?" — a pure, honest explainer for kids. Given a company's day or week move plus the
 // context we already fetch (its report card, the whole market = SPY, its group = an equal-weight sector
 // ETF, a dividend cut-off day, and how big its normal moves are), it ranks the CLUES in kid words. It
@@ -207,9 +208,9 @@ export function buildWhyInput(a: {
   const from = n > k ? st!.d[n - 1 - k] : null; // the close before the window
   const last = n ? st!.d[n - 1] : null;
   const report = from && last
-    ? a.reports.filter((r) => reportInWindow(r.date, r.hour ?? "", from, last)).sort((x, y) => y.date.localeCompare(x.date))[0] ?? null
+    ? a.reports.filter((r) => reportInWindow(r.date, r.hour ?? "", from, last)).sort((x, y) => cmp(y.date, x.date))[0] ?? null
     : null;
-  const div = from && last ? a.dividends.filter((d) => d.date > from && d.date <= last).sort((x, y) => y.date.localeCompare(x.date))[0] ?? null : null;
+  const div = from && last ? a.dividends.filter((d) => d.date > from && d.date <= last).sort((x, y) => cmp(y.date, x.date))[0] ?? null : null;
   const di = div && st ? st.d.indexOf(div.date) : -1;
   const prev = di > 0 && st ? st.c[di - 1] : null;
   const g = groupFor(a.s);

@@ -9,6 +9,7 @@
 // An EDGAR date never overrides a tier-1 date for the same quarter: it's only read when tier 1 has nothing there.
 import type { SettledDaysFile } from "./settledDays";
 import type { SettledSessions } from "./settledSessions";
+import { cmp } from "./clock";
 
 /**
  * One results 8-K: [New York day, accession number, minutes past New York midnight of its acceptance]. 0210: an 8-K
@@ -75,7 +76,7 @@ export function settledReportDays(sym: string, src: Sources, today: string): str
     if (rows?.some((r) => r.s === sym && (r.eA != null || r.rA != null))) add(day);
   }
   for (const d of src.extra ?? []) add(d);
-  return out.sort((a, b) => b.localeCompare(a));
+  return out.sort((a, b) => cmp(b, a));
 }
 
 /** Feed quarter-ends one quarter apart (the feed skipping a quarter breaks an order join). */
@@ -111,7 +112,7 @@ export function knownReportDays(sym: string, src: Sources, today: string): Known
     if (out.some((k) => k.date === f[0])) continue;
     out.push({ date: f[0], from: "edgar", ...pre(f) });
   }
-  return dropSideFilings(out.sort((a, b) => b.date.localeCompare(a.date)), src.habit);
+  return dropSideFilings(out.sort((a, b) => cmp(b.date, a.date)), src.habit);
 }
 
 /** 0211: a side 2.02 (Tesla's deliveries, AbbVie's IPR&D charges) sits at least this long before the results it precedes.

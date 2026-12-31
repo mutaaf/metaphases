@@ -5,6 +5,7 @@
 // which the rule needs before an evening 8-K settles "after the close" (HP: evening 8-K, next-morning call).
 import { CALL, callSession } from "./dateOverrides";
 import { LATE_ACCEPT_MIN, entrySession, etClock, filingSession, type SettledSession } from "./settledSessions";
+import { cmp } from "./clock";
 
 /** How many recent results 8-Ks a habit reads (the 0127 rule: the last four quarters). */
 export const HABIT_FILINGS = 4;
@@ -67,7 +68,7 @@ export function resultsFilings(submissions: any, today: string, n: number = HABI
     const filed = String(r.filingDate?.[i] ?? ""), reportDate = String(r.reportDate?.[i] ?? "");
     byDay.set(day, { filing: String(r.accessionNumber[i]), accepted, day, min, primaryDocument: String(r.primaryDocument?.[i] ?? ""), ...(/^\d{4}-\d{2}-\d{2}$/.test(filed) ? { filed } : {}), ...(/^\d{4}-\d{2}-\d{2}$/.test(reportDate) ? { reportDate } : {}), ...(agreement ? { agreement: true as const } : {}) });
   }
-  return [...byDay.values()].sort((a, b) => b.day.localeCompare(a.day)).slice(0, n);
+  return [...byDay.values()].sort((a, b) => cmp(b.day, a.day)).slice(0, n);
 }
 
 /**
@@ -84,7 +85,7 @@ export function resultsFilingsAcross(subs: { cik: number; submissions: any }[], 
       if (!have || f.accepted < have.accepted) byDay.set(f.day, { ...f, cik });
     }
   }
-  return [...byDay.values()].sort((a, b) => b.day.localeCompare(a.day)).slice(0, n);
+  return [...byDay.values()].sort((a, b) => cmp(b.day, a.day)).slice(0, n);
 }
 
 /**

@@ -4,11 +4,12 @@
 import type { EarningsEvent, Session } from "./types";
 import { eventProjected } from "./projected";
 import { phaseGlyph, xml } from "./depth";
+import { fmtDay } from "./clock";
 export { isRealDay, SHARE_DAY } from "./dayPath";
 
 /** "Thursday, December 10" for a YYYY-MM-DD day (UTC noon, so it's the same day in every time zone); the year is added
  *  when it isn't `today`'s ("Tuesday, January 12, 2027"). */
-export const dayLabel = (day: string, today?: string) => new Date(day + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", ...(today && today.slice(0, 4) !== day.slice(0, 4) ? { year: "numeric" } : {}), timeZone: "UTC" });
+export const dayLabel = (day: string, today?: string) => fmtDay(day, { weekday: "long", month: "long", day: true, year: !!today && today.slice(0, 4) !== day.slice(0, 4) });
 
 /** Days back / ahead a day card is drawn for. The feed's history reaches back about a month, so an older day would read
  *  as "quiet" when it wasn't; and every card costs a calendar read and a render, so far-off dates get the site card. */

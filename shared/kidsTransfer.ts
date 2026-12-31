@@ -6,6 +6,7 @@
 // step by the `transfer` vectors in `npm run export:kids`.
 import type { Guess, PiggyHolding } from "./kids";
 import { encodeLeague, type LeaguePlayer } from "./kidsWeek";
+import { cmp } from "./clock";
 
 export const TRANSFER_PREFIX = "MOONP1-";
 const B32 = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
@@ -41,7 +42,7 @@ const res = (o?: "right" | "wrong") => (o === "right" ? "r" : o === "wrong" ? "w
 
 /** The compact payload (arrays and one-letter values): the format both sides read. */
 export function transferPayload(st: TransferState) {
-  const guesses = [...st.guesses].sort((a, b) => b.d.localeCompare(a.d) || a.s.localeCompare(b.s)).slice(0, MAX_GUESSES);
+  const guesses = [...st.guesses].sort((a, b) => cmp(b.d, a.d) || cmp(a.s, b.s)).slice(0, MAX_GUESSES);
   return {
     v: 1,
     l: st.lessons.map((id) => [id, st.lessonDates[id] ?? ""]),
@@ -54,7 +55,7 @@ export function transferPayload(st: TransferState) {
     p: st.piggy && {
       st: st.piggy.started,
       h: st.piggy.holdings.map((h) => [h.s, h.coins, h.shares, h.start]),
-      hi: Object.entries(st.piggy.history).sort(([a], [b]) => a.localeCompare(b)).slice(-MAX_HISTORY),
+      hi: Object.entries(st.piggy.history).sort(([a], [b]) => cmp(a, b)).slice(-MAX_HISTORY),
     },
   };
 }

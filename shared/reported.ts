@@ -2,6 +2,7 @@ import { currencyName, epsIn } from "./currency";
 import { epsVerdict, vsExpected } from "./compare";
 import { tradingDaysSince } from "./pending";
 import type { Reaction, TickerResponse } from "./types";
+import { fmtDay } from "./clock";
 
 /**
  * 0039: once a company has reported, the sheet, The Read and the share card say so the same day.
@@ -193,8 +194,8 @@ export const surpriseCell = (s: number | null | undefined) => (s == null ? "—"
 export const surprisePct = (est: number | null, act: number | null) => (est != null && act != null && est !== 0 ? ((act - est) / Math.abs(est)) * 100 : null);
 
 const WHEN: Record<string, string> = { bmo: "before the opening bell", amc: "after the close", dmh: "during market hours", "": "" };
-const shortDay = (d: string) => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
-const longDay = (d: string) => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric", timeZone: "UTC" });
+const shortDay = (d: string) => fmtDay(d, { weekday: "short", month: "short", day: true });
+const longDay = (d: string) => fmtDay(d, { weekday: "long", month: "short", day: true });
 const onDay = (d: string, today: string) => (d === today ? `today (${longDay(d)})` : `on ${longDay(d)}`);
 
 /** The Read's opening line for a just-reported quarter, in the past tense. `fmt` formats an EPS in its currency. */

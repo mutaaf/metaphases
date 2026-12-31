@@ -7,6 +7,7 @@
 //      cached document, refreshed a few symbols per request, and merged in when the range feed lacks them.
 import type { EarningsEvent, Session } from "./types";
 import { SHARE_CLASS, shareEps } from "./shareClass";
+import { cmp } from "./clock";
 
 export interface UniverseEntry { n: string; mc: number; c?: string; ec?: string; logo?: string }
 export type Universe = Record<string, UniverseEntry>;
@@ -86,7 +87,7 @@ export function refreshEntry(prev: SuppEntry | undefined, fresh: EarningsEvent[]
   const dates = new Set(fresh.map((r) => r.d));
   const kept = (prev?.rows ?? []).filter((r) => r.d < today && r.d >= cut && !dates.has(r.d));
   // `kept` comes from `prev`, so it's only in the new unit when `prev` was (dropUnscaled removes the rest).
-  return { at: now - Math.floor(jitter * 3600 * 1000), rows: [...kept, ...fresh].sort((a, b) => a.d.localeCompare(b.d)), u: 1, f: now };
+  return { at: now - Math.floor(jitter * 3600 * 1000), rows: [...kept, ...fresh].sort((a, b) => cmp(a.d, b.d)), u: 1, f: now };
 }
 
 /** A cached doc without entries written before 0046's share-class scaling, so they are fetched again first. */
@@ -171,7 +172,7 @@ export function mergeShared(today: string, ...docs: SuppDoc[]): SuppDoc {
     const [win, lose] = fetchedAt(e) >= fetchedAt(prev) ? [e, prev] : [prev, e];
     const dates = new Set(win.rows.map((r) => r.d));
     const past = lose.rows.filter((r) => r.d < today && !dates.has(r.d));
-    out[s] = past.length ? { ...win, rows: [...past, ...win.rows].sort((a, b) => a.d.localeCompare(b.d)) } : win;
+    out[s] = past.length ? { ...win, rows: [...past, ...win.rows].sort((a, b) => cmp(a.d, b.d)) } : win;
   }
   return out;
 }

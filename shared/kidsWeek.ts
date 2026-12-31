@@ -3,6 +3,7 @@
 // only small counts and one percent; a league code carries only company, date and pick — never a
 // name, free text or a price.
 import { KID_COMPANIES, LEVELS, type Guess, type Pick } from "./kids";
+import { cmp } from "./clock";
 
 // ── Weekly recap ────────────────────────────────────────────────────────────────────────────
 const parse = (s: string) => { const [y, m, d] = s.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d, 12)); };
@@ -50,7 +51,7 @@ export function buildRecap(st: RecapInput, today: string): Recap | null {
   const lessons = Object.values(st.lessonDates ?? {}).filter(inWeek).length;
   let piggyPct: number | null = null;
   if (st.piggy) {
-    const h = Object.entries(st.piggy.history).filter(([d]) => d <= w.to).sort(([a], [b]) => a.localeCompare(b));
+    const h = Object.entries(st.piggy.history).filter(([d]) => d <= w.to).sort(([a], [b]) => cmp(a, b));
     const before = h.filter(([d]) => d <= w.from);
     const start = before.length ? before[before.length - 1] : h[0];
     const end = h[h.length - 1];
@@ -126,7 +127,7 @@ function checksum(body: string): string {
 
 /** "MOON-1A2B-…": version, player, 4 characters per guess, checksum. Grouped for reading aloud. */
 export function encodeLeague(p: LeaguePlayer): string {
-  const sorted = [...p.guesses].sort((a, b) => b.d.localeCompare(a.d));
+  const sorted = [...p.guesses].sort((a, b) => cmp(b.d, a.d));
   let body = VERSION + B32[p.emoji & 7];
   let n = 0;
   for (const g of sorted) {
@@ -174,5 +175,5 @@ export function leagueRows(players: LeaguePlayer[], limit = 10): LeagueRow[] {
       map.get(key)!.picks[i] = g;
     }
   });
-  return [...map.values()].sort((a, b) => b.d.localeCompare(a.d) || a.s.localeCompare(b.s)).slice(0, limit);
+  return [...map.values()].sort((a, b) => cmp(b.d, a.d) || cmp(a.s, b.s)).slice(0, limit);
 }

@@ -1,6 +1,7 @@
 // Metaphases Kids — the pure logic behind the Market Moon Club (unit-tested, no network, no state).
 // Safety model: everything is PRETEND money that tracks real prices. Nothing here can buy or sell.
 import type { Session } from "./types";
+import { cmp, fmtDay } from "./clock";
 
 // ── Companies a 9-year-old already knows ────────────────────────────────────────────────────
 export interface KidCo { s: string; nick: string; hook: string; emoji: string }
@@ -38,7 +39,7 @@ const KID_SESSION: Record<Session, string> = { bmo: "before school starts", dmh:
 /** "tomorrow after school", "Tuesday before school starts", "on Nov 17 after school". */
 export function kidWhen(date: string, session: Session, today: string): string {
   const n = daysBetween(today, date);
-  const day = n === 0 ? "today" : n === 1 ? "tomorrow" : n === -1 ? "yesterday" : n > 1 && n < 7 ? parse(date).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" }) : `on ${parse(date).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}`;
+  const day = n === 0 ? "today" : n === 1 ? "tomorrow" : n === -1 ? "yesterday" : n > 1 && n < 7 ? fmtDay(date, { weekday: "long" }) : `on ${fmtDay(date, { month: "short", day: true })}`;
   return `${day} ${KID_SESSION[session]}`;
 }
 
@@ -177,7 +178,7 @@ export function badgesFor(p: KidsProgress, totalLessons: number): string[] {
   if (p.chapters?.includes("dividends")) out.push("dividend-detective");
   if (p.guesses.length) out.push("first-guess");
   if (p.guesses.some((g) => g.result === "right")) out.push("good-guess");
-  const resolved = p.guesses.filter((g) => g.result).sort((a, b) => a.d.localeCompare(b.d));
+  const resolved = p.guesses.filter((g) => g.result).sort((a, b) => cmp(a.d, b.d));
   let run = 0, best = 0;
   for (const g of resolved) { run = g.result === "right" ? run + 1 : 0; best = Math.max(best, run); }
   if (best >= 3) out.push("streak-3");

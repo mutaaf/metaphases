@@ -4,6 +4,7 @@
 // Detect the break from the numbers (sales per share between neighbouring quarters), drop the off-currency quarters,
 // and treat the TTM growth metrics as unavailable rather than grade a mix. `shared/grades.ts` stays untouched.
 import { isUsd, type Currency } from "./currency";
+import { cmp } from "./clock";
 
 type Pt = { period: string; v: number };
 type Series = Record<string, Pt[]>;
@@ -31,7 +32,7 @@ export function currencyBreak(series: Series | undefined, currency: Currency | n
   if (isUsd(currency) || !series) return NONE;
   const sps = (series.salesPerShare ?? []).filter((p) => p && typeof p.period === "string" && typeof p.v === "number" && Number.isFinite(p.v) && p.v > 0);
   if (sps.length < 2) return NONE;
-  const pts = sps.slice().sort((a, b) => a.period.localeCompare(b.period));
+  const pts = sps.slice().sort((a, b) => cmp(a.period, b.period));
   // Each quarter's currency "level": the product of the break ratios before it (1 for the oldest quarter).
   const level: number[] = [1];
   let broke = false;
