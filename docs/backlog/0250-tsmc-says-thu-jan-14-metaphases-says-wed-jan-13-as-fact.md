@@ -1,7 +1,7 @@
 ---
 id: 0250
 title: TSMC's own IR page puts its Q4 results conference on Thu, Jan 14 (1:00 a.m. ET, before the US open), but the calendar, sheet and unfurl state "Wed, Jan 13 before the open" as fact
-status: ready
+status: shipped
 priority: P0
 size: S
 lens: data-quality
