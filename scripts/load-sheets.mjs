@@ -23,7 +23,10 @@ const hit = async (path) => {
   try {
     const r = await fetch(`${BASE}${path}${path.includes("?") ? "&" : "?"}${bust()}`, { headers: UA });
     const body = await r.text();
-    return { path, status: r.status, ms: Date.now() - t0, e1102: r.status === 503 && /error code: 1102/.test(body) };
+    // 0246 bounce 1: curl gets "error code: 1102", but other clients can get Cloudflare's HTML page ("Error 1102",
+    // "Worker exceeded resource limits"). Any non-JSON 503 counts: a worker 503 of its own is always JSON.
+    const e1102 = r.status === 503 && (/1102|exceeded resource limits/i.test(body) || !body.trimStart().startsWith("{"));
+    return { path, status: r.status, ms: Date.now() - t0, e1102, head: body.slice(0, 80).replace(/\s+/g, " ") };
   } catch (e) { return { path, status: 0, ms: Date.now() - t0, e1102: false, err: String(e) }; }
 };
 
@@ -33,8 +36,8 @@ for (let i = 0; i < syms.length; i += CONC) {
   const h = await hit("/api/health");
   health++;
   for (const r of [...batch, h]) {
-    if (r.e1102) { console.log(`1102 on ${r.path} after ${ok} good sheets (${new Date().toISOString()}). Stopping.`); process.exit(1); }
-    if (r.path.startsWith("/api/ticker/")) r.status === 200 ? ok++ : (other++, console.log(`  ${r.path} ${r.status} ${r.err ?? ""}`));
+    if (r.e1102) { console.log(`1102 on ${r.path} after ${ok} good sheets (${new Date().toISOString()}): ${r.head}. Stopping.`); process.exit(1); }
+    if (r.path.startsWith("/api/ticker/")) r.status === 200 ? ok++ : (other++, console.log(`  ${r.path} ${r.status} ${r.err ?? r.head}`));
   }
   if ((i / CONC) % 10 === 0) console.log(`${Math.min(i + CONC, syms.length)}/${syms.length} sheets · health ${h.status} ${h.ms} ms`);
 }

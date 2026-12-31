@@ -1,7 +1,7 @@
 ---
 id: 0246
 title: A burst of about six cold ticker sheets at a time takes the whole worker down with Cloudflare 1102 for about five minutes, /api/health included
-status: shipped
+status: ready
 priority: P0
 size: M
 lens: tech-health
@@ -39,3 +39,13 @@ A unit test for whatever bound the fix adds (a cache cap, a payload slimmer, a r
 
 ## Out of scope
 Paid Workers plans, new hosts and rate limiting by IP (no accounts, no trackers).
+
+## Bounce 1 (builder, 2026-12-31)
+#489 took every Intl call off the request paths (`shared/clock.ts`). In Node, the first Intl call in an isolate loads ICU for 12–16 ms, and a fresh isolate's first request dropped from about 30 to 15 ms. There's no heap leak: 300 cold sheets retain about 1 MB after GC. It deployed as build `cb3f7a2d` at 02:07 UTC. Then `node scripts/load-sheets.mjs --n 100 --conc 3 --from NKE` ran at 02:09 UTC: 90 of the sheets answered 200, and **10 in a row answered 503**: RTX, RUN, RVTY, RY, S, SAP, SBAC, SBET, SBUX, SCHW. The script then counted those as "not 1102" because Node's fetch doesn't get curl's `error code: 1102` body (fixed in this PR). A plain curl of SCHW a minute later **was** `error code: 1102`. So ICU's first load wasn't the whole cause, or wasn't the cause at all. The burst still brings 1102s at 3 at a time, clustered like an isolate-wide window, as the critic saw.
+
+Next run: workerd itself has to be measured, which needs `wrangler tail` (operator) or a `wrangler dev --remote` session with keys. Node numbers don't settle it. Leads not yet tested:
+- per-request CPU on the Nasdaq-down path, where p90 was about 11–12 ms in Node with realistic payloads;
+- concurrent `caches.default` reads per sheet (the 0085 read budget);
+- `cached()` re-serializing the 2-year Yahoo payload on every cold sheet.
+
+Don't re-run the production check more than once per fix.
