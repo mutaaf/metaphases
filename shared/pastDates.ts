@@ -358,6 +358,22 @@ export function dateQuarters(sym: string, rows: FeedQuarter[], src: Sources, tod
       // later day: an earlier pick is left undated rather than re-checked.
       if (i === 0 && pick !== k) pick = null;
     }
+    if (c.length === 2) {
+      const gap = dayNum(days[c[0]].date) - dayNum(days[c[1]].date);
+      // Review (two late reports?): REPORT_STEP.min already says two reports never sit this close, but going on past a
+      // pair is only safe while it has a side filing's shape. Settled: at most SETTLED_PAIR_MAX_GAP apart, and the loser
+      // must not read as the next quarter's report (nearer a quarter to the next cluster than the winner). Unsettled: at
+      // most UNSETTLED_PAIR_MAX_GAP apart; anything wider stops the chain, as before 0248.
+      if (pick == null && gap > UNSETTLED_PAIR_MAX_GAP) break;
+      if (pick != null) {
+        if (gap > SETTLED_PAIR_MAX_GAP) break;
+        const loser = c[0] === pick ? c[1] : c[0];
+        const nxt = clusters[i + 1];
+        const dev = (j: number) => Math.min(...(nxt ?? []).map((n) => Math.abs(dayNum(days[j].date) - dayNum(days[n].date) - QUARTER_DAYS)));
+        // Only against a lone next day: beside a next pair, the side filings line up with each other (EOG's Oct 8 and Jul 9).
+        if (nxt?.length === 1 && dayNum(days[loser].date) - dayNum(days[nxt[0]].date) >= REPORT_STEP.min && dev(loser) < dev(pick)) break;
+      }
+    }
     if (pick == null) { prev = null; continue; }
     // The next quarter's days must be a quarter older than this one too (a lone day 50 days from the next is ambiguous).
     if ((clusters[i + 1] ?? []).some((j) => dayNum(days[pick!].date) - dayNum(days[j].date) < REPORT_STEP.min)) break;
@@ -375,6 +391,10 @@ export function dateQuarters(sym: string, rows: FeedQuarter[], src: Sources, tod
  *  operations update, HON's December 2.02); further apart (but under REPORT_STEP.min) they could be two reports, and the
  *  chain stops there. */
 export const CLOSE_PAIR_MAX_GAP = 45;
+/** Review: the widest pair settled and gone past (the widest side filing seen: HON's Dec 22 before Jan 29, 38 days). */
+export const SETTLED_PAIR_MAX_GAP = 40;
+/** Review: the widest pair left undated that older quarters are still dated past (wider ones could be two late reports). */
+export const UNSETTLED_PAIR_MAX_GAP = 31;
 /** 0248: a step this close to a quarter (91 days) beside one at least QUARTER_GAP further off settles a pair, but only
  *  when the candidate isn't a fiscal fourth quarter: a year-end report comes late, so the step from it to the first
  *  quarter is short and the step into it long (CCI's Jan 12 2.02 is 100 days before Apr 22, its Feb 4 results 77). */
@@ -433,10 +453,20 @@ function settlePair(pair: [PairDay, PairDay], q: number | null, newer: { date: s
  * of known days closer than a quarter (REPORT_STEP.min), neither of them a dated row's day, and older than the newest dated row
  * (a side filing beside the report that's out isn't a history row's cause). With nothing dated, `closeFilings`' pair.
  */
-export function undatedPair(sym: string, src: Sources, today: string, datedDays: string[]): [string, string] | null {
+export function undatedPair(sym: string, src: Sources, today: string, datedDays: string[], newestUndated = false): [string, string] | null {
   if (!datedDays.length) return closeFilings(sym, src, today);
   const newest = [...datedDays].sort().at(-1)!;
   const isDated = (d: string) => datedDays.some((x) => Math.abs(dayNum(x) - dayNum(d)) <= SAME_REPORT_DAYS);
+  // Review: with the newest row undated, its pair sits after every dated row: the first pair a quarter or more after the
+  // newest dated day (never one beside the report that's out, which is no history row).
+  if (newestUndated) {
+    const after = knownReportDays(sym, src, today).filter((d) => dayNum(d.date) - dayNum(newest) >= REPORT_STEP.min).reverse();
+    for (let j = 0; j + 1 < after.length; j++) {
+      const a = after[j].date, b = after[j + 1].date;
+      if (dayNum(b) - dayNum(a) < REPORT_STEP.min) return [a, b];
+      break; // only the day right after the newest dated row's quarter and its neighbour
+    }
+  }
   const days = knownReportDays(sym, src, today).filter((d) => d.date < newest);
   for (let j = 0; j + 1 < days.length; j++) {
     const a = days[j].date, b = days[j + 1].date;

@@ -2679,7 +2679,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     // pair it can't settle, so the pair may sit between dated rows (`undatedPair`).
     const pairWords = () => {
       const datedDays = history.filter((h) => h.date.length === 10).map((h) => h.date);
-      const pair = undatedPair(symbol, dateSrc, today, datedDays);
+      const pair = undatedPair(symbol, dateSrc, today, datedDays, !!history[0] && history[0].date.length !== 10);
       if (!pair) return "";
       const md = (d: string) => fmtDay(d, { month: "short", day: true });
       return ` We have two possible report days ${daysApart(pair[0], pair[1])} days apart (${md(pair[0])} and ${md(pair[1])}) and can't tell which one was the report.`;

@@ -68,6 +68,20 @@ describe("0248: a close pair of results 8-Ks settles on the results day, and nev
     expect(out[1]).toBeNull();
     expect(out[0]).toBe("2026-10-20");
   });
+  it("review: a pair that could be two late reports never shifts the older rows", () => {
+    const src = (d: string[]) => ({ settled: {}, days: null, filed: { dates: { TWO: d.map((x, i) => [x, String(i), 978]) } } }) as any;
+    // Settled on Aug 5 by the step from Nov 5, but Jun 25 (41 days) could be a late Q1 report and Apr 10 Q4's.
+    expect(dated("TWO", CAL, src(["2026-11-05", "2026-08-05", "2026-06-25", "2026-04-10"]))).toEqual(["2026-11-05", null, null, null]);
+    // Unsettled (Nov 5 votes Aug 5, Apr 10 votes Jul 1), 35 days apart: no older row is dated past it.
+    expect(dated("TWO", CAL, src(["2026-11-05", "2026-08-05", "2026-07-01", "2026-04-10", "2026-01-08"]))).toEqual(["2026-11-05", null, null, null]);
+    // A settled pair whose loser sits nearer a quarter from the next report than its winner stops the chain too.
+    // (Aug 3 settled by the step from Nov 5; Jul 15 is 84 days from Apr 22, Aug 3 103.)
+    expect(dated("TWO", CAL, src(["2026-11-05", "2026-08-03", "2026-07-15", "2026-04-22"]))).toEqual(["2026-11-05", null, null, null]);
+  });
+  it("review: with the newest row undated, the note names the pair behind it", () => {
+    const filed = { dates: { NEW: [["2026-11-05", "a", 400], ["2026-10-20", "b", 978], ["2026-08-05", "c", 978], ["2026-05-06", "d", 978]] } };
+    expect(undatedPair("NEW", { settled: {}, days: null, filed } as any, TODAY, ["2026-08-05", "2026-05-06"], true)).toEqual(["2026-10-20", "2026-11-05"]);
+  });
   it("a pair further apart than a side filing ever sits (two late reports?) still stops the chain", () => {
     const filed = { dates: { LTE: [["2026-11-05", "a", 978], ["2026-08-20", "b", 978], ["2026-07-01", "c", 978], ["2026-05-06", "d", 978]] } };
     expect(dated("LTE", CAL, { settled: {}, days: null, filed } as any)).toEqual(["2026-11-05", null, null, null]);
