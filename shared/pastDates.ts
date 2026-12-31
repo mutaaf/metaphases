@@ -72,11 +72,30 @@ export function settledReportDays(sym: string, src: Sources, today: string): str
   const out: string[] = [];
   const add = (d: unknown) => { if (typeof d === "string" && ISO.test(d) && d < today && !out.some((x) => Math.abs(dayNum(x) - dayNum(d)) <= SAME_REPORT_DAYS)) out.push(d); };
   for (const e of src.settled[sym] ?? []) add(e.date);
-  for (const [day, rows] of Object.entries(src.days?.days ?? {})) {
-    if (rows?.some((r) => r.s === sym && (r.eA != null || r.rA != null))) add(day);
-  }
+  for (const day of figureDays(src.days)[sym] ?? []) add(day);
   for (const d of src.extra ?? []) add(d);
   return out.sort((a, b) => cmp(b, a));
+}
+
+/** 0246: per committed days file, each symbol's days with figures, in the file's order. Built once per isolate (the file
+ *  is module data), so a sheet reads its own few days instead of scanning every settled day's rows on every call. */
+const FIGURE_DAYS = new WeakMap<object, Record<string, string[]>>();
+function figureDays(file: SettledDaysFile | null | undefined): Record<string, string[]> {
+  const days = file?.days;
+  if (!days) return {};
+  let idx = FIGURE_DAYS.get(days);
+  if (!idx) {
+    idx = Object.create(null) as Record<string, string[]>;
+    for (const [day, rows] of Object.entries(days)) {
+      for (const r of rows ?? []) {
+        if (!r || (r.eA == null && r.rA == null)) continue;
+        const list = (idx[r.s] ??= []);
+        if (list[list.length - 1] !== day) list.push(day);
+      }
+    }
+    FIGURE_DAYS.set(days, idx);
+  }
+  return idx;
 }
 
 /** Feed quarter-ends one quarter apart (the feed skipping a quarter breaks an order join). */

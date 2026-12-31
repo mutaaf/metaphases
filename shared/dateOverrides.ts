@@ -57,10 +57,17 @@ export function callSession(call: string | undefined): "bmo" | "amc" | undefined
 export const overrideSession = (o: DateOverride): Session => o.hour ?? callSession(o.call) ?? "";
 
 export function activeOverrides(all: DateOverrides, today: string): DateOverrides {
+  // 0246: a sheet asks about ten times per build; the answer only changes with the day. Frozen: callers only read it.
+  const memo = ACTIVE.get(all);
+  if (memo?.today === today) return memo.out;
   const out: DateOverrides = {};
-  for (const [s, o] of Object.entries(all)) if (dayNum(today) - dayNum(o.date) <= EXPIRE_DAYS) out[s] = o;
+  const t = dayNum(today);
+  for (const [s, o] of Object.entries(all)) if (t - dayNum(o.date) <= EXPIRE_DAYS) out[s] = o;
+  Object.freeze(out);
+  ACTIVE.set(all, { today, out });
   return out;
 }
+const ACTIVE = new WeakMap<DateOverrides, { today: string; out: DateOverrides }>();
 
 const sameReport = (o: DateOverride, d: string, q: number | undefined, y: number | undefined) =>
   (q === o.quarter && y === o.year) || gap(d, o.date) <= SAME_REPORT_DAYS;
