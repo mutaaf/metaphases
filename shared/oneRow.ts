@@ -7,6 +7,7 @@
 // within a week (catching up on late filings) would show once; we accept that over a phantom twin every season.
 import type { EarningsEvent } from "./types";
 import { daysApart } from "./pending";
+import { cmp } from "./clock";
 
 /** Rows of one symbol this many calendar days apart or closer are one report. */
 export const SAME_REPORT_DAYS = 7;
@@ -49,7 +50,7 @@ export function oneReportOneRow(events: EarningsEvent[]): EarningsEvent[] {
   const replace = new Map<number, EarningsEvent>();
   for (const idx of bySym.values()) {
     if (idx.length < 2) continue;
-    const sorted = [...idx].sort((a, b) => events[a].d.localeCompare(events[b].d));
+    const sorted = [...idx].sort((a, b) => cmp(events[a].d, events[b].d));
     // Clusters: each starts at its earliest row and takes every row within SAME_REPORT_DAYS of it.
     let start = 0;
     while (start < sorted.length) {

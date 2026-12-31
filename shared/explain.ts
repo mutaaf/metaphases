@@ -3,6 +3,7 @@
 // Callers pass figures already formatted (epsIn/moneyIn), so currency stays the caller's job.
 // Explained, never advice: nothing here says buy, sell, hold, a price target or a confidence.
 import type { Grade } from "./types";
+import { fmtInt } from "./clock";
 
 export type ExplainField = "eps" | "revenue" | "move" | "quality";
 
@@ -36,7 +37,7 @@ export interface Explained { title: string; lines: string[] }
 const STAKE = 1000;
 
 /** "$48" for a 4.8% move on $1,000: whole dollars, never a forecast. */
-export const swingOn = (move: number, stake = STAKE) => `$${Math.round((stake * move) / 100).toLocaleString("en-US")}`;
+export const swingOn = (move: number, stake = STAKE) => `$${fmtInt((stake * move) / 100)}`;
 
 const LABEL: Record<ExplainField, string> = { eps: "EPS estimate", revenue: "Revenue estimate", move: "Typical move", quality: "Quality grade" };
 export const explainLabel = (f: ExplainField) => LABEL[f];
@@ -80,7 +81,7 @@ export function explainNumber(field: ExplainField, c: ExplainCtx): Explained {
       const m = c.move.toFixed(1);
       return { title: `±${m}%`, lines: [
         `After its recent reports, ${n}'s stock has moved about ${m}% on average, up or down.`,
-        `On $${STAKE.toLocaleString("en-US")} of the stock, that's a swing of about ${swingOn(c.move)} either way.`,
+        `On $${fmtInt(STAKE)} of the stock, that's a swing of about ${swingOn(c.move)} either way.`,
         "That's an average: a single report can move it much more or much less, and it says nothing about which way.",
       ] };
     }

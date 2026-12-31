@@ -6,6 +6,7 @@ import type { TickerResponse } from "./types";
 import { isDated } from "./pending";
 import { sessionPassed } from "./reported";
 import { TYPICAL_MOVE_MIN } from "./reaction";
+import { etClockLabel } from "./clock";
 
 /** A full sheet: sheets, share pages and OG cards read it from the edge for 5 minutes. */
 export const SHEET_TTL = 300;
@@ -54,9 +55,9 @@ export function staleUsable(s: StaleSheet | null | undefined, today: string, now
   return true;
 }
 
-/** "9:12 AM ET" for a timestamp (one Intl call per stand-in, never in a loop). */
+/** "9:12 AM ET" for a timestamp (arithmetic, never Intl: 0246). */
 export const etTime = (at: number): string =>
-  `${new Date(at).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" })} ET`;
+  `${etClockLabel(at)} ET`;
 
 const whenOf = (s: StaleSheet, today: string) => (s.day === today ? etTime(s.at) : `${s.day}, ${etTime(s.at)}`);
 

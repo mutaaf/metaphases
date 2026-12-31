@@ -1,4 +1,5 @@
 import type { EarningsEvent } from "./types";
+import { cmp } from "./clock";
 
 // 0103: an ADR's calendar row on the wrong share basis. Finnhub can give a Chinese ADR's report per *ordinary share*
 // (its Hong Kong line: JD's Nov 17 row read CN¥3.0175 → 2.94) or per *ADS* (CN¥4.52 → 5.87 the day before), and it
@@ -112,7 +113,7 @@ export function restoreAdsReports(events: EarningsEvent[], memo: AdsMemo | null 
   const have = new Set(events.filter((e) => e.d >= from && e.d <= to).map((e) => e.s));
   const add = Object.values(memo).map((m) => m.row)
     .filter((r) => r && r.nd && r.s in ADS_SHARES && r.d >= from && r.d <= to && !have.has(r.s) && loaded(r.d))
-    .sort((a, b) => a.d.localeCompare(b.d) || a.s.localeCompare(b.s));
+    .sort((a, b) => cmp(a.d, b.d) || cmp(a.s, b.s));
   const seen = new Set<string>();
   const uniq = add.filter((r) => (seen.has(r.s) ? false : (seen.add(r.s), true)));
   return uniq.length ? [...events, ...uniq] : events;

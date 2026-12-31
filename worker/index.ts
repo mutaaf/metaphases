@@ -78,6 +78,7 @@ import { rsiLine, trendLine } from "../shared/trend";
 import { macroKnownThrough } from "../shared/macroGap";
 import delistedFile from "../data/delisted.json" with { type: "json" };
 import { delistedName, goneRow, goneTitle, settleSheet, withoutGone, type DelistedFile } from "../shared/delisted";
+import { cmp, fmtDay, nyNow } from "../shared/clock";
 
 interface Env {
   FINNHUB_API_KEY: string;
@@ -170,7 +171,8 @@ const json = (data: unknown, maxAge = 300) =>
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const addDays = (s: string, n: number) => { const d = new Date(s + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return iso(d); };
-const todayNY = () => new Date(new Date().toLocaleString("en-US", { timeZone: "America/New_York" }));
+/** 0246: New York's wall clock as a Date's local fields, by arithmetic: the first Intl call loads ICU (12–16 ms in Node, over the free CPU budget). */
+const todayNY = () => nyNow();
 
 // ── /api/calendar ───────────────────────────────────────────────────────
 
@@ -632,7 +634,7 @@ async function feedActuals(events: EarningsEvent[], today: string, env: Env, ctx
   const ny = todayNY();
   const nowMin = ny.getHours() * 60 + ny.getMinutes();
   const syms = [...new Set(events.filter((e) => wantsFeedActual(e, today, feedDollars, nowMin)).map((e) => e.s))]
-    .sort((x, y) => (U[y]?.mc ?? 0) - (U[x]?.mc ?? 0) || x.localeCompare(y)).slice(0, FEED_ACTUAL_MAX);
+    .sort((x, y) => (U[y]?.mc ?? 0) - (U[x]?.mc ?? 0) || cmp(x, y)).slice(0, FEED_ACTUAL_MAX);
   if (!syms.length || !env.FINNHUB_API_KEY) return events;
   // One try each, no 429 retries and a short timeout (as the Nasdaq history reads): a fallback must never spend the
   // request's subrequests or hold the response. A refused or failed read leaves the row as it was, and isn't cached.
@@ -838,7 +840,7 @@ async function fillWindow(missing: string[], today: string, ctx: ExecutionContex
   const now = Date.now();
   // 0061: the days the request is showing come first (then nearest first), so a cold week view fills itself.
   const first = (d: string) => (want?.(d) ? 0 : 1);
-  const take = missing.filter((d) => !(failed[d] > now)).sort((a, b) => first(a) - first(b) || a.localeCompare(b)).slice(0, NQX_PER_BUILD);
+  const take = missing.filter((d) => !(failed[d] > now)).sort((a, b) => first(a) - first(b) || cmp(a, b)).slice(0, NQX_PER_BUILD);
   if (!take.length) return {};
   const out: Record<string, NqDay> = {};
   const run = (async () => {
@@ -1377,7 +1379,7 @@ const figuresRow = (e: EarningsEvent, reports: NqReport[] | null, today: string)
 async function settlePast(events: EarningsEvent[], today: string, ctx: ExecutionContext, fetchFresh = true, figuresMax = FIGURES_CHECK_MAX, memo?: AdsMemo, hist?: Map<string, boolean>): Promise<EarningsEvent[]> {
   // 0080: plus up to `figuresMax` suspect rows with figures (`nx`), biggest first, so the reads stay bounded.
   const suspects = new Set([...new Set(events.filter((e) => needsFiguresCheck(e, today)).map((e) => e.s))]
-    .sort((x, y) => (U[y]?.mc ?? 0) - (U[x]?.mc ?? 0) || x.localeCompare(y)).slice(0, figuresMax));
+    .sort((x, y) => (U[y]?.mc ?? 0) - (U[x]?.mc ?? 0) || cmp(x, y)).slice(0, figuresMax));
   // 0103: ADRs with a past row with figures, so a per-share row can be put on the ADS basis (at most the eight names
   // in ADS_SHARES). A row the memo already settled (same figures as given) needs no history read.
   const adsRows = events.filter((e) => adsRowToCheck(e, today));
@@ -2015,8 +2017,8 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     && ((!!fyShift && offCycle(e.date, fyShift.newest, fyLast, today) && isProjected({ date: e.date, session: e.hour || "", source: e.source }, today)) || listedDrop(FISCAL, symbol, { date: e.date, session: e.hour || "", source: e.source }, today));
   const fyDropped = cal.some(oldHabit);
   if (fyDropped) for (let i = cal.length - 1; i >= 0; i--) if (oldHabit(cal[i])) cal.splice(i, 1);
-  const nextE = cal.filter((e) => e.date >= today && !alreadyReported(e, nqReported, today, nqNewestPe)).sort((a, b) => a.date.localeCompare(b.date))[0];
-  const lastE = cal.filter((e) => e.date < today).sort((a, b) => b.date.localeCompare(a.date))[0];
+  const nextE = cal.filter((e) => e.date >= today && !alreadyReported(e, nqReported, today, nqNewestPe)).sort((a, b) => cmp(a.date, b.date))[0];
+  const lastE = cal.filter((e) => e.date < today).sort((a, b) => cmp(b.date, a.date))[0];
   // 0015/0059: the calendar's Nasdaq cross-check, from the cached days (folded or not: one slow day must not
   // blind every sheet). A blank session both feeds agree on is filled before the report-day state (0039) is
   // worked out from it.
@@ -2378,7 +2380,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
     ?? (early && earlyOf ? { ...earlyOf, expected: early.expected, lastYear: early.lastYear, around: early.around, early: true, ...(early.late ? { late: true as const } : {}) } : null);
   // What the sheet calls "next": after a same-day report, the following quarter (if the feed lists one).
   const upNext = reported && nextE && reported.date === nextE.date
-    ? cal.filter((e) => e.date > today && !(e.quarter === nextE.quarter && e.year === nextE.year)).sort((a, b) => a.date.localeCompare(b.date))[0]
+    ? cal.filter((e) => e.date > today && !(e.quarter === nextE.quarter && e.year === nextE.year)).sort((a, b) => cmp(a.date, b.date))[0]
     : duePending || checking ? undefined
     // 0078: the skipped quarter's contested feed day stays the "next" report, with Nasdaq's day named.
     : skipContested && skipRow ? { date: skipRow.d, hour: skipRow.h ?? "", quarter: skip!.quarter, year: skip!.year, epsEstimate: skipRow.eE ?? null, revenueEstimate: skipRow.rE ?? null }
@@ -2542,7 +2544,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   // 0123 review: with the phantom next dropped (ZS's Dec 2) or moved onto the report day by a company date, the feed's
   // newest estimate is still the evidence of its basis; without it Nasdaq's GAAP-style pairs (ZS 0.12 → −0.03) would be
   // judged instead of reading "basis differs" (0096).
-  const basisEst = nextEst ?? [...cal].filter((e) => typeof e.epsEstimate === "number").sort((a, b) => b.date.localeCompare(a.date))[0]?.epsEstimate;
+  const basisEst = nextEst ?? [...cal].filter((e) => typeof e.epsEstimate === "number").sort((a, b) => cmp(b.date, a.date))[0]?.epsEstimate;
   // 0121: a degraded build with no Finnhub estimate at all can't test Nasdaq's basis (UPST's 0.23 → 0.40 read +74%).
   if (usd && !reit && nasdaqOnly.size && ((fhDown && nextEst == null) || nasdaqHistoryOffBasis(recent.map((r: any) => parseFloat(String(r.eps))), basisEst, recent.map((r: any, i) => ({ nq: Number.isFinite(parseFloat(String(r.eps))) ? parseFloat(String(r.eps)) : null, fh: typeof fhQuarter[i]?.actual === "number" ? fhQuarter[i].actual : null }))))) {
     for (const h of nasdaqOnly) Object.assign(h, { surprisePct: null, basis: "differs" as const });
@@ -2569,7 +2571,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
         const session: Session = settledOn(pd.date) ?? pd.session ?? habit;
         if (!session && !closedDayReport(pd.date)) untimedDays.push(pd.date); // 0241: a closed-day report moves either way
         // Review: the bar's label is the report day ("Nov 4"), never a month that would read as a quarter-end.
-        const label = new Date(pd.date + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+        const label = fmtDay(pd.date, { month: "short", day: true });
         history.push(keep(judgeReaction({ date: pd.date, session, period: label, epsE: null, epsA: null, surprisePct: null, move: reactionMove(session, pd.date, closeOn) } as Reaction, null, reit), null));
       }
       // Review: said whenever the path fires (Nasdaq may answer with an empty table instead of failing).
@@ -2641,7 +2643,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
       const datedDays = history.filter((h) => h.date.length === 10).map((h) => h.date).sort();
       const pair = closeFilings(symbol, dateSrc, today, datedDays[0]);
       if (!pair) return "";
-      const md = (d: string) => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+      const md = (d: string) => fmtDay(d, { month: "short", day: true });
       return ` We have two possible report days ${daysApart(pair[0], pair[1])} days apart (${md(pair[0])} and ${md(pair[1])}) and can't tell which one was the report.`;
     };
     const at = warnings.indexOf(PAST_DATES_DOWN);
@@ -2800,7 +2802,7 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   const read: string[] = [];
   // A projected date on a closed-market day isn't a date yet (0045): say so instead of stating it.
   const closed = upNext && !upNext.source && !pending ? closedDay(upNext.date) : null;
-  const longDay = (d: string) => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric", timeZone: "UTC" });
+  const longDay = (d: string) => fmtDay(d, { weekday: "long", month: "short", day: true });
   const out = reported || duePending || checking || latest;
   const projected = !!upNext && !pending && !duePending && !closed && isProjected({ date: upNext.date, session: upNext.hour || "", source: upNext.source }, today);
   // 0015: name Nasdaq's day when it lists the next report elsewhere (the date itself stays the feed's).
@@ -3307,7 +3309,7 @@ async function macro(env: Env, ctx: ExecutionContext): Promise<Response> {
   }
   if (rel.some((x) => x.status === "rejected")) warnings.push("Some economic release dates couldn't be loaded.");
   for (const f of FOMC) events.push({ key: "fomc", name: "FOMC decision", date: f.date, kind: "fed", blurb: `The Federal Reserve announces interest rates at 2:00 PM ET${f.sep ? ", with fresh economic projections (the 'dot plot')" : ""}.${f.tentative ? " Date is tentative." : ""}` });
-  events.sort((a, b) => a.date.localeCompare(b.date));
+  events.sort((a, b) => cmp(a.date, b.date));
 
   let mood: MacroResponse["mood"] = null;
   try {
@@ -3556,8 +3558,8 @@ async function kidsWhy(url: URL, env: Env, ctx: ExecutionContext): Promise<Respo
   // Company-announced dates and sessions first, as on the sheet (0013/0050).
   const cal: any[] = companyRows(s, fhCal?.earningsCalendar ?? [], today);
   // 0057: the same habit as the sheet (Finnhub's next, Nasdaq's listing for that date, Finnhub's last).
-  const up = cal.filter((e) => e.date >= today).sort((x, y) => x.date.localeCompare(y.date))[0];
-  const last = cal.filter((e) => e.date < today).sort((x, y) => y.date.localeCompare(x.date))[0];
+  const up = cal.filter((e) => e.date >= today).sort((x, y) => cmp(x.date, y.date))[0];
+  const last = cal.filter((e) => e.date < today).sort((x, y) => cmp(y.date, x.date))[0];
   const nqUp = up && !up.source && up.hour !== "dmh" ? (await nasdaqDayOnDemand(up.date, today, ctx, env))?.[s] : undefined;
   const nqRows = (nq?.data?.earningsSurpriseTable?.rows ?? []) as any[];
   // 0060: a session the two calendars disagree on is settled by the stock's own past moves, as on the sheet, or left unknown.
@@ -3623,7 +3625,7 @@ async function feedNext(syms: string[], env: Env, ctx: ExecutionContext, today: 
   const out: ShareNext[] = [];
   results.forEach((r, i) => {
     const sym = look[i];
-    const rows = applyToRows(sym, (r as PromiseFulfilledResult<any>).value?.earningsCalendar ?? [], OVERRIDES, today).filter((e) => e.date >= today && !goneRow(DELISTED, sym, e.date) && !listedDrop(FISCAL, sym, { date: e.date, session: e.hour || "", source: e.source }, today)).sort((a, b) => a.date.localeCompare(b.date));
+    const rows = applyToRows(sym, (r as PromiseFulfilledResult<any>).value?.earningsCalendar ?? [], OVERRIDES, today).filter((e) => e.date >= today && !goneRow(DELISTED, sym, e.date) && !listedDrop(FISCAL, sym, { date: e.date, session: e.hour || "", source: e.source }, today)).sort((a, b) => cmp(a.date, b.date));
     const e = rows[0];
     // 0185: a projection weeks before the company's usual day for that quarter: no "next up" date for it.
     if (e && !e.source && earlyRow({ s: sym, d: e.date, eA: e.epsActual ?? null, rA: e.revenueActual ?? null }, SAME_Q, today)) return;
@@ -3687,7 +3689,7 @@ async function ics(url: URL, env: Env, ctx: ExecutionContext): Promise<Response>
       items.push({ symbol: sym, name: U[sym]?.n ?? sym, date: lead?.date ?? e.date, session: lead ? "" : sl ? sl.h : contestedH ? "" : feedH, ...((sl || nqFill || filedH || filedDated) && !lead ? { expected: true } : {}), quarter: e.quarter, year: e.year, epsE: shareEps(sym, e.epsEstimate ?? null), cur: U[sym]?.ec, ...(estimateBasis(EPS_BASIS, sym) ? { estTag: BASIS_LABEL[estimateBasis(EPS_BASIS, sym)!.estimate] } : {}), url: `${SITE}${BASE}/t/${sym}`, ...(!e.source && closedDay(e.date) ? { closed: closedDay(e.date)! } : {}), ...(lead || isProjected({ date: e.date, session: e.hour || "", source: e.source }, today) ? { projected: true } : {}) });
     }
   });
-  items.sort((a, b) => a.date.localeCompare(b.date));
+  items.sort((a, b) => cmp(a.date, b.date));
   return new Response(buildIcs(items, new Date()), {
     headers: { "Content-Type": "text/calendar; charset=utf-8", "Content-Disposition": 'inline; filename="metaphases-earnings.ics"', "Cache-Control": "public, max-age=21600" },
   });
@@ -3700,7 +3702,7 @@ async function cardFor(sym: string, env: Env, ctx: ExecutionContext): Promise<{ 
   return { svg: cardFromSheet(sym, d), degraded: sheetTtl(d) < SHEET_TTL };
 }
 function cardFromSheet(sym: string, d: TickerResponse): string {
-  const when = isDated(d.next) ? new Date(d.next.date + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" }) : null;
+  const when = isDated(d.next) ? fmtDay(d.next.date, { weekday: "short", month: "short", day: true }) : null;
   // 0039: once it's out (or due), the card says so instead of "Reports …" with the estimate.
   // 0224 review: a company that stopped trading has no report to come: no "reported" headline, no typical move.
   const rc = d.gone?.day ? null : reportedCard(d, iso(todayNY()));
@@ -3786,7 +3788,7 @@ async function storyCard(kind: string, req: Request, env: Env, ctx: ExecutionCon
           symbol: sym, name, does: whatTheyDo(name, d.profile?.industry, sym),
           // 0007: a projected date is "expected around", with no session glyph.
           // 0099: Nasdaq's day leading over the feed's projection is never drawn as settled.
-          when: isDated(d.next) ? (d.next.feedDay ? `${new Date(d.next.date + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" })} (date not confirmed)` : d.next.projected && !d.next.nasdaq ? `expected around ${new Date(d.next.date + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" })} (not yet confirmed)` : `${whenPlain(d.next.date, shownSession(d.next), day)}${d.next.hs === "n" && shownSession(d.next) ? " (expected)" : ""}`) : d.next ? "date not confirmed yet" : "date not announced yet",
+          when: isDated(d.next) ? (d.next.feedDay ? `${fmtDay(d.next.date, { weekday: "short", month: "short", day: true })} (date not confirmed)` : d.next.projected && !d.next.nasdaq ? `expected around ${fmtDay(d.next.date, { weekday: "short", month: "short", day: true })} (not yet confirmed)` : `${whenPlain(d.next.date, shownSession(d.next), day)}${d.next.hs === "n" && shownSession(d.next) ? " (expected)" : ""}`) : d.next ? "date not confirmed yet" : "date not announced yet",
           // 0062: a session the two calendars contest is drawn as unknown.
           session: isDated(d.next) && ((d.next.projected && !d.next.nasdaq) || d.next.feedDay) ? "" : shownSession(d.next), epsE: d.next?.epsBasis ? null : d.next?.epsE ?? null, cur: d.next?.currency, ...(d.next?.estBasis ? { estTag: estWord(d.next).trim() } : {}), move: d.expectedMove, grade: d.compass.grade,
           beats: d.beatRate?.beats ?? null, total: d.beatRate?.total ?? null, inLine: d.beatRate?.inLine ?? 0, ...(reportedCard(d, day) ?? {}),

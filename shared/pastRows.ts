@@ -23,6 +23,7 @@ import type { EarningsEvent } from "./types";
 import { daysApart, nqDate, STANDS_FOR_MAX_DAYS, tradingDaysSince } from "./pending";
 import { closedDay } from "./dateOverrides";
 import { feedEstOffBasis } from "./compare";
+import { cmp } from "./clock";
 
 export interface NqReport { date: string; eps: number | null; est: number | null; /** 0076: the fiscal quarter's last day ("Sep 2026" → 2026-09-30), when Nasdaq gives it. */ pe?: string }
 
@@ -49,7 +50,7 @@ export function nqReports(body: any): NqReport[] {
       return { date: nqDate(r?.dateReported), eps: num(r?.eps), est: num(r?.consensusForecast), ...(pe ? { pe } : {}) };
     })
     .filter((r): r is NqReport => r.date != null)
-    .sort((a, b) => b.date.localeCompare(a.date));
+    .sort((a, b) => cmp(b.date, a.date));
 }
 
 /** How far back the calendar settles rows (Finnhub's range history reaches about a month). */

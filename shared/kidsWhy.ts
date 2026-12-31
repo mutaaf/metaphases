@@ -4,6 +4,7 @@
 // never invents news: every cause comes from a number we have, and when the numbers don't explain a big
 // move it says "we're not sure". Reviewed by both curriculum experts (moon-club docs/CURRICULUM.md).
 // Mirrored in Swift (MoonClubCore Why.swift) and pinned by the `why` vectors.
+import { cmp } from "./clock";
 
 export type WhyRange = "1d" | "5d";
 export interface WhyInput {
@@ -207,9 +208,9 @@ export function buildWhyInput(a: {
   const from = n > k ? st!.d[n - 1 - k] : null; // the close before the window
   const last = n ? st!.d[n - 1] : null;
   const report = from && last
-    ? a.reports.filter((r) => reportInWindow(r.date, r.hour ?? "", from, last)).sort((x, y) => y.date.localeCompare(x.date))[0] ?? null
+    ? a.reports.filter((r) => reportInWindow(r.date, r.hour ?? "", from, last)).sort((x, y) => cmp(y.date, x.date))[0] ?? null
     : null;
-  const div = from && last ? a.dividends.filter((d) => d.date > from && d.date <= last).sort((x, y) => y.date.localeCompare(x.date))[0] ?? null : null;
+  const div = from && last ? a.dividends.filter((d) => d.date > from && d.date <= last).sort((x, y) => cmp(y.date, x.date))[0] ?? null : null;
   const di = div && st ? st.d.indexOf(div.date) : -1;
   const prev = di > 0 && st ? st.c[di - 1] : null;
   const g = groupFor(a.s);

@@ -6,6 +6,7 @@
 // rows read "—" (no grade, out of the beat count) and the sheet says why. Dates, sessions and price moves are untouched:
 // they come from other sources.
 import type { Reaction } from "./types";
+import { fmtDay } from "./clock";
 
 const same = (a: number, b: number) => Math.abs(a - b) < 1e-9;
 const pairOf = (h: Reaction) => (h.epsE == null || h.epsA == null || h.cur ? null : [h.epsE, h.epsA] as const);
@@ -53,7 +54,7 @@ export function blankRepeatedPairs(history: Reaction[], verified: ReadonlySet<Re
 /** "Q1 (Apr 8, 2026)"; an undated feed row is its label alone. */
 function name(h: Reaction): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(h.date)) return h.period;
-  const day = new Date(h.date + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+  const day = fmtDay(h.date, { month: "short", day: true, year: true });
   return `${h.period} (${day})`;
 }
 function listWords(xs: string[]): string {

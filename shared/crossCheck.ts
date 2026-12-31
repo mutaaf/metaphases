@@ -4,6 +4,7 @@
 // aggregator. Neither is ground truth (LESSONS 2026-11-05), so we never replace a date with Nasdaq's: we only
 // say when they disagree, and fill a blank session when both list the company on the same day.
 import type { EarningsEvent, Session } from "./types";
+import { cmp } from "./clock";
 
 /** How many calendar days ahead the cross-check covers (today included). */
 export const XCHECK_DAYS = 14;
@@ -73,7 +74,7 @@ export function withDay(w: NqWindow | null, today: string, day: string, v: NqDay
   const idx: NqIndex = {};
   for (const [s, list] of Object.entries(w?.idx ?? {})) idx[s] = [...list];
   for (const [s, h] of Object.entries(v)) (idx[s] ??= []).push({ d: day, h });
-  for (const list of Object.values(idx)) list.sort((a, b) => a.d.localeCompare(b.d));
+  for (const list of Object.values(idx)) list.sort((a, b) => cmp(a.d, b.d));
   return { from: today, to: windowEnd(today), loaded: [...(w?.loaded ?? []), day].sort(), idx };
 }
 

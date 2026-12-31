@@ -4,6 +4,7 @@ import type { EarningsEvent, Quarter, Reaction, Session } from "./types";
 import { epsIn } from "./currency";
 import { recordStat } from "./reported";
 import { epsJudged, epsVerdict, revenueBeatRate } from "./compare";
+import { cmp } from "./clock";
 
 // ── Chart ──────────────────────────────────────────────────────────────
 /** Evenly downsample to at most `max` items, always keeping the first and last. */
@@ -72,7 +73,7 @@ export function peersFor(sym: string, date: string, events: EarningsEvent[], sec
     })
     .sort((a, b) => mcapOf(b.s) - mcapOf(a.s))
     .slice(0, max)
-    .sort((a, b) => a.d.localeCompare(b.d) || mcapOf(b.s) - mcapOf(a.s));
+    .sort((a, b) => cmp(a.d, b.d) || mcapOf(b.s) - mcapOf(a.s));
 }
 
 // ── Quarterly series (Finnhub metric=all → series.quarterly) ───────────

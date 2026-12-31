@@ -45,12 +45,8 @@ const ACCESSION = /^\d{10}-\d{2}-\d{6}$/;
 const dayNum = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 86_400_000;
 
 /** A UTC instant as New York's calendar day and minutes past midnight (daylight saving included). */
-export function etClock(utc: string): { day: string; min: number } {
-  const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
-    .formatToParts(new Date(utc));
-  const p = (t: string) => parts.find((x) => x.type === t)?.value ?? "";
-  return { day: `${p("year")}-${p("month")}-${p("day")}`, min: Number(p("hour")) * 60 + Number(p("minute")) };
-}
+import { etClock } from "./clock";
+export { etClock };
 
 /**
  * The ticket's rule. (1) An 8-K accepted on the report day before 9:30 a.m. ET: the results were out before the open.

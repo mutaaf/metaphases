@@ -2,6 +2,7 @@ import { HOLIDAYS } from "./market";
 import { epsIn } from "./currency";
 import { epsVerdict, vsExpected } from "./compare";
 import { sessionPassed } from "./reported";
+import { fmtDay } from "./clock";
 const HOLIDAY_SET: ReadonlySet<string> = new Set(HOLIDAYS.map((h) => h.date));
 
 /**
@@ -229,7 +230,7 @@ export function tickerShareTitle(sym: string, name: string, next: { date: string
   // 0083: the feed's day passed with no figures, and Nasdaq's calendar couldn't be compared yet: no claim either way.
   if (next?.status === "checking") return `${sym}'s Q${next.quarter} report: no figures yet, date being checked · Metaphases`;
   if (isDated(next)) {
-    const day = (d: string) => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+    const day = (d: string) => fmtDay(d, { weekday: "short", month: "short", day: true });
     const when = day(next.date);
     // 0099: Nasdaq's timed listing leads over the feed's timeless projection, still unconfirmed.
     const fd = (next as { feedDay?: string }).feedDay;

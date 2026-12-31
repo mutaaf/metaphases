@@ -5,6 +5,7 @@
 // rows after the stop day, and the sheet says the company stopped trading instead of projecting a report.
 import { tradingDaysSince } from "./pending";
 import type { TickerResponse } from "./types";
+import { fmtDay, nyDay } from "./clock";
 
 /** A symbol that stopped trading. `day`: the stop day (the merger's 8-K for an acquisition, else the Form 25 or 15). */
 export interface Gone { day: string; form: string; reason: "acquired" | "delisted" | "deregistered"; name?: string }
@@ -108,7 +109,7 @@ export function withoutGone<E extends { s: string; d: string }>(events: E[], fil
   return events.some((e) => goneRow(file, e.s, e.d)) ? events.filter((e) => !goneRow(file, e.s, e.d)) : events;
 }
 
-const longDate = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+const longDate = (d: string) => fmtDay(d, { month: "short", day: true, year: true });
 
 /** The sheet's and the unfurl's line for a company that's gone: "Bio-Techne stopped trading on Dec 2, 2026 (acquired)." */
 export function goneNote(name: string, g: Gone): string {
@@ -129,7 +130,7 @@ export const STALE_QUOTE_TRADING_DAYS = 5;
 export const quoteDay = (asOf: number) => asOf % 86_400 === 0
   // A halted or delisted stock's quote is stamped at midnight UTC of its last trading day (TECH: 1796083200 = Dec 1).
   ? new Date(asOf * 1000).toISOString().slice(0, 10)
-  : new Date(asOf * 1000).toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+  : nyDay(asOf * 1000);
 
 /** A quote whose last trade is more than 5 trading days before `today`: shown as "Last trade <date>", never with a change %. */
 export const staleQuote = (asOf: number | null | undefined, today: string) =>

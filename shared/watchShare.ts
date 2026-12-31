@@ -1,6 +1,7 @@
 // 0016: a watchlist shared as a link (/w?s=AAPL,MSFT,…). The client and the worker both read the list through
 // `parseWatchShare`, so the page and its unfurl always agree on which companies are in it. No accounts: the list
 // lives only in the URL.
+import { cmp } from "./clock";
 
 /** The most symbols a shared list carries (the ticket's cap; the unfurl reads one cached feed call per symbol). */
 export const WATCH_SHARE_MAX = 40;
@@ -45,7 +46,7 @@ export function watchShareText(syms: string[], next: ShareNext[] | null, today: 
   const title = `${n} ${n === 1 ? "earnings report" : "earnings"} to watch · Metaphases`;
   const tail = "A shared watchlist on Metaphases: when each company reports, how it has moved before. Explained, never advice.";
   if (!next) return { title, desc: `${names(syms)}. ${tail}` };
-  const up = next.filter((x) => x.date >= today && syms.includes(x.s)).sort((a, b) => a.date.localeCompare(b.date) || syms.indexOf(a.s) - syms.indexOf(b.s));
+  const up = next.filter((x) => x.date >= today && syms.includes(x.s)).sort((a, b) => cmp(a.date, b.date) || syms.indexOf(a.s) - syms.indexOf(b.s));
   // Past the lookup, "no dates" would only be true of the first few: claim nothing then.
   if (!up.length && n > WATCH_SHARE_LOOKUP) return { title, desc: `${names(syms)}. ${tail}` };
   if (!up.length) return { title, desc: `${names(syms)}. No report dates are out yet for ${n === 1 ? "it" : "these"}. ${tail}` };
