@@ -838,12 +838,13 @@ let sheetWin: { today: string; at: number; cache: Cache; w: NqWindow | null } | 
 export async function sheetWindow(today: string, ctx: ExecutionContext, env: Env, now: () => number = Date.now): Promise<NqWindow | null> {
   const m = sheetWin, cache = caches.default; // a copy of what this cache held (tests swap the cache: a new one starts empty)
   if (m && m.today === today && m.cache === cache && now() - m.at >= 0 && now() - m.at < SHEET_WIN_MS) return m.w;
-  const w = await nasdaqWindow(today, ctx, false, undefined, env).catch(() => null);
-  sheetWin = { today, at: now(), cache, w };
+  // Review: a build that threw stays this request's alone. A null window is an answer (no day cached anywhere: Nasdaq down
+  // past the stale copies' 24 h, production's state for days) and is exactly what every sheet was rebuilding.
+  let failed = false;
+  const w = await nasdaqWindow(today, ctx, false, undefined, env).catch(() => { failed = true; return null; });
+  if (!failed) sheetWin = { today, at: now(), cache, w };
   return w;
 }
-/** Tests: forget the memoized window. */
-export const resetSheetWindow = () => { sheetWin = null; };
 /** A shared day this young is taken without reading this colo's copy (the share is rewritten only past an hour). */
 const NQW_RECENT_MS = 3600_000;
 
@@ -931,8 +932,8 @@ async function readWindowShared(env: Env): Promise<NqShareDoc | null> {
 /**
  * 0246: the parsed shared window as a ticker sheet's on-demand day lookup reads it, kept in this isolate for 30 s. With
  * Nasdaq down no day is in this colo's cache, so every cold sheet parsed the whole document again, once or twice. Only
- * the resolved value is kept (never mutated: readers look days up), and only for sheets: the calendar's range reads
- * keep their own per-invocation reads (0177). This isolate's own write replaces it at once (`offerWindow`).
+ * the resolved value is kept (never mutated: readers look days up), and only for `nasdaqDayOnDemand` (sheets, kids' why):
+ * the calendar's range reads keep their own per-invocation reads (0177). This isolate's own write replaces it at once (`offerWindow`).
  */
 const NQW_MEMO_MS = 30_000;
 let nqwMemo: { at: number; kv: KvLike; cache: Cache; m: NqShareDoc | null } | null = null;
@@ -941,7 +942,7 @@ async function sheetShared(env: Env): Promise<NqShareDoc | null> {
   const memo = nqwMemo, age = Date.now() - (memo?.at ?? 0);
   if (memo && memo.kv === env.SUPPORT && memo.cache === caches.default && age >= 0 && age < NQW_MEMO_MS) return memo.m;
   const m = await readWindowShared(env);
-  rememberNqw(env, m);
+  rememberNqw(env, m); // null: no document in KV (readWindowShared answers null on a failed read too; 30 s at most)
   return m;
 }
 /**
