@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { tickerShareTitle } from "../../shared/pending";
 import { eventProjected, evidenceSession, isProjected } from "../../shared/projected";
+import settledFile from "../../data/settled-sessions.json" with { type: "json" };
+import { applyFiledHabit, type SettledSessions } from "../../shared/settledSessions";
 import type { EarningsEvent } from "../../shared/types";
 import worker from "../../worker/index";
 
@@ -34,6 +36,20 @@ describe("0251: one rule for the calendar row and the sheet", () => {
     });
     // On the report day itself a date has arrived: never called projected (the report-day states speak, 0039).
     expect(eventProjected(ev({ hs: "h", d: TODAY }), TODAY)).toBe(false);
+  });
+});
+
+describe("0251 review: a held row (0114) whose filings match the feed's time", () => {
+  // JBHT's Dec 31 shape: the day not yet read against Nasdaq, the feed's time held (`hu`, `fh`), the filings agreeing. It
+  // reads projected until Nasdaq's day is read (fail closed), and dated once the check finds no contest.
+  const SETTLED = settledFile as unknown as SettledSessions;
+  it("reads projected while held, dated after a clean check", () => {
+    const held = applyFiledHabit([ev({ h: "", fh: "bmo", hu: 1 })], SETTLED, TODAY)[0];
+    expect(held).toMatchObject({ h: "bmo", hs: "h" });
+    expect(eventProjected(held, TODAY)).toBe(true);
+    const checked = applyFiledHabit([ev({ h: "bmo", x: "unknown" })], SETTLED, TODAY)[0];
+    expect(checked.hs).toBeUndefined();
+    expect(eventProjected(checked, TODAY)).toBe(false);
   });
 });
 
