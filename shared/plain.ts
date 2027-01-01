@@ -1,6 +1,7 @@
 // Plain-English helpers for the Everyday lens: what a company does, when it reports, how the market feels.
 // Pure and deterministic (unit-tested) — no AI spend, no network.
-import type { Session } from "./types";
+import type { EarningsEvent, Session } from "./types";
+import { unconfirmedRow } from "./closedRows";
 import { fmtDay } from "./clock";
 
 const parse = (s: string) => { const [y, m, d] = s.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d, 12)); };
@@ -149,21 +150,30 @@ export function weekEndOf(today: string): string {
 }
 
 /** Count the calendar's reports for the rest of the week. `unsure` lists days the calendar couldn't load (warnings,
- *  still loading): an empty week with one of those in it is unknown, never "no reports". */
-export function weekReports(events: readonly { d: string }[], today: string, unsure: readonly string[] = []): WeekReports {
+ *  still loading): an empty week with one of those in it is unknown, never "no reports", and one after Friday but
+ *  before the next report day means that day isn't named. */
+type WeekRow = Partial<Pick<EarningsEvent, "c" | "od" | "o" | "x" | "xd" | "xf" | "eA" | "rA">> & { d: string };
+export function weekReports(events: readonly WeekRow[], today: string, unsure: readonly string[] = []): WeekReports {
   const end = weekEndOf(today);
   // A weekend's "week ahead" is Monday to Friday.
   const start = [0, 6].includes(parse(today).getUTCDay()) ? addDays(end, -4) : today;
-  const count = events.filter((e) => e.d >= start && e.d <= end).length;
-  const next = events.map((e) => e.d).filter((d) => d > end).sort()[0] ?? null;
+  // Self-review: a row projected onto a holiday, a projection that passed unreported or a contested day that came
+  // isn't a dated report (0064/0072/0078); Today doesn't draw them as reports either.
+  const dated = events.filter((e) => !unconfirmedRow(e, today));
+  const count = dated.filter((e) => e.d >= start && e.d <= end).length;
+  let next: string | null = dated.map((e) => e.d).filter((d) => d > end).sort()[0] ?? null;
+  // A day between Friday and that one that didn't load may hold reports: name no day rather than the wrong one.
+  if (next && unsure.some((d) => d > end && d < next!)) next = null;
   const blind = unsure.some((d) => d >= start && d <= end);
   return { today, count: count === 0 && blind ? null : count, next };
 }
 
 /** 0249: the week's reports from a calendar answer. A day it couldn't load, is still loading or read cold counts as
  *  unsure; a warning that names no day blinds the whole range. No answer at all is unknown. */
-export function weekFromCalendar(cal: { from: string; to: string; events: readonly { d: string }[]; warnings?: readonly string[]; loadingDays?: readonly string[]; warming?: readonly string[] } | null | undefined, today: string): WeekReports | null {
+export function weekFromCalendar(cal: { from: string; to: string; events: readonly WeekRow[]; warnings?: readonly string[]; loadingDays?: readonly string[]; warming?: readonly string[]; pending?: number } | null | undefined, today: string): WeekReports | null {
   if (!cal) return null;
+  // Overseas names still being fetched (0024) may land in the week: an empty week isn't known yet.
+  if (cal.pending) { const w = weekReports(cal.events, today, []); return w.count ? w : { ...w, count: null, next: null }; }
   const unsure = [...(cal.loadingDays ?? []), ...(cal.warming ?? [])];
   for (const w of cal.warnings ?? []) {
     const days = w.match(/\d{4}-\d{2}-\d{2}/g);

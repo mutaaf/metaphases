@@ -69,4 +69,19 @@ describe("0249 mood line follows the week's reports", () => {
     // A busy week stays busy even with a failed day in it.
     expect(weekFromCalendar({ ...base, events: ev("2026-12-31"), warnings: ["Couldn't load 2027-01-01"] }, "2026-12-31")!.count).toBe(1);
   });
+
+  it("self-review: holiday placeholders and passed projections aren't reports, and a hole before the next day names none", () => {
+    // A projection onto New Year's Day (c) doesn't make the week busy, nor MLK Day the next report day.
+    expect(weekReports([{ d: "2027-01-01", c: "New Year's Day" }, { d: "2027-01-05" }], "2026-12-31")).toEqual({ today: "2026-12-31", count: 0, next: "2027-01-05" });
+    expect(weekReports([{ d: "2027-01-18", c: "MLK Day" }, { d: "2027-01-19" }], "2027-01-11").next).toBe("2027-01-19");
+    expect(weekReports([{ d: "2026-12-31", od: true }], "2026-12-31").count).toBe(0);
+    // Mon Jan 4 didn't load: Tue Jan 5 may not be the next report day.
+    const base = { from: "2026-12-31", to: "2027-01-09", events: ev("2027-01-05"), warnings: ["Couldn't load 2027-01-04 — showing the rest."] };
+    const w = weekFromCalendar(base, "2026-12-31")!;
+    expect(w).toEqual({ today: "2026-12-31", count: 0, next: null });
+    expect(moodPlain(50, w).line).toBe("Neither scared nor greedy. No reports this week.");
+    // Overseas names still pending: an empty week is unknown; a busy one stays busy.
+    expect(weekFromCalendar({ ...base, warnings: [], pending: 3 }, "2026-12-31")!.count).toBeNull();
+    expect(weekFromCalendar({ ...base, warnings: [], pending: 3, events: ev("2027-01-01") }, "2026-12-31")!.count).toBe(1);
+  });
 });
