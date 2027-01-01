@@ -456,6 +456,25 @@ export function epsVerdict(e: { eA: number | null | undefined; eE: number | null
 
 export const epsJudged = (j: EpsJudgment) => j.v === "beat" || j.v === "miss";
 
+/**
+ * A report's result, the one rule for every surface (the calendar chip, 0020's weekly recap): beat = EPS and revenue
+ * both clear consensus; miss = both fall short; mixed otherwise. Revenue that isn't comparable with its estimate
+ * (another basis or currency) is ignored; an EPS that isn't (0049) leaves the report unjudged. `reit` and `cur` are
+ * the company's (a REIT's actual is often FFO; `cur` is the row's estimate currency).
+ */
+export function reportResult(e: EarningsEvent, reit: boolean, cur: Currency | null | undefined): "beat" | "mixed" | "miss" | null {
+  if (e.eA == null) return null;
+  const ev = epsVerdict({ ...e, reit }).v;
+  const epsBeat = ev === "beat" ? true : ev === "miss" ? false : null;
+  const rv = revenueVerdict(e, cur);
+  const revBeat = rv === "beat" ? true : rv === "miss" ? false : null;
+  if (epsBeat == null) return null;
+  if (revBeat == null) return epsBeat ? "beat" : "miss";
+  if (epsBeat && revBeat) return "beat";
+  if (!epsBeat && !revBeat) return "miss";
+  return "mixed";
+}
+
 /** A sheet history row through epsVerdict: a basis mix loses its surprise and says so; a Nasdaq-judged row takes Nasdaq's estimate. */
 /** `same`: the row's estimate and actual are both Nasdaq's own (0094). */
 export function judgeReaction<T extends { epsE: number | null; epsA: number | null; surprisePct: number | null }>(h: T, nE?: number | null, reit?: boolean, nA?: number | null, same?: boolean): T & { basis?: "differs" } {
