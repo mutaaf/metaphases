@@ -47,13 +47,13 @@ export function reportedThisWeek(events: EarningsEvent[], today: string): Earnin
 
 /** 0020 attempt 2: what the worker keeps of a week `/api/calendar` served, for `/og/story/recap.png` to read with one
  *  cache read (attempt 1 re-ran the whole calendar inside the image route and spent the invocation's subrequests: 502).
- *  Only a read of exactly this recap week, with no failed or loading day (the page shows no recap then either), and only
+ *  Only a read of exactly this recap week, with no failed, loading or unchecked day (the page shows no recap then either), and only
  *  its reported rows. Null: keep nothing. */
-export function recapSnapshot(cal: { events?: unknown; warnings?: unknown[]; loadingDays?: unknown[] }, from: string | null, to: string | null, today: string): EarningsEvent[] | null {
+export function recapSnapshot(cal: { events?: unknown; warnings?: unknown[]; loadingDays?: unknown[]; uncheckedDays?: unknown[] }, from: string | null, to: string | null, today: string): EarningsEvent[] | null {
   if (!isRecapDay(today)) return null;
   const w = recapWeek(today);
   if (from !== w.from || to !== w.to) return null;
-  if (!Array.isArray(cal.events) || cal.warnings?.length || cal.loadingDays?.length) return null;
+  if (!Array.isArray(cal.events) || cal.warnings?.length || cal.loadingDays?.length || cal.uncheckedDays?.length) return null;
   return reportedThisWeek(cal.events as EarningsEvent[], today);
 }
 

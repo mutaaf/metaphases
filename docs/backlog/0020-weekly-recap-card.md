@@ -33,5 +33,6 @@ Push delivery of the recap (see 0017).
 
 ## Attempt 2 (2027-01-01, builder)
 - Re-applies #477 (Today card, `shared/weekRecap.ts`, `reportResult`, `storyRecapSvg`) onto 0249's Today.
-- `/og/story/recap.png` no longer reads the calendar. When `/api/calendar` serves exactly the recap week (Fri–Sun, Monday through today/Friday) with no failed or loading day, the worker keeps that week's reported rows (`recapSnapshot`) in the colo cache for 2 h (one write after the response). The image route reads that one copy: one cache read, no upstream call. No copy (a colo that hasn't served the week cleanly) or an unreadable copy means the site card, as `image/png`.
+- `/og/story/recap.png` no longer reads the calendar. When `/api/calendar` serves exactly the recap week (Fri–Sun, Monday through today/Friday) with no failed or loading day, `calendar()` keeps that week's reported rows (`keepRecapWeek` → `recapSnapshot`, from the in-memory body) in the colo cache for 2 h (one write after the response); an unchecked day keeps nothing. The image route reads that one copy: one cache read, no upstream call. No copy (a colo that hasn't served the week cleanly) or an unreadable copy means the site card, as `image/png`.
 - `tests/unit/recapRoute0020.test.ts` runs the route through `worker.fetch` with upstream stubbed to throw: PNG with 0 upstream calls, cold and warm.
+- Self-review: a copy missing any ticker she shared (older or partial), or a list with a ticker we don't follow, gets the site card. Never a shorter card, and never "No reports this week" as fact.

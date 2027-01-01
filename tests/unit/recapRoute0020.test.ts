@@ -3,7 +3,7 @@
 // JSON live (LESSONS 2026-12-29). Clock frozen on Saturday Oct 31 2026; the recorded week has Oct 26's reports.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
-import worker from "../../worker/index";
+import worker, { keepRecapWeek } from "../../worker/index";
 import type { CalendarResponse } from "../../shared/types";
 import { recapSnapshot } from "../../shared/weekRecap";
 
@@ -51,6 +51,7 @@ describe("what the worker keeps of the week (recapSnapshot)", () => {
     expect(recapSnapshot(clean, "2026-10-26", "2026-10-29", "2026-10-29")).toBeNull();
     expect(recapSnapshot(CAL, "2026-10-26", "2026-10-30", SAT)).toBeNull(); // the recording says Oct 27–30 didn't load
     expect(recapSnapshot({ ...clean, loadingDays: ["2026-10-30"] }, "2026-10-26", "2026-10-30", SAT)).toBeNull();
+    expect(recapSnapshot({ ...clean, uncheckedDays: ["2026-10-30"] }, "2026-10-26", "2026-10-30", SAT)).toBeNull();
   });
 });
 
@@ -66,12 +67,11 @@ describe("/og/story/recap.png", () => {
 
   it("with the served week: her companies judged from it, with no upstream call", async () => {
     cache.store.set(SNAP, JSON.stringify(recapSnapshot({ ...CAL, warnings: [] }, "2026-10-26", "2026-10-30", SAT)));
-    const r = await get("/og/story/recap.png?s=VZ,NUE,AAPL");
+    const r = await get("/og/story/recap.png?s=VZ,NUE");
     expect(r.headers.get("Content-Type")).toBe("image/png");
     expect(renders).toBe(1);
     expect(lastSvg).toContain("My companies");
     expect(lastSvg).toContain("2 reported");
-    expect(lastSvg).not.toContain("AAPL");
     expect(upstream).toBe(0);
   });
 
@@ -81,5 +81,38 @@ describe("/og/story/recap.png", () => {
     expect(r.headers.get("Content-Type")).toBe("image/png");
     expect(await r.text()).toBe(SITE_CARD);
     expect(upstream).toBe(0);
+  });
+
+  it("a copy missing one of her companies (older or partial) is not drawn short: the site card", async () => {
+    const rows = recapSnapshot({ ...CAL, warnings: [] }, "2026-10-26", "2026-10-30", SAT)!.filter((e) => e.s !== "NUE");
+    cache.store.set(SNAP, JSON.stringify(rows));
+    const r = await get("/og/story/recap.png?s=VZ,NUE");
+    expect(await r.text()).toBe(SITE_CARD);
+    expect(renders).toBe(0);
+  });
+
+  it("a list with a ticker we don't follow: the site card, not a card without it", async () => {
+    cache.store.set(SNAP, JSON.stringify(recapSnapshot({ ...CAL, warnings: [] }, "2026-10-26", "2026-10-30", SAT)));
+    const r = await get("/og/story/recap.png?s=VZ,ZZQX");
+    expect(await r.text()).toBe(SITE_CARD);
+    expect(renders).toBe(0);
+  });
+});
+
+describe("the calendar keeps the week for the image (keepRecapWeek)", () => {
+  it("a clean read of the recap week is written where the image route reads it, and the card renders from it", async () => {
+    keepRecapWeek("2026-10-26", "2026-10-30", { ...CAL, warnings: [] }, ctx);
+    await Promise.all(pending);
+    expect(cache.store.has(SNAP)).toBe(true);
+    const r = await get("/og/story/recap.png?s=VZ,NUE");
+    expect(renders).toBe(1);
+    expect(lastSvg).toContain("2 reported");
+    expect(upstream).toBe(0);
+  });
+  it("another range or a read with a failed day writes nothing", async () => {
+    keepRecapWeek("2026-10-01", "2026-10-31", { ...CAL, warnings: [] }, ctx);
+    keepRecapWeek("2026-10-26", "2026-10-30", CAL, ctx);
+    await Promise.all(pending);
+    expect(cache.store.size).toBe(0);
   });
 });
