@@ -54,7 +54,9 @@ describe("0196 re-reads of the Jan 15 notices", () => {
       const from = new Date(Date.parse(FILE[s].date + "T12:00:00Z") - 16 * 864e5).toISOString().slice(0, 10);
       expect(FILE[s].checked >= from, `${s} read ${FILE[s].checked} before ${from}`).toBe(true);
     }
-    for (let t = Date.parse("2027-01-01"); t <= Date.parse("2027-02-01"); t += 864e5) {
+    // Start at the latest read, so a later re-read can't make earlier days report "checked is in the future".
+    const start = REREAD_0101.map((s) => FILE[s].checked as string).sort().at(-1)!;
+    for (let t = Date.parse(start); t <= Date.parse("2027-02-01"); t += 864e5) {
       const d = new Date(t).toISOString().slice(0, 10);
       expect(validateOverrides(sub, d), d).toEqual([]);
     }
