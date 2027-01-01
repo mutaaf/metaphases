@@ -27,7 +27,7 @@ import { actualCurrency, actualsSplit, revenueActualOff, epsIn, estimateCurrency
 import { currencyBreak, dropsPb, sanitizeMetric, withoutOff } from "../shared/currencyBreak";
 import { companyCurrencyPairs, periodEnd, rateOn } from "../shared/adrPairs";
 import { ADS_SHARES, adsMemoEntry, adsMemoKey, fromAdsMemo, mergeAdsMemo, onAdsBasis, restoreAdsReports, type AdsMemo } from "../shared/adsBasis";
-import { isProjected } from "../shared/projected";
+import { evidenceSession, isProjected } from "../shared/projected";
 import { buildIcs, cardSvg, quartersFrom, shapeChart, nyDate, type IcsItem } from "../shared/depth";
 import { closedDayReport, contestedSession, isContested, pastSession, projectedSession, reactionMove, sessionHabit, typicalMove, usualSession } from "../shared/reaction";
 import { applyPreReport, calendarFeedActual, feedActualsSplit, snapIsBar, epsVerdict, epsJudged, fillMovedFigures, isReit, judgeReaction, matchQuarters, moveEstimatesDisagree, nasdaqHistoryOffBasis, reitEstimateOffBasis, sameActual, nasdaqDayActuals, nasdaqDayEps, needsEpsBasis, periodKey, pickConsensus, sameEpsUnit, type EstSnapshot } from "../shared/compare";
@@ -2842,7 +2842,16 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   const closed = upNext && !upNext.source && !pending ? closedDay(upNext.date) : null;
   const longDay = (d: string) => fmtDay(d, { weekday: "long", month: "short", day: true });
   const out = reported || duePending || checking || latest;
-  const projected = !!upNext && !pending && !duePending && !closed && isProjected({ date: upNext.date, session: upNext.hour || "", source: upNext.source }, today);
+  // 0251: the filings' usual time over the feed's contradicting one is no evidence of a date unless Nasdaq lists the report
+  // that day, inside the cross-check window, as the calendar row reads it (`x: "agree"`,
+  // `eventProjected`). The on-demand day read reaches further than the window, so it only counts inside it: otherwise a
+  // 19-day-out row read projected on the calendar and dated on the sheet. The habit contradicting the feed counts even
+  // when the sheet kept the feed's time (Nasdaq listed the feed's time outside the window), as the calendar takes the habit.
+  const habitOverFeed = !!upNext && !upNext.source && (upNext.hs === "h" || (upNext === nextE && !!filedHabit && (fhNextHour === "bmo" || fhNextHour === "amc") && fhNextHour !== filedHabit));
+  // Beyond the window, only Nasdaq listing the filings' own time counts: the calendar takes that through the remembered
+  // lead (0104, `hs: "n"`), so both surfaces settle on dated.
+  const nqAgrees = !!upNext && upNext === nextE && nqOnNext !== undefined && (upNext.date <= windowEnd(today) || (!!filedHabit && nqOnNext === filedHabit));
+  const projected = !!upNext && !pending && !duePending && !closed && isProjected({ date: upNext.date, session: evidenceSession(upNext.hour || "", habitOverFeed ? "h" : upNext.hs, nqAgrees), source: upNext.source }, today);
   // 0015: name Nasdaq's day when it lists the next report elsewhere (the date itself stays the feed's).
   let nqNext: { date: string; session: Session } | undefined = skipContested ?? undefined;
   if (upNext && upNext === nextE && !duePending && !pending && !reported && !upNext.source && !closed) {

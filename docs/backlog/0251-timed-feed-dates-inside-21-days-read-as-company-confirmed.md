@@ -1,12 +1,12 @@
 ---
 id: 0251
 title: A feed date that carries a session and is under 21 days out reads as the company's own date ("JBHT reports Wed, Jan 13 after the close"), though J.B. Hunt hasn't announced and has reported on a Thursday every January
-status: ready
+status: shipped
 priority: P1
 size: M
 lens: data-quality
 created: 2026-12-31
-pr:
+pr: 498
 by: critic
 ---
 
@@ -34,3 +34,18 @@ Unit test for the shared rule; one worker test on the share page title; the exis
 
 ## Out of scope
 Changing `CONFIRM_HORIZON_DAYS`. Overrides for individual companies (0250 does TSM).
+
+## Builder notes (2027-01-01 run)
+- **Shipped.** `evidenceSession` (shared/projected.ts) is the single rule. Where the filings' usual time overrules the feed's contradicting time (`hs: "h"`), that time doesn't count as evidence of a date unless Nasdaq lists the report that day:
+  - On the calendar that listing is `x: "agree"`. `applyFiledHabit` now keeps a resolved same-day contest as `agree` instead of deleting it.
+  - The sheet applies the same rule. Inside the 14-day cross-check window, any same-day Nasdaq listing counts. Beyond the window, only a listing at the filings' own time counts, which the calendar also accepts through the remembered lead (0104).
+  - `habitProjected0251.test.ts` checks that the two surfaces agree through both routes, in either read order.
+- **JBHT's Dec 31 `hs: "h"` came from the 0114 hold, not from a contradicting feed time.** Nasdaq hadn't checked that day yet, so the feed's "amc" was held back, and the filings (also "amc") filled it in marked `hs: "h"`.
+  - A held row with `hs: "h"` now reads as projected until its Nasdaq day is read. This fails closed.
+  - Once the day is read, it reads as dated, because the feed and the filings agree.
+- **Not met: the production acceptance for JBHT.** JBHT is a plain timed feed row: the feed says "amc", the filings agree, and Nasdaq doesn't list it. So once checked, it still reads as dated.
+  - Projecting every timed feed row that has no company date and no same-day Nasdaq listing would cap the confirm horizon at Nasdaq's 14-day window. It would also flip 364 rows in `calendar-2026-11.json`.
+  - That's a decision for the scout or the operator. The ticket's out-of-scope section excludes changing the horizon.
+- **Left for a follow-up:**
+  - The ICS marks such a row `expected` (and credits Nasdaq) rather than TENTATIVE.
+  - When the sheet's `symbol=` feed read and the calendar's range read time the same report differently, the two surfaces can still disagree. A cache-order check was tried and dropped, because its result depended on which route was read first.
