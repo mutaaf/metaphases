@@ -19,7 +19,8 @@ import { KID_COMPANIES, KID_BY_SYMBOL, LEVELS } from "../shared/kids";
 import { buildWhyInput, groupFor, whyMoved, type DailySeries, type WhyRange } from "../shared/kidsWhy";
 import channel from "../packs/channel.json" with { type: "json" };
 import guestNova from "../packs/guest-coach-nova/pack.json" with { type: "json" };
-import { storyKidsRecapSvg, storyKidsSvg, storyMacroSvg, storyMoodSvg, storyTickerSvg } from "../shared/story";
+import { storyKidsRecapSvg, storyKidsSvg, storyMacroSvg, storyMoodSvg, storyRecapSvg, storyTickerSvg } from "../shared/story";
+import { biggestReported, isRecapDay, parseRecapSymbols, recapRows, recapSnapshot, recapWeek } from "../shared/weekRecap";
 import { moodPlain, whatTheyDo, whenPlain } from "../shared/plain";
 import { handleAi } from "./ai";
 import { handleSupport, type KvLike } from "./support";
@@ -3814,6 +3815,24 @@ async function dayOgCard(day: string, fmt: "svg" | "png", req: Request, env: Env
   }
 }
 
+/** 0020: the recap week's reported rows as `/api/calendar` last served them cleanly on this colo (`recapSnapshot`). */
+const RECAP_SNAP = (from: string, to: string) => new Request(`https://cache.metaphases.internal/recap-week/v1/${from}/${to}`);
+const RECAP_SNAP_TTL = 7200;
+/** 0020: keep the recap week's copy when the page reads it (Fri–Sun, exactly Monday through today/Friday). One cache
+ *  write after the response, nothing for any other range; a failure only means the share card is the site card. */
+function keepRecapWeek(url: URL, res: Response, ctx: ExecutionContext) {
+  const today = iso(todayNY());
+  const from = url.searchParams.get("from"), to = url.searchParams.get("to");
+  if (!res.ok || !isRecapDay(today)) return;
+  const w = recapWeek(today);
+  if (from !== w.from || to !== w.to) return;
+  const copy = res.clone();
+  ctx.waitUntil((async () => {
+    const rows = recapSnapshot(await copy.json(), from, to, today);
+    if (rows) await caches.default.put(RECAP_SNAP(from, to), new Response(JSON.stringify(rows), { headers: { "Cache-Control": `public, max-age=${RECAP_SNAP_TTL}`, "Content-Type": "application/json" } }));
+  })().catch(() => {}));
+}
+
 // ── /og/story/*.png: 9:16 story cards for Instagram / WhatsApp stories ─────
 async function storyCard(kind: string, req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const fallback = () => env.ASSETS.fetch(new Request(new URL(`${BASE}/og.png`, req.url), req));
@@ -3827,6 +3846,19 @@ async function storyCard(kind: string, req: Request, env: Env, ctx: ExecutionCon
       if (rc) {
         const x = parseRecapQuery(new URLSearchParams({ g: rc[1], r: rc[2], l: rc[3], lv: rc[5], ...(rc[4] === "n" ? {} : { p: rc[4] }) }));
         return storyKidsRecapSvg(x, LEVELS[x.lv].name);
+      }
+      // 0020: the week's recap, judged here from the week `/api/calendar` served the page (never from numbers in the URL).
+      // One cache read, no upstream call (attempt 1 ran calendar() here and spent the 50 subrequests: 502). A colo that
+      // hasn't served the week cleanly has no copy, so this throws and the card falls back to the site card.
+      const rk = kind.match(/^recap:([A-Z.,\-]+|big):\d+$/);
+      if (rk) {
+        const { from, to } = recapWeek(day);
+        const hit = await caches.default.match(RECAP_SNAP(from, to)).catch(() => undefined);
+        const evs = hit ? await hit.json().catch(() => null) : null;
+        if (!Array.isArray(evs)) throw new Error("recap: this colo has no served copy of the week");
+        const info = { reit: (s: string) => isReit(s, U[s]?.sec), cur: (e: EarningsEvent) => e.ec ?? U[e.s]?.ec ?? "USD", mcap: (s: string) => U[s]?.mc ?? 0 };
+        const syms = rk[1] === "big" ? biggestReported(evs, day, info.mcap) : rk[1].split(",");
+        return storyRecapSvg({ mine: rk[1] !== "big", rows: recapRows(evs, syms, day, info) }, (s) => U[s]?.n ?? s);
       }
       const t = kind.match(/^t\/([A-Z.\-]{1,10})$/);
       if (t) {
@@ -3859,7 +3891,8 @@ async function storyCard(kind: string, req: Request, env: Env, ctx: ExecutionCon
     const hit = await caches.default.match(key);
     if (hit) return hit;
     const { renderPng } = await import("./og");
-    const res = new Response(await renderPng(svg, ctx, 1080), { headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=21600" } });
+    // 0020: the recap changes as the week's reports land, so browsers keep it 15 minutes, not 6 hours.
+    const res = new Response(await renderPng(svg, ctx, 1080), { headers: { "Content-Type": "image/png", "Cache-Control": `public, max-age=${kind.startsWith("recap:") ? 900 : 21600}` } });
     ctx.waitUntil(caches.default.put(key, res.clone()));
     return res;
   } catch {
@@ -3903,7 +3936,7 @@ export default {
     if (!url.pathname.startsWith(BASE + "/")) return env.ASSETS.fetch(req);
     const p = url.pathname.slice(BASE.length);
     try {
-      if (p === "/api/calendar") return await calendar(url, env, ctx);
+      if (p === "/api/calendar") { const res = await calendar(url, env, ctx); keepRecapWeek(url, res, ctx); return res; }
       if (p === "/api/macro") return await macro(env, ctx);
       if (p === "/api/health") return await health(env, ctx);
       if (p === "/api/xcheck/fill") return await xcheckFill(url, env, ctx);
@@ -3917,6 +3950,9 @@ export default {
       if (p === "/og/story/kids.png") return await storyCard("kids", req, env, ctx);
       // 0027: counts only; parseRecapQuery drops anything else, so nothing personal can be rendered.
       if (p === "/og/story/kids-recap.png") return await storyCard(`kids-recap:${recapImageKey(parseRecapQuery(url.searchParams))}`, req, env, ctx);
+      // 0020: tickers only (parseRecapSymbols drops anything else); the hour keeps a Friday-evening share current.
+      // Only companies we know: an unknown ticker list gets the site card, not a fresh render per hour.
+      if (p === "/og/story/recap.png") { const syms = parseRecapSymbols(url.searchParams.get("s")).filter((s) => s in U); if (url.searchParams.has("s") && !syms.length) return env.ASSETS.fetch(new Request(new URL(`${BASE}/og.png`, req.url), req)); return await storyCard(`recap:${syms.length ? syms.join(",") : "big"}:${Math.floor(Date.now() / 3_600_000)}`, req, env, ctx); }
       const story = p.match(/^\/og\/story\/(t\/[A-Za-z.\-]{1,10}|mood|week)\.png$/);
       if (story) return await storyCard(story[1].toUpperCase().replace(/^T\//, "t/").replace(/^MOOD$/, "mood").replace(/^WEEK$/, "week"), req, env, ctx);
       const ogDay = p.match(/^\/og\/d\/(\d{4}-\d{2}-\d{2})\.(svg|png)$/);

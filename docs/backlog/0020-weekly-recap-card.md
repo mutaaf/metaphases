@@ -1,7 +1,7 @@
 ---
 id: 0020
 title: Weekly shareable recap: "your week in earnings" story card
-status: ready
+status: shipped
 priority: P2
 size: S
 lens: growth
@@ -30,3 +30,8 @@ Push delivery of the recap (see 0017).
 
 ## Attempt 1 reverted (2026-12-29, builder)
 #477 shipped the Today card and `/og/story/recap.png`, but live the image route answered 502 `Too many subrequests by single Worker invocation`, on every try: calling the full `calendar()` pipeline for a Mon–Fri range inside `storyCard` uses the invocation's 50 subrequests, so even the site-card fallback (`env.ASSETS.fetch`) throws and the outer handler returns JSON. The in-app share button would have saved that as a "PNG". The revert PR undoes it. Next attempt: the code and tests are in #477 (`shared/weekRecap.ts`, `reportResult`, `tests/unit/weekRecap0020.test.ts`, `tests/e2e/recap0020.spec.ts`). Keep the image route's read under budget, e.g. cache-only day rows through the same post-processing as `dayShareRows` (one `calendarDay` per day costs too much for five days), or a per-day read capped like `dayOgCard`. Add a check that the route answers `image/png` when the read throws.
+
+## Attempt 2 (2027-01-01, builder)
+- Re-applies #477 (Today card, `shared/weekRecap.ts`, `reportResult`, `storyRecapSvg`) onto 0249's Today.
+- `/og/story/recap.png` no longer reads the calendar. When `/api/calendar` serves exactly the recap week (Fri–Sun, Monday through today/Friday) with no failed or loading day, the worker keeps that week's reported rows (`recapSnapshot`) in the colo cache for 2 h (one write after the response). The image route reads that one copy: one cache read, no upstream call. No copy (a colo that hasn't served the week cleanly) or an unreadable copy means the site card, as `image/png`.
+- `tests/unit/recapRoute0020.test.ts` runs the route through `worker.fetch` with upstream stubbed to throw: PNG with 0 upstream calls, cold and warm.

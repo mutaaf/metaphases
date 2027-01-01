@@ -4,11 +4,13 @@ import type { EarningsEvent, MacroEvent, MacroResponse } from "../../shared/type
 import type { Holding, WatchItem } from "./store";
 import { figuresPending } from "../../shared/pending";
 import { contestedDay } from "../../shared/closedRows";
+import type { WeekRecap } from "../../shared/weekRecap";
 
 export type Story =
   | { kind: "mood"; score: number; label: string }
   | { kind: "report"; e: EarningsEvent; why: "watch" | "owned" | "fund" | "big"; via?: string }
   | { kind: "macro"; m: MacroEvent }
+  | { kind: "recap"; r: WeekRecap } // 0020: Fri–Sun, before the closing card
   | { kind: "start" } // nothing of hers yet: invite her to add the companies she owns (0023)
   | { kind: "cta" };
 
@@ -56,4 +58,11 @@ export function pickStories(o: {
   if (macro) out.push({ kind: "macro", m: macro });
   out.push({ kind: "cta" });
   return out;
+}
+
+/** 0020: the week's recap goes just before the closing card (the last story). */
+export function withRecap(stories: Story[], r: WeekRecap | null): Story[] {
+  if (!r || !stories.length) return stories;
+  const at = stories[stories.length - 1].kind === "cta" ? stories.length - 1 : stories.length;
+  return [...stories.slice(0, at), { kind: "recap", r }, ...stories.slice(at)];
 }
