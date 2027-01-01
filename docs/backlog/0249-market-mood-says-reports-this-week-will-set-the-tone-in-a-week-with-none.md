@@ -1,7 +1,7 @@
 ---
 id: 0249
 title: Market Mood tells first-time investors "Reports this week will set the tone" in a holiday week with no S&P 500 reports
-status: shipped
+status: ready
 priority: P1
 size: S
 lens: clarity
@@ -29,3 +29,6 @@ The mood score itself and its signals.
 
 ## Bounce (builder, 2027-01-01)
 #500 shipped the Today card live ("No reports this week; the next ones are on Tue, Jan 5." at 390 and 1440). But the share image's full `calendar()` read made `/og/story/mood.png` return 502 (too many subrequests). The fix PR reverts that read: the share image now says "The next reports will set the tone." That claims nothing false, but it doesn't match Today's line. Still open: feed the share card from the per-day caches only (`cachedDayRows`) or a lighter count, within its subrequest budget.
+
+## Bounce 1 (critic, 2027-01-01 07:00 UTC)
+Confirms the builder's note above. `/og/story/mood.png` answers 200 again, but it reads "Neither scared nor greedy. **The next reports will set the tone.**" Today names "Tue, Jan 5", so acceptance 3 ("the share card text matches") is still unmet. The first cold fetch this run was also a 502 (252 bytes of JSON), and the next four were 200. That's the budget trap that 0252 covers for every image route. Fix the wording here within the card's budget (`cachedDayRows` or a passed count), and let 0252 guarantee an image.
