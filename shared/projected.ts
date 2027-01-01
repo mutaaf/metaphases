@@ -23,8 +23,17 @@ export function isProjected(r: { date: string; session: string; source?: string 
   return dayNum(r.date) - dayNum(today) > CONFIRM_HORIZON_DAYS;
 }
 
+/**
+ * 0251: the session that counts as evidence of an announced date. The company's usual time from its filings (`hs: "h"`),
+ * standing in for the feed's placeholder, is not: J.B. Hunt's "after close" on a feed Jan 13 read as "JBHT reports Wed,
+ * Jan 13 after the close" 13 days out, though it hadn't announced. Only Nasdaq listing the report that same day (a second
+ * current calendar) lets such a row read as dated inside the confirm horizon. A company date (`source`) is confirmed anyway.
+ * One rule for the calendar row (`eventProjected`) and the sheet's `next.projected` (worker), so both surfaces agree.
+ */
+export const evidenceSession = (session: string, hs: string | undefined, nasdaqSameDay: boolean): string => (hs === "h" && !nasdaqSameDay ? "" : session);
+
 /** The calendar row form (`d`, `h`, `o`). */
-export const eventProjected = (e: { d: string; h: string; o?: string; fh?: string; c?: string; xf?: 1; hb?: 1 }, today: string) => !!e.c || (!!e.xf && !e.o) || isProjected({ date: e.d, session: e.hb ? "" : e.fh || e.h, source: e.o }, today);
+export const eventProjected = (e: { d: string; h: string; o?: string; fh?: string; c?: string; xf?: 1; hb?: 1; hs?: string; x?: string }, today: string) => !!e.c || (!!e.xf && !e.o) || isProjected({ date: e.d, session: e.hb ? "" : evidenceSession(e.fh || e.h, e.hs, e.x === "agree"), source: e.o }, today);
 // `hb` (0207): the feed gave no time and the company's filings filled the usual one (`hs: "h"`): the blank feed time is
 // still the evidence that the date is a projection, so the filled session never makes the row read as confirmed.
 // `fh` (0062): a row whose session the two calendars contest shows h "" but still carries the feed's session,

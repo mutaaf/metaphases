@@ -80,10 +80,11 @@ describe("applyFiledHabit", () => {
     expect(applyFiledHabit([row("DAL", "2027-01-11", "amc")], SETTLED, today)[0].h).toBe("bmo");
     expect(applyFiledHabit([row("DAL", "2027-01-11", "amc", { x: "agree" })], SETTLED, today)[0].h).toBe("amc");
     expect(applyFiledHabit([row("DAL", "2027-01-11", "amc", { hs: "n" })], SETTLED, today)[0].h).toBe("amc");
-    // A contest Nasdaq raised on the filings' side resolves to them, contest marks gone.
+    // A contest Nasdaq raised on the filings' side resolves to them: no contest left, and (0251) Nasdaq's same-day
+    // listing at that time is kept as an agreement, the evidence that keeps the row dated inside the horizon.
     const c = applyFiledHabit([row("DAL", "2027-01-11", "amc", { x: "differs", xd: "2027-01-11", xh: "bmo" })], SETTLED, today)[0];
-    expect(c).toMatchObject({ h: "bmo" });
-    expect(c.x).toBeUndefined();
+    expect(c).toMatchObject({ h: "bmo", hs: "h", x: "agree", xh: "bmo" });
+    expect(c.xd).toBeUndefined();
     // A projection (far out) ignores Nasdaq's agreement: its listing that far ahead is a projection too.
     expect(applyFiledHabit([row("DAL", "2027-01-11", "amc", { x: "agree" })], SETTLED, TODAY)[0].h).toBe("bmo");
   });

@@ -205,7 +205,9 @@ export function applyFiledHabit(events: EarningsEvent[], all: SettledSessions, t
     if (!habit || (habit === feed && !e.hu)) return e;
     if (!eventProjected(e, today) && (e.x === "agree" || e.hs === "n")) return e;
     const { hs: _hs, fh: _fh, hu: _hu, ...rest } = e;
-    if (rest.x === "differs" && (!rest.xd || rest.xd === e.d) && rest.xh === habit) { delete rest.x; delete rest.xd; delete rest.xh; }
+    // 0251: Nasdaq lists that day at the filings' time, so the row now agrees with it (`x: "agree"`, as `crossOne` says
+    // for a same-day listing): the evidence `eventProjected` needs to read the usual time inside the horizon as dated.
+    if (rest.x === "differs" && (!rest.xd || rest.xd === e.d) && rest.xh === habit) { delete rest.xd; rest.x = "agree"; }
     // `hs: "h"`: the company's usual time, never its word (the sheet's "(usual time)", 0086).
     return { ...rest, h: habit as Session, hs: "h" as const };
   });
