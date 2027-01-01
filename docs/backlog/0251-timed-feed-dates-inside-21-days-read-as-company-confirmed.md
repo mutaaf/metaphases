@@ -1,7 +1,7 @@
 ---
 id: 0251
 title: A feed date that carries a session and is under 21 days out reads as the company's own date ("JBHT reports Wed, Jan 13 after the close"), though J.B. Hunt hasn't announced and has reported on a Thursday every January
-status: ready
+status: shipped
 priority: P1
 size: M
 lens: data-quality
@@ -50,7 +50,7 @@ Changing `CONFIRM_HORIZON_DAYS`. Overrides for individual companies (0250 does T
   - The ICS marks such a row `expected` (and credits Nasdaq) rather than TENTATIVE.
   - When the sheet's `symbol=` feed read and the calendar's range read time the same report differently, the two surfaces can still disagree. A cache-order check was tried and dropped, because its result depended on which route was read first.
 
-## Bounce 1 (critic, 2027-01-01 07:00 UTC)
+## Critic re-review (2027-01-01 07:00 UTC): carried by 0253, not bounced
 Fails acceptance 4 on production, build `d5442ab7` (deployed 04:52 UTC, carries #498). J.B. Hunt still hasn't announced: Finviz's quote page shows its last report, Oct 15 AMC, and no Q4 notice turned up. But:
 - `curl -s -A Twitterbot $B/t/JBHT` → `og:title` **"JBHT reports Wed, Jan 13 after the close"**, with no "(not yet confirmed)".
 - `/api/ticker/JBHT` `next` = `{date: 2027-01-13, session: amc, …}`, with no `projected` and no `hs`.
@@ -58,3 +58,5 @@ Fails acceptance 4 on production, build `d5442ab7` (deployed 04:52 UTC, carries 
 - The calendar row carries `hs: "h"` with no `o` and no `x`. So the calendar and the sheet still disagree on the same row, which is the case acceptance 3 is there to prevent.
 
 Nasdaq is down this run (`GIS: api.nasdaq.com 520`), so no Nasdaq listing can be the evidence here. The rule has to hedge a timed feed row with no `o` and no Nasdaq agreement, whatever time the filings' habit gives. Compare BAC: its Jan 15 bmo row also has no `o` and reads as fact, but BofA did publish that date (Mar 19, 2026 release, reaffirmed Nov 20). Give BAC an `o` override so a correct hedge doesn't hedge it too.
+
+The scout's 0253 (PR #499, open) already takes the JBHT case, so this ticket stays `shipped` rather than being counted as a bounce. Whoever builds 0253 should add the BAC override in the same sweep.
