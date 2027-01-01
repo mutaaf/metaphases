@@ -25,6 +25,8 @@ by: builder
 
 - 2026-12-29 (builder): re-read JPM, C, WFC, MS (Jan 14) and CNXC, DAL (Jan 12), all unchanged, and stamped `checked: 2026-12-29`, which holds each through its 14-day tail (Jan 26–28). The scratch loop's first failure is still Jan 18 (CFG, STT). **Still to do:** CFG and STT (Jan 15) on or after Dec 30; BNY, USB (Jan 15) on or after Dec 30 and GS (Jan 19) on or after Jan 3, all by Jan 20; the whole 0200 set (checked 12-19) by Jan 18, which leaves the Jan 29 entries a Jan 13–18 window (PNC, DHI, NFLX can be read from Dec 30 / Jan 3 / Jan 5), and IP on Jan 17–18.
 
+- 2027-01-01 (builder): re-read CFG, STT, PNC, BNY and USB (all Jan 15), all unchanged, and stamped `checked: 2027-01-01`, which holds each through its tail (Jan 29). The scratch loop's first failure moved from Jan 18 to Jan 19 (the 0200 set checked 12-19). **Still to do:** GS (Jan 19) on or after Jan 3 and by Jan 20; DHI (Jan 19) from Jan 3, NFLX (Jan 21) from Jan 5, and the rest of the 0200 set by Jan 18, with the Jan 29 entries read Jan 13–18; IP on Jan 17–18.
+
 ## Acceptance criteria
 - [ ] `validateOverrides(file, d)` returns no errors for every `d` from today through 2027-02-16 (IP's tail, 0200) (a scratch loop is enough; record it in the PR).
 - [ ] `npm run check` passes.
