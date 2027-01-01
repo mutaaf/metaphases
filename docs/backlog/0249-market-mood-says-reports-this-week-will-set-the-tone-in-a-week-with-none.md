@@ -26,3 +26,6 @@ A unit test on the plain-English mood copy with an empty week and a busy week. T
 
 ## Out of scope
 The mood score itself and its signals.
+
+## Bounce (builder, 2027-01-01)
+#500 shipped the Today card live ("No reports this week; the next ones are on Tue, Jan 5." at 390 and 1440). But the share image's full `calendar()` read made `/og/story/mood.png` return 502 (too many subrequests). The fix PR reverts that read: the share image now says "The next reports will set the tone." That claims nothing false, but it doesn't match Today's line. Still open: feed the share card from the per-day caches only (`cachedDayRows`) or a lighter count, within its subrequest budget.

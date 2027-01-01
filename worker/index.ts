@@ -20,7 +20,7 @@ import { buildWhyInput, groupFor, whyMoved, type DailySeries, type WhyRange } fr
 import channel from "../packs/channel.json" with { type: "json" };
 import guestNova from "../packs/guest-coach-nova/pack.json" with { type: "json" };
 import { storyKidsRecapSvg, storyKidsSvg, storyMacroSvg, storyMoodSvg, storyTickerSvg } from "../shared/story";
-import { moodPlain, weekFromCalendar, whatTheyDo, whenPlain, type WeekReports } from "../shared/plain";
+import { moodPlain, whatTheyDo, whenPlain } from "../shared/plain";
 import { handleAi } from "./ai";
 import { handleSupport, type KvLike } from "./support";
 import { actualCurrency, actualsSplit, revenueActualOff, epsIn, estimateCurrency, isUsd, readEstimate, readEstimateOffBasis, reportingCurrency, tagActualCurrency } from "../shared/currency";
@@ -3819,20 +3819,9 @@ async function storyCard(kind: string, req: Request, env: Env, ctx: ExecutionCon
   const fallback = () => env.ASSETS.fetch(new Request(new URL(`${BASE}/og.png`, req.url), req));
   try {
     const day = iso(todayNY());
-    // 0249: the mood card's line follows the week's reports, read the way Today reads them (today + 9 days, so the
-    // caches are shared). A read that can't tell (cold, failed) gives the line that claims nothing about this week,
-    // and that card is cached under its own key for 10 minutes only, so the specific line follows once the colo warms.
-    let moodWeek: WeekReports | null = null;
-    let known: Response | undefined;
-    if (kind === "mood") {
-      known = await caches.default.match(new Request(`https://cache.metaphases.internal/${encodeURIComponent(`story:svg:v12:mood:${day}`)}`)).catch(() => undefined);
-      if (!known) try {
-        const u = new URL(req.url); u.search = `?from=${day}&to=${addDays(day, 9)}`;
-        moodWeek = weekFromCalendar((await (await calendar(u, env, ctx)).json()) as CalendarResponse, day);
-      } catch {}
-    }
-    const unsureMood = kind === "mood" && !known && moodWeek?.count == null;
-    const svg = await cached(`story:svg:v12:${kind}${unsureMood ? ":unsure" : ""}:${day}`, unsureMood ? 600 : 21600, ctx, async () => {
+    // 0249 revert: a full calendar() read here spent the invocation's 50 subrequests and the card came back 502
+    // (live, 04:15 UTC 2027-01-01). The card claims nothing about this week; Today's card names it.
+    const svg = await cached(`story:svg:v13:${kind}:${day}`, 21600, ctx, async () => {
       if (kind === "kids") return storyKidsSvg();
       const rc = kind.match(/^kids-recap:(\d+)\.(\d+)\.(\d+)\.(n|-?[\d.]+)\.(\d)$/);
       if (rc) {
@@ -3856,7 +3845,7 @@ async function storyCard(kind: string, req: Request, env: Env, ctx: ExecutionCon
       }
       const m = (await (await macro(env, ctx)).json()) as MacroResponse;
       if (kind === "mood" && m.mood) {
-        const p = moodPlain(m.mood.score, moodWeek);
+        const p = moodPlain(m.mood.score);
         return storyMoodSvg(m.mood.score, p.headline, p.line);
       }
       if (kind === "week") {
@@ -3866,11 +3855,11 @@ async function storyCard(kind: string, req: Request, env: Env, ctx: ExecutionCon
       }
       throw new Error("no story");
     });
-    const key = new Request(`https://cache.metaphases.internal/story-png-v7-${encodeURIComponent(kind)}${unsureMood ? "-unsure" : ""}-${day}`);
+    const key = new Request(`https://cache.metaphases.internal/story-png-v8-${encodeURIComponent(kind)}-${day}`);
     const hit = await caches.default.match(key);
     if (hit) return hit;
     const { renderPng } = await import("./og");
-    const res = new Response(await renderPng(svg, ctx, 1080), { headers: { "Content-Type": "image/png", "Cache-Control": `public, max-age=${unsureMood ? 600 : 21600}` } });
+    const res = new Response(await renderPng(svg, ctx, 1080), { headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=21600" } });
     ctx.waitUntil(caches.default.put(key, res.clone()));
     return res;
   } catch {
