@@ -4,13 +4,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { statedSession } from "../lib/sessionText";
 import type { EarningsEvent } from "../../shared/types";
+import type { WeekReports } from "../../shared/plain";
 import { InstallCoach, LensSwitch } from "../components/Everyday";
 import { GradeBadge, Icon, Phase, Skeleton, Tile } from "../components/bits";
 import { useCalendar, useMacro, useTicker } from "../lib/api";
 import { estTagOf, heldVia, rowCur, nameOf, UNIVERSE } from "../lib/data";
 import { addDays, nowMinNY, todayISO } from "../lib/dates";
 import { currencyName, epsIn, isUsd, money } from "../lib/format";
-import { moodPlain, movePlain, whatTheyDo, whenPlain } from "../lib/plain";
+import { moodPlain, movePlain, weekFromCalendar, whatTheyDo, whenPlain } from "../lib/plain";
 import { BASE, navigate, setParam } from "../lib/router";
 import { actions, useStore } from "../lib/store";
 import { PopularChips } from "../components/PopularChips";
@@ -61,8 +62,8 @@ function ReportCard({ s, today }: { s: Extract<Story, { kind: "report" }>; today
   );
 }
 
-function storyShare(s: Story, today: string): { kind: string; title: string; text: string } | null {
-  if (s.kind === "mood") return { kind: "mood", title: "The market's mood today", text: `${moodPlain(s.score).headline} — Market Mood ${s.score}/100.` };
+function storyShare(s: Story, today: string, week: WeekReports | null): { kind: string; title: string; text: string } | null {
+  if (s.kind === "mood") return { kind: "mood", title: "The market's mood today", text: `${moodPlain(s.score, week).headline} — Market Mood ${s.score}/100.` };
   if (s.kind === "report") return { kind: `t/${s.e.s}`, title: s.e.c ? `${s.e.s}: report date not confirmed yet` : `${s.e.s} reports ${whenPlain(s.e.d, statedSession(s.e), today)}${s.e.xf ? " (date unconfirmed)" : ""}`, text: s.e.c ? `${nameOf(s.e.s)}'s report date isn't confirmed yet.` : `${nameOf(s.e.s)} reports ${whenPlain(s.e.d, statedSession(s.e), today)}${s.e.xf ? ", by Nasdaq's calendar (date unconfirmed)" : ""}.` };
   if (s.kind === "macro") return { kind: "week", title: s.m.name, text: `${s.m.name} ${whenPlain(s.m.date, "", today).replace(" (time not confirmed yet)", "")}.` };
   return null;
@@ -98,7 +99,9 @@ export default function TodayPage() {
   }, [n]);
 
   const s = stories[Math.min(i, n - 1)];
-  const sh = s ? storyShare(s, today) : null;
+  // 0249: the calm line names this week's reports only when the calendar has some.
+  const week = useMemo(() => weekFromCalendar(cal.data, today), [cal.data, today]);
+  const sh = s ? storyShare(s, today, week) : null;
   const loading = (cal.loading || macro.loading) && !n;
 
   return (
@@ -132,7 +135,7 @@ export default function TodayPage() {
               if (Math.max(Math.abs(dx), Math.abs(dy)) > 40) go(Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 1 : -1) : (dy < 0 ? 1 : -1));
             }}
           >
-            {s.kind === "mood" && (() => { const p = moodPlain(s.score); return (
+            {s.kind === "mood" && (() => { const p = moodPlain(s.score, week); return (
               <>
                 <span className="st-why">The market's mood</span>
                 <div className="st-big">{s.score}<small>/100</small></div>

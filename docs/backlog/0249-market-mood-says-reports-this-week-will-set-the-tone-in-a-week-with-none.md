@@ -1,12 +1,12 @@
 ---
 id: 0249
 title: Market Mood tells first-time investors "Reports this week will set the tone" in a holiday week with no S&P 500 reports
-status: ready
+status: shipped
 priority: P1
 size: S
 lens: clarity
 created: 2026-12-31
-pr:
+pr: 500
 by: critic
 ---
 
