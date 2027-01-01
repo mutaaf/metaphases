@@ -133,13 +133,64 @@ export function whenPlain(date: string, session: Session, today: string): string
   return `${dayPlain(date, today)} ${SESSION_WORDS[session]}`;
 }
 
-/** Market Mood in one sentence a non-investor understands. */
-export function moodPlain(score: number): { headline: string; line: string } {
+/** 0249: how many reports the calendar has for the rest of this week (today through Friday; on a weekend, the week
+ *  ahead), and the next report day after it. `count: null` means the calendar couldn't say (a day in the week didn't
+ *  load), so nothing may claim the week is empty or busy. */
+export interface WeekReports { today: string; count: number | null; next: string | null }
+
+const addDays = (d: string, n: number) => { const x = parse(d); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+const addDay = (d: string) => addDays(d, 1);
+
+/** The Friday that closes "this week" for `today` (a Saturday or Sunday looks at the week ahead). */
+export function weekEndOf(today: string): string {
+  const wd = parse(today).getUTCDay();
+  const add = wd === 6 ? 6 : wd === 0 ? 5 : 5 - wd;
+  return addDays(today, add);
+}
+
+/** Count the calendar's reports for the rest of the week. `unsure` lists days the calendar couldn't load (warnings,
+ *  still loading): an empty week with one of those in it is unknown, never "no reports". */
+export function weekReports(events: readonly { d: string }[], today: string, unsure: readonly string[] = []): WeekReports {
+  const end = weekEndOf(today);
+  // A weekend's "week ahead" is Monday to Friday.
+  const start = [0, 6].includes(parse(today).getUTCDay()) ? addDays(end, -4) : today;
+  const count = events.filter((e) => e.d >= start && e.d <= end).length;
+  const next = events.map((e) => e.d).filter((d) => d > end).sort()[0] ?? null;
+  const blind = unsure.some((d) => d >= start && d <= end);
+  return { today, count: count === 0 && blind ? null : count, next };
+}
+
+/** 0249: the week's reports from a calendar answer. A day it couldn't load, is still loading or read cold counts as
+ *  unsure; a warning that names no day blinds the whole range. No answer at all is unknown. */
+export function weekFromCalendar(cal: { from: string; to: string; events: readonly { d: string }[]; warnings?: readonly string[]; loadingDays?: readonly string[]; warming?: readonly string[] } | null | undefined, today: string): WeekReports | null {
+  if (!cal) return null;
+  const unsure = [...(cal.loadingDays ?? []), ...(cal.warming ?? [])];
+  for (const w of cal.warnings ?? []) {
+    const days = w.match(/\d{4}-\d{2}-\d{2}/g);
+    if (days) unsure.push(...days);
+    else for (let d = cal.from; d <= cal.to; d = addDay(d)) unsure.push(d);
+  }
+  // Days of the week outside the answer's range aren't known to be empty.
+  for (let d = today; d < cal.from && d <= weekEndOf(today); d = addDay(d)) unsure.push(d);
+  for (let d = addDay(cal.to); d <= weekEndOf(today); d = addDay(d)) unsure.push(d);
+  return weekReports(cal.events, today, unsure);
+}
+
+/** Market Mood in one sentence a non-investor understands. 0249: the calm band's "reports this week" line only when
+ *  the calendar has reports this week; an empty week says so and names the next report day. */
+export function moodPlain(score: number, week?: WeekReports | null): { headline: string; line: string } {
   if (score < 25) return { headline: "Investors are scared", line: "Lots of selling and hiding in safe places. Prices can swing hard on any news." };
   if (score < 45) return { headline: "Investors are nervous", line: "People are being careful right now — bad news tends to hit harder than good news helps." };
-  if (score <= 55) return { headline: "Investors are calm", line: "Neither scared nor greedy. Reports this week will set the tone." };
+  if (score <= 55) return { headline: "Investors are calm", line: `Neither scared nor greedy. ${calmTail(week)}` };
   if (score <= 75) return { headline: "Investors are optimistic", line: "Money is flowing into stocks. Expectations are high, so a miss can sting." };
   return { headline: "Investors are euphoric", line: "Everyone's buying. That's often when it pays to be the calm one." };
+}
+
+function calmTail(week?: WeekReports | null): string {
+  if (!week || week.count == null) return "The next reports will set the tone.";
+  if (week.count > 0) return "Reports this week will set the tone.";
+  const span = [0, 6].includes(parse(week.today).getUTCDay()) ? "in the week ahead" : "this week";
+  return week.next ? `No reports ${span}; the next ones are on ${fmtDay(week.next, { weekday: "short", month: "short", day: true })}.` : `No reports ${span}.`;
 }
 
 /** Typical earnings move in words: ±2% is "a small wobble", ±10% is "a big jump either way". */

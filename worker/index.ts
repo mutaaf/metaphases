@@ -20,7 +20,7 @@ import { buildWhyInput, groupFor, whyMoved, type DailySeries, type WhyRange } fr
 import channel from "../packs/channel.json" with { type: "json" };
 import guestNova from "../packs/guest-coach-nova/pack.json" with { type: "json" };
 import { storyKidsRecapSvg, storyKidsSvg, storyMacroSvg, storyMoodSvg, storyTickerSvg } from "../shared/story";
-import { moodPlain, whatTheyDo, whenPlain } from "../shared/plain";
+import { moodPlain, weekFromCalendar, whatTheyDo, whenPlain, type WeekReports } from "../shared/plain";
 import { handleAi } from "./ai";
 import { handleSupport, type KvLike } from "./support";
 import { actualCurrency, actualsSplit, revenueActualOff, epsIn, estimateCurrency, isUsd, readEstimate, readEstimateOffBasis, reportingCurrency, tagActualCurrency } from "../shared/currency";
@@ -3819,7 +3819,7 @@ async function storyCard(kind: string, req: Request, env: Env, ctx: ExecutionCon
   const fallback = () => env.ASSETS.fetch(new Request(new URL(`${BASE}/og.png`, req.url), req));
   try {
     const day = iso(todayNY());
-    const svg = await cached(`story:svg:v11:${kind}:${day}`, 21600, ctx, async () => {
+    const svg = await cached(`story:svg:v12:${kind}:${day}`, 21600, ctx, async () => {
       if (kind === "kids") return storyKidsSvg();
       const rc = kind.match(/^kids-recap:(\d+)\.(\d+)\.(\d+)\.(n|-?[\d.]+)\.(\d)$/);
       if (rc) {
@@ -3842,7 +3842,17 @@ async function storyCard(kind: string, req: Request, env: Env, ctx: ExecutionCon
         });
       }
       const m = (await (await macro(env, ctx)).json()) as MacroResponse;
-      if (kind === "mood" && m.mood) { const p = moodPlain(m.mood.score); return storyMoodSvg(m.mood.score, p.headline, p.line); }
+      if (kind === "mood" && m.mood) {
+        // 0249: the same calendar read Today makes (today + 9 days, so its caches are shared); if it fails, the line
+        // claims nothing about this week.
+        let week: WeekReports | null = null;
+        try {
+          const u = new URL(req.url); u.search = `?from=${day}&to=${addDays(day, 9)}`;
+          week = weekFromCalendar((await (await calendar(u, env, ctx)).json()) as CalendarResponse, day);
+        } catch {}
+        const p = moodPlain(m.mood.score, week);
+        return storyMoodSvg(m.mood.score, p.headline, p.line);
+      }
       if (kind === "week") {
         const rank: Record<string, number> = { fomc: 5, cpi: 4, jobs: 3, pce: 2, gdp: 2 };
         const ev = m.events.filter((e) => e.date >= day && e.date <= addDays(day, 9)).sort((a, b) => (rank[b.key] ?? 0) - (rank[a.key] ?? 0))[0];
