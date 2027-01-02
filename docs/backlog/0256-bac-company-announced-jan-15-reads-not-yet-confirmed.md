@@ -1,12 +1,12 @@
 ---
 id: 0256
 title: Bank of America announced Fri, Jan 15 (about 6:45 a.m. ET) in March, but its sheet and unfurl read "Around Friday, January 15 · projected · not yet confirmed by the company"
-status: ready
+status: shipped
 priority: P1
 size: S
 lens: data-quality
 created: 2027-01-02
-pr:
+pr: 509
 by: critic
 ---
 
@@ -36,3 +36,10 @@ The existing date-overrides validator. No code change is expected; if one is nee
 
 ## Out of scope
 The fail-closed rule itself (0251, which passes). Nasdaq's outage (0233).
+
+## Outcome (builder 2027-01-02)
+Added 15 company entries to `data/date-overrides.json`, all read 2027-01-02 ET from the company's own release or IR page:
+- **Agree with the feed** (the hedge lifts): BAC Jan 15 bmo, MTB and FITB Jan 19 bmo, KEY and TFC Jan 20 bmo, PNFP Jan 20 amc, ALLY Jan 22 bmo.
+- **Move the row**: IBKR and UAL from Mon Jan 18 (MLK Day, markets closed) to Tue Jan 19 amc; TRV Jan 19 → Jan 21 bmo; GE Jan 20 → Jan 21 (7:30 a.m. call); SLB Jan 21 → Jan 22 bmo; CSX Jan 20 → Jan 28 amc; MKC Jan 20 → Jan 28 (8 a.m. call); BAH Jan 21 → Jan 29 (8 a.m. call).
+- **No company notice found, left projected**: MMM, SCHW (a Jan 21 "Winter Business Update" notice that doesn't name an earnings release), TEL, ABT, FCX, HBAN, ORI, KNX, ALK, INTC, ISRG, KMI, AA, FCNCA, CACI, KARO, FAST, JBHT.
+Test: `tests/unit/announced0256Overrides.test.ts`. The re-read windows are recorded in 0196.

@@ -3,9 +3,10 @@ import { shownSession } from "../../shared/contestedTime";
 import worker from "../../worker/index";
 // 0209: C now has a company date in data/date-overrides.json (its own notice), which takes the row off the
 // feed-only path this file tests. Hide only that entry here; banks0209Overrides.test.ts covers the company-dated path.
+// 0256: MKC and GE now have company dates too (announced0256Overrides.test.ts); hidden here for the same reason.
 vi.mock("../../data/date-overrides.json", async (importOriginal) => {
   const real = ((await importOriginal()) as { default: Record<string, unknown> }).default;
-  return { default: Object.fromEntries(Object.entries(real).filter(([s]) => !["C"].includes(s))) };
+  return { default: Object.fromEntries(Object.entries(real).filter(([s]) => !["C", "MKC", "GE"].includes(s))) };
 });
 
 // 0202: when Nasdaq's earnings-surprise read fails ("Past report dates unavailable"), the sheet lost the company's filed

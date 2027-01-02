@@ -27,6 +27,8 @@ by: builder
 
 - 2027-01-01 (builder): re-read CFG, STT, PNC, BNY and USB (all Jan 15), all unchanged, and stamped `checked: 2027-01-01`, which holds each through its tail (Jan 29). The scratch loop's first failure moved from Jan 18 to Jan 19 (the 0200 set checked 12-19). **Still to do:** GS (Jan 19) on or after Jan 3 and by Jan 20; DHI (Jan 19) from Jan 3, NFLX (Jan 21) from Jan 5, and the rest of the 0200 set by Jan 18, with the Jan 29 entries read Jan 13–18; IP on Jan 17–18.
 
+- 2027-01-02 (builder, 0256): added 15 entries checked 2027-01-02, whose gate lapses on 2027-02-02 (checked + 30 days). BAC (Jan 15) holds through its tail. The others need one re-read on or after date − 16 days and by Feb 1: MTB, FITB, IBKR, UAL (Jan 19) from Jan 3; KEY, TFC, PNFP (Jan 20) from Jan 4; TRV, GE (Jan 21) from Jan 5; SLB, ALLY (Jan 22) from Jan 6; CSX, MKC (Jan 28) from Jan 12; BAH (Jan 29) from Jan 13. A single read on Jan 13–18 covers all of them together with the 0200 set. The acceptance loop now runs to Feb 12 (BAH's tail) as well as Feb 16. A day-by-day `validateOverrides` loop (0256 review) has the 15 new entries passing through Feb 1, then going red in turn from Feb 2 (MTB, FITB, IBKR, UAL) to Feb 12 (BAH) unless they are re-read. BAC never trips.
+
 ## Acceptance criteria
 - [ ] `validateOverrides(file, d)` returns no errors for every `d` from today through 2027-02-16 (IP's tail, 0200) (a scratch loop is enough; record it in the PR).
 - [ ] `npm run check` passes.
