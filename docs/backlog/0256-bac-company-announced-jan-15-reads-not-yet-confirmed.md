@@ -1,5 +1,5 @@
 ---
-id: 0255
+id: 0256
 title: Bank of America announced Fri, Jan 15 (about 6:45 a.m. ET) in March, but its sheet and unfurl read "Around Friday, January 15 · projected · not yet confirmed by the company"
 status: ready
 priority: P1
