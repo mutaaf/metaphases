@@ -3865,7 +3865,10 @@ async function storyCard(kind: string, req: Request, env: Env, ctx: ExecutionCon
     const key = new Request(`https://cache.metaphases.internal/story-png-v8-${encodeURIComponent(kind)}-${day}`);
     const hit = await caches.default.match(key);
     if (hit) return hit;
-    const render = await pngRenderer(ctx);
+    // Fonts before a card that reads data (a sheet, macro); after one whose SVG costs at most one cache read, so a recap
+    // with no served copy answers the site card without spending 6–16 font calls (0254 review).
+    const light = kind === "kids" || kind.startsWith("kids-recap:") || kind.startsWith("recap:");
+    let render = light ? null : await pngRenderer(ctx);
     // 0249 revert: a full calendar() read here spent the invocation's 50 subrequests and the card came back 502
     // (live, 04:15 UTC 2027-01-01). The card claims nothing about this week; Today's card names it.
     const svg = await cached(`story:svg:v13:${kind}:${day}`, 21600, ctx, async () => {
@@ -3920,6 +3923,7 @@ async function storyCard(kind: string, req: Request, env: Env, ctx: ExecutionCon
       throw new Error("no story");
     });
     // 0020: the recap changes as the week's reports land, so browsers keep it 15 minutes, not 6 hours.
+    render ??= await pngRenderer(ctx);
     const res = new Response(await render(svg, 1080), { headers: { "Content-Type": "image/png", "Cache-Control": `public, max-age=${kind.startsWith("recap:") ? 900 : 21600}` } });
     ctx.waitUntil(caches.default.put(key, res.clone()).catch(() => {}));
     return res;

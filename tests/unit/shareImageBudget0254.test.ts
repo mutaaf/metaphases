@@ -176,6 +176,15 @@ describe("the other share images on a full budget draw their own card, fonts fir
   }
 });
 
+describe("a story card with no data to draw", () => {
+  it("a recap with no served copy answers the site card without reading the fonts", async () => {
+    const r = await call("/og/story/recap.png");
+    expect(isSiteCard(r.bytes)).toBe(true);
+    expect(order.some((w) => w.includes("fonts."))).toBe(false);
+    expect(used).toBeLessThanOrEqual(3);
+  });
+});
+
 describe("the other share images on a spent budget", () => {
   const routes = ["/og/d/2026-11-12.png", "/og/story/mood.png", "/og/story/week.png", `/og/story/t/${SYM}.png`, "/og/story/recap.png?s=NOPE"];
   for (const p of routes) {
