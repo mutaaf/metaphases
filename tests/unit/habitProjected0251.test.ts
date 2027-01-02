@@ -5,6 +5,11 @@ import settledFile from "../../data/settled-sessions.json" with { type: "json" }
 import { applyFiledHabit, type SettledSessions } from "../../shared/settledSessions";
 import type { EarningsEvent } from "../../shared/types";
 import worker from "../../worker/index";
+// 0256: GE now has a company date in data/date-overrides.json (its own notice), which takes the row off the path without a company date that this file tests. Hide only that entry; announced0256Overrides.test.ts covers the company-dated path.
+vi.mock("../../data/date-overrides.json", async (importOriginal) => {
+  const real = ((await importOriginal()) as { default: Record<string, unknown> }).default;
+  return { default: Object.fromEntries(Object.entries(real).filter(([s]) => !["GE"].includes(s))) };
+});
 
 // 0251: a timed feed date 21 days out or fewer counted as the company's own. In the January run-up that made the feed's
 // placeholders read as fact: JBHT's calendar row (`h: "amc", hs: "h"`: the filings' time over the feed's) and its sheet

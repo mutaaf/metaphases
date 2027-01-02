@@ -10,7 +10,7 @@ import worker from "../../worker/index";
 // grid and sheet called it "expected … not yet confirmed". The same sweep of the big banks' own notices (read
 // 2026-12-21) found six more: C (8 a.m. ET, its Sept 2025 notice), WFC and MS agree with the feed's day; USB agrees too; BNY sat on the feed's Mon Jan 11
 // with no time (the company says Fri Jan 15, 6:30 a.m.); and GS's January report had no feed row at all (its next was
-// Apr 12). BAC has published no Q4 2026 date yet; PNC was added by 0200. Feed rows below are production's on 2026-12-21.
+// Apr 12). BAC's notice (Mar 2026) was found later by 0256; PNC was added by 0200. Feed rows below are production's on 2026-12-21.
 
 const FILE = overridesFile as unknown as DateOverrides;
 const SETTLED = settledFile as unknown as SettledSessions;
@@ -74,8 +74,9 @@ describe("0209 the big banks' own report dates, Jan 14 – 19 2027", () => {
     expect(gs).toEqual([expect.objectContaining({ d: "2027-01-19", h: "bmo", q: 4, y: 2026, o: FILE.GS.source })]);
   });
 
-  it("BAC has no entry: no Q4 2026 notice was found, so the feed's projection stands", () => {
-    expect(FILE.BAC).toBeUndefined();
+  it("BAC: its Mar 2026 notice (Fri Jan 15, about 6:45 a.m. ET) was found later by 0256 and is its own entry", () => {
+    expect(FILE.BAC).toMatchObject({ date: "2027-01-15", hour: "bmo", quarter: 4, year: 2026 });
+    expect(FILE.BAC.source).toMatch(/^https:\/\/newsroom\.bankofamerica\.com\//);
   });
 });
 

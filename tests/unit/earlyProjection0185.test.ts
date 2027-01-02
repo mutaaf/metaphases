@@ -2,6 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker, { shareMeta } from "../../worker/index";
 import { EARLY_DAYS, earlyProjection, earlyRow, sameQuarterOf, withoutEarly, type SameQuarterFile } from "../../shared/sameQuarter";
 import sameQuarterFile from "../../data/same-quarter.json" with { type: "json" };
+// 0256: GE now has a company date in data/date-overrides.json (its own notice), which takes the row off the path without a company date that this file tests. Hide only that entry; announced0256Overrides.test.ts covers the company-dated path.
+vi.mock("../../data/date-overrides.json", async (importOriginal) => {
+  const real = ((await importOriginal()) as { default: Record<string, unknown> }).default;
+  return { default: Object.fromEntries(Object.entries(real).filter(([s]) => !["GE"].includes(s))) };
+});
 
 // 0185: on Dec 15, 2026 the feed projected BP's December quarter on Thu Jan 14 (after the close), OPCH Jan 11, KSPI Jan 11
 // and JKS Jan 19. Each company reported the same quarter last year on Feb 10, Feb 24, Mar 13 and Apr 16, 2026.
