@@ -160,6 +160,11 @@ describe("a rate-limited build", () => {
     expect(maxAge(bad)).toBeLessThanOrEqual(30);
     expect([...cache.store.keys()].some((k) => k.includes("og%3Asvg"))).toBe(false);
     cache.expire(); limited = new Set();
+    // 0254 review: a card from a sheet the image route built itself is kept 30 s (a refused read leaves no warning);
+    // once the sheet is read healthy (the share page or /api/ticker), the card is kept 6 hours.
+    const built = await call(`/og/t/${SYM}.svg`);
+    expect(maxAge(built)).toBeLessThanOrEqual(30);
+    await sheet();
     const good = await call(`/og/t/${SYM}.svg`);
     expect(maxAge(good)).toBe(21600);
     expect(await good.text()).toContain("Nov 18");

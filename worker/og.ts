@@ -8,8 +8,9 @@ import resvgWasm from "@resvg/resvg-wasm/index_bg.wasm";
 let ready: Promise<void> | null = null;
 const FONT_CSS = "https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@700;800;900&family=Martian+Mono:wght@400&family=Instrument+Serif:ital@1";
 
-/** 0254: this isolate's fonts, once read (resolved buffers only, never a pending promise). Fetching them costs about
- *  six subrequests (the CSS and five TTF cache reads); with them kept, a render costs none. */
+/** 0254: this isolate's fonts, once read (resolved buffers only, never a pending promise; a failed read isn't kept).
+ *  Reading them costs 6 subrequests (the CSS and five TTF cache reads), up to 16 when the colo's font cache is cold
+ *  (five TTF fetches and puts); with them kept, a render costs none. */
 let kept: Uint8Array[] | null = null;
 
 /** The brand fonts. Share-image routes call this **before** their data read, so the render never finds the

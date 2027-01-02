@@ -1911,11 +1911,11 @@ const MIN_BEAT_RECORD = 2;
  */
 /** 0224: every copy of a sheet, cached or fresh, says when the company stopped trading, points a renamed ticker to its new
  *  one, and shows an old quote as a last trade (shared/delisted.ts `settleSheet`). */
-async function tickerEntry(symbol: string, env: Env, ctx: ExecutionContext): Promise<{ data: TickerResponse; ttl: number }> {
-  const { data, ttl } = await tickerEntryCached(symbol, env, ctx);
-  return { data: settleSheet(data, symbol, data.profile?.name ?? U[symbol]?.n ?? delistedName(DELISTED, symbol) ?? symbol, DELISTED, iso(todayNY())), ttl };
+async function tickerEntry(symbol: string, env: Env, ctx: ExecutionContext): Promise<{ data: TickerResponse; ttl: number; built?: true }> {
+  const { data, ttl, built } = await tickerEntryCached(symbol, env, ctx);
+  return { data: settleSheet(data, symbol, data.profile?.name ?? U[symbol]?.n ?? delistedName(DELISTED, symbol) ?? symbol, DELISTED, iso(todayNY())), ttl, ...(built ? { built } : {}) };
 }
-async function tickerEntryCached(symbol: string, env: Env, ctx: ExecutionContext): Promise<{ data: TickerResponse; ttl: number }> {
+async function tickerEntryCached(symbol: string, env: Env, ctx: ExecutionContext): Promise<{ data: TickerResponse; ttl: number; built?: true }> {
   const key = new Request(`https://cache.metaphases.internal/${encodeURIComponent(`tk:v12:${symbol}`)}`);
   const staleKey = new Request(`https://cache.metaphases.internal/${encodeURIComponent(`tk:stale:v18:${symbol}`)}`);
   const hit = await caches.default.match(key);
@@ -1943,7 +1943,7 @@ async function tickerEntryCached(symbol: string, env: Env, ctx: ExecutionContext
   }
   const ttl = sheetTtl(data);
   ctx.waitUntil(caches.default.put(key, new Response(JSON.stringify(data), { headers: { "Cache-Control": `public, max-age=${ttl}`, "Content-Type": "application/json" } })).catch(() => {}));
-  return { data, ttl };
+  return { data, ttl, built: true };
 }
 async function tickerData(symbol: string, env: Env, ctx: ExecutionContext): Promise<TickerResponse> {
   return (await tickerEntry(symbol, env, ctx)).data;
@@ -3762,7 +3762,8 @@ function siteCard(): Response {
   return new Response(siteCardPng(), { headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=300" } });
 }
 /** 0254: the PNG renderer with the brand fonts already in hand. Call it **before** the card's data read, so the fonts'
- *  subrequests (the CSS and five TTF cache reads on a fresh isolate, none after) are never the ones refused. */
+ *  subrequests are never the ones refused: none once this isolate has them, 6 on a fresh isolate (the CSS and five TTF
+ *  cache reads), up to 16 when this colo's font cache is cold too (five TTF fetches and puts). */
 async function pngRenderer(ctx: ExecutionContext): Promise<(svg: string, width?: number) => Promise<Uint8Array>> {
   const og = await import("./og");
   const fonts = await og.loadFonts(ctx);
@@ -3770,8 +3771,11 @@ async function pngRenderer(ctx: ExecutionContext): Promise<(svg: string, width?:
 }
 /** The card, and whether it was drawn from a degraded sheet or a stand-in (0043: such a card is never kept for 6 hours). */
 async function cardFor(sym: string, env: Env, ctx: ExecutionContext): Promise<{ svg: string; degraded: boolean }> {
-  const d = await tickerData(sym, env, ctx);
-  return { svg: cardFromSheet(sym, d), degraded: sheetTtl(d) < SHEET_TTL };
+  const { data: d, built } = await tickerEntry(sym, env, ctx);
+  // 0254 review: a sheet built inside the image route shares one 50-subrequest invocation with the fonts and the card's
+  // own reads, and a refused read leaves no warning (it looks like a miss), so the card may be drawn from partial data
+  // that reads as whole. Such a card is kept 30 s only; the card from a sheet the page or `/api/ticker` built is kept 6 h.
+  return { svg: cardFromSheet(sym, d), degraded: !!built || sheetTtl(d) < SHEET_TTL };
 }
 function cardFromSheet(sym: string, d: TickerResponse): string {
   const when = isDated(d.next) ? fmtDay(d.next.date, { weekday: "short", month: "short", day: true }) : null;

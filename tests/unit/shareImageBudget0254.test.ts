@@ -120,8 +120,21 @@ describe("a cold /og/t/ card", () => {
       expect(fontsAt).toBeLessThan(sheetAt);
       expect(fontsAt).toBeLessThan(10);
       expect(isSiteCard(r.bytes)).toBe(false);
+      // A sheet built inside the image route may have lost reads that leave no warning: kept 30 s, never 6 h (review).
+      expect(Number(/max-age=(\d+)/.exec(r.cc)?.[1])).toBeLessThanOrEqual(30);
     }, 20000);
   }
+
+  it("once the page or /api/ticker has built the sheet, the card is kept 6 hours", async () => {
+    limit = 1000;
+    await call(`/api/ticker/${SYM}`);
+    limit = BUDGET;
+    const r = await call(`/og/t/${SYM}.png`);
+    expect(isSiteCard(r.bytes)).toBe(false);
+    expect(r.cc).toBe("public, max-age=21600");
+    expect(lastSvg).toContain("Reports Wed, Nov 18, after the close");
+    expect(used).toBeLessThan(15);
+  }, 20000);
 
   it("with the budget all but spent: the site card as an image, with no further subrequest, never JSON or a 5xx", async () => {
     for (const l of [0, 3, 9, 20]) {
@@ -146,6 +159,21 @@ describe("a cold /og/t/ card", () => {
     expect(lastSvg).not.toContain("No report date yet"); // a failed read is never drawn as "no date"
     expect(lastSvg).toContain("Report date didn't load");
   }, 20000);
+});
+
+describe("the other share images on a full budget draw their own card, fonts first", () => {
+  for (const p of ["/og/d/2026-11-12.png", `/og/story/t/${SYM}.png`]) {
+    it(p, async () => {
+      const r = await call(p);
+      expect(r.type).toBe("image/png");
+      expect(isSiteCard(r.bytes)).toBe(false);
+      expect(renders).toBe(1);
+      const fontsAt = order.findIndex((w) => w.includes("fonts.googleapis"));
+      const dataAt = order.findIndex((w) => w.startsWith("fetch") && !w.includes("fonts."));
+      expect(fontsAt).toBeGreaterThanOrEqual(0);
+      if (dataAt >= 0) expect(fontsAt).toBeLessThan(dataAt);
+    }, 20000);
+  }
 });
 
 describe("the other share images on a spent budget", () => {
