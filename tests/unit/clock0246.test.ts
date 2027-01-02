@@ -3,7 +3,7 @@ import worker from "../../worker/index";
 import universe from "../../data/universe.json";
 import { cmp, etClock, etClockLabel, fmtDay, fmtInt, nyDay, nyNow, nyOffsetMin, type DayFormat } from "../../shared/clock";
 
-vi.mock("../../worker/og", () => ({ renderPng: async () => new Uint8Array([137, 80, 78, 71]) }));
+vi.mock("../../worker/og", () => ({ loadFonts: async () => [], renderPng: async () => new Uint8Array([137, 80, 78, 71]) }));
 
 // 0246: a burst of cold sheets took the worker down with Cloudflare 1102 (health included). The first Intl call in an
 // isolate loads ICU, 12–16 ms of CPU, over the free plan's 10 ms per request, and every route made one (todayNY). The

@@ -5,7 +5,7 @@ import { compassGrade } from "../../shared/grades";
 import { quartersFrom, yearAgoOf } from "../../shared/depth";
 import type { TickerResponse } from "../../shared/types";
 
-vi.mock("../../worker/og", () => ({ renderPng: async () => new Uint8Array([137, 80, 78, 71]) }));
+vi.mock("../../worker/og", () => ({ loadFonts: async () => [], renderPng: async () => new Uint8Array([137, 80, 78, 71]) }));
 
 // 0098: Finnhub's quarterly series for some Chinese ADRs carries the newest quarter in US dollars per share beside
 // yuan quarters. Points from production `/api/ticker/<SYM>` `quarters` on 2026-11-22 (rev ÷ 1e9 stands in for sales

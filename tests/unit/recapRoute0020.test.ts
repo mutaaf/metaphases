@@ -4,17 +4,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import worker, { keepRecapWeek } from "../../worker/index";
+import { siteCardPng } from "../../worker/ogFallback";
 import type { CalendarResponse } from "../../shared/types";
 import { recapSnapshot } from "../../shared/weekRecap";
 
 let renders = 0;
 let lastSvg = "";
-vi.mock("../../worker/og", () => ({ renderPng: async (svg: string) => { renders++; lastSvg = svg; return new Uint8Array([137, 80, 78, 71]); } }));
+vi.mock("../../worker/og", () => ({ loadFonts: async () => [], renderPng: async (svg: string) => { renders++; lastSvg = svg; return new Uint8Array([137, 80, 78, 71]); } }));
 
 const CAL = JSON.parse(readFileSync(new URL("../fixtures/calendar-2026-10.json", import.meta.url), "utf8")) as CalendarResponse;
 const SAT = "2026-10-31";
 const SNAP = "https://cache.metaphases.internal/recap-week/v1/2026-10-26/2026-10-30";
-const SITE_CARD = "site-card";
+// 0254: the site card now comes from the bundle (no subrequest), not env.ASSETS.
+const SITE_CARD = Buffer.from(siteCardPng()).toString("base64");
 
 class MemCache {
   store = new Map<string, string>();
@@ -60,7 +62,7 @@ describe("/og/story/recap.png", () => {
     const r = await get("/og/story/recap.png?s=VZ,NUE");
     expect(r.status).toBe(200);
     expect(r.headers.get("Content-Type")).toBe("image/png");
-    expect(await r.text()).toBe(SITE_CARD);
+    expect(Buffer.from(await r.arrayBuffer()).toString("base64")).toBe(SITE_CARD);
     expect(renders).toBe(0);
     expect(upstream).toBe(0);
   });
@@ -79,7 +81,7 @@ describe("/og/story/recap.png", () => {
     cache.store.set(SNAP, "not json");
     const r = await get("/og/story/recap.png");
     expect(r.headers.get("Content-Type")).toBe("image/png");
-    expect(await r.text()).toBe(SITE_CARD);
+    expect(Buffer.from(await r.arrayBuffer()).toString("base64")).toBe(SITE_CARD);
     expect(upstream).toBe(0);
   });
 
@@ -87,14 +89,14 @@ describe("/og/story/recap.png", () => {
     const rows = recapSnapshot({ ...CAL, warnings: [] }, "2026-10-26", "2026-10-30", SAT)!.filter((e) => e.s !== "NUE");
     cache.store.set(SNAP, JSON.stringify(rows));
     const r = await get("/og/story/recap.png?s=VZ,NUE");
-    expect(await r.text()).toBe(SITE_CARD);
+    expect(Buffer.from(await r.arrayBuffer()).toString("base64")).toBe(SITE_CARD);
     expect(renders).toBe(0);
   });
 
   it("a list with a ticker we don't follow: the site card, not a card without it", async () => {
     cache.store.set(SNAP, JSON.stringify(recapSnapshot({ ...CAL, warnings: [] }, "2026-10-26", "2026-10-30", SAT)));
     const r = await get("/og/story/recap.png?s=VZ,ZZQX");
-    expect(await r.text()).toBe(SITE_CARD);
+    expect(Buffer.from(await r.arrayBuffer()).toString("base64")).toBe(SITE_CARD);
     expect(renders).toBe(0);
   });
 });

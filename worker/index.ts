@@ -80,6 +80,7 @@ import { macroKnownThrough } from "../shared/macroGap";
 import delistedFile from "../data/delisted.json" with { type: "json" };
 import { delistedName, goneRow, goneTitle, settleSheet, withoutGone, type DelistedFile } from "../shared/delisted";
 import { cmp, fmtDay, nyNow } from "../shared/clock";
+import { siteCardPng } from "./ogFallback";
 
 interface Env {
   FINNHUB_API_KEY: string;
@@ -1910,11 +1911,11 @@ const MIN_BEAT_RECORD = 2;
  */
 /** 0224: every copy of a sheet, cached or fresh, says when the company stopped trading, points a renamed ticker to its new
  *  one, and shows an old quote as a last trade (shared/delisted.ts `settleSheet`). */
-async function tickerEntry(symbol: string, env: Env, ctx: ExecutionContext): Promise<{ data: TickerResponse; ttl: number }> {
-  const { data, ttl } = await tickerEntryCached(symbol, env, ctx);
-  return { data: settleSheet(data, symbol, data.profile?.name ?? U[symbol]?.n ?? delistedName(DELISTED, symbol) ?? symbol, DELISTED, iso(todayNY())), ttl };
+async function tickerEntry(symbol: string, env: Env, ctx: ExecutionContext): Promise<{ data: TickerResponse; ttl: number; built?: true }> {
+  const { data, ttl, built } = await tickerEntryCached(symbol, env, ctx);
+  return { data: settleSheet(data, symbol, data.profile?.name ?? U[symbol]?.n ?? delistedName(DELISTED, symbol) ?? symbol, DELISTED, iso(todayNY())), ttl, ...(built ? { built } : {}) };
 }
-async function tickerEntryCached(symbol: string, env: Env, ctx: ExecutionContext): Promise<{ data: TickerResponse; ttl: number }> {
+async function tickerEntryCached(symbol: string, env: Env, ctx: ExecutionContext): Promise<{ data: TickerResponse; ttl: number; built?: true }> {
   const key = new Request(`https://cache.metaphases.internal/${encodeURIComponent(`tk:v12:${symbol}`)}`);
   const staleKey = new Request(`https://cache.metaphases.internal/${encodeURIComponent(`tk:stale:v18:${symbol}`)}`);
   const hit = await caches.default.match(key);
@@ -1942,7 +1943,7 @@ async function tickerEntryCached(symbol: string, env: Env, ctx: ExecutionContext
   }
   const ttl = sheetTtl(data);
   ctx.waitUntil(caches.default.put(key, new Response(JSON.stringify(data), { headers: { "Cache-Control": `public, max-age=${ttl}`, "Content-Type": "application/json" } })).catch(() => {}));
-  return { data, ttl };
+  return { data, ttl, built: true };
 }
 async function tickerData(symbol: string, env: Env, ctx: ExecutionContext): Promise<TickerResponse> {
   return (await tickerEntry(symbol, env, ctx)).data;
@@ -3754,10 +3755,27 @@ async function ics(url: URL, env: Env, ctx: ExecutionContext): Promise<Response>
 }
 
 // ── /og/t/:sym.(svg|png): per-ticker share card ─────────────────────────
+/** 0254: the site card, from the bundle. A share-image route that can't draw its card answers this, and it needs no
+ *  subrequest: the old `env.ASSETS.fetch` fallback threw "Too many subrequests" once a cold sheet had spent the
+ *  invocation's 50, and the outer handler answered 502 JSON to the unfurler. Kept 5 minutes, so the real card follows. */
+function siteCard(): Response {
+  return new Response(siteCardPng(), { headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=300" } });
+}
+/** 0254: the PNG renderer with the brand fonts already in hand. Call it **before** the card's data read, so the fonts'
+ *  subrequests are never the ones refused: none once this isolate has them, 6 on a fresh isolate (the CSS and five TTF
+ *  cache reads), up to 16 when this colo's font cache is cold too (five TTF fetches and puts). */
+async function pngRenderer(ctx: ExecutionContext): Promise<(svg: string, width?: number) => Promise<Uint8Array>> {
+  const og = await import("./og");
+  const fonts = await og.loadFonts(ctx);
+  return (svg, width) => og.renderPng(svg, ctx, width, fonts);
+}
 /** The card, and whether it was drawn from a degraded sheet or a stand-in (0043: such a card is never kept for 6 hours). */
 async function cardFor(sym: string, env: Env, ctx: ExecutionContext): Promise<{ svg: string; degraded: boolean }> {
-  const d = await tickerData(sym, env, ctx);
-  return { svg: cardFromSheet(sym, d), degraded: sheetTtl(d) < SHEET_TTL };
+  const { data: d, built } = await tickerEntry(sym, env, ctx);
+  // 0254 review: a sheet built inside the image route shares one 50-subrequest invocation with the fonts and the card's
+  // own reads, and a refused read leaves no warning (it looks like a miss), so the card may be drawn from partial data
+  // that reads as whole. Such a card is kept 30 s only; the card from a sheet the page or `/api/ticker` built is kept 6 h.
+  return { svg: cardFromSheet(sym, d), degraded: !!built || sheetTtl(d) < SHEET_TTL };
 }
 function cardFromSheet(sym: string, d: TickerResponse): string {
   const when = isDated(d.next) ? fmtDay(d.next.date, { weekday: "short", month: "short", day: true }) : null;
@@ -3775,18 +3793,21 @@ function cardFromSheet(sym: string, d: TickerResponse): string {
     // 0007: a projected date is "expected around", with no session glyph.
     : !rc && when && d.next?.projected ? { headline: `Around ${when} · unconfirmed`, session: "" as Session }
     // 0050: a time only Nasdaq's calendar gives is expected, not the company's.
-    : !rc && !d.justReported && when && d.next?.hs === "n" && d.next.session ? { headline: `Reports ${when}, expected ${SESSION_PLAIN[d.next.session]}` } : {};
+    : !rc && !d.justReported && when && d.next?.hs === "n" && d.next.session ? { headline: `Reports ${when}, expected ${SESSION_PLAIN[d.next.session]}` }
+    // 0254: the date read failed (a spent subrequest budget, a rate limit): say so, never "No report date yet".
+    : !rc && !d.next && d.warnings?.includes("Upcoming date unavailable.") ? { headline: "Report date didn't load" } : {};
   return cardSvg({ symbol: sym, name: d.profile?.name ?? U[sym]?.n ?? delistedName(DELISTED, sym) ?? sym, when, session: d.justReported?.session ?? d.next?.session ?? "", ...contested, move: d.gone?.day ? null : d.expectedMove, beats: d.beatRate?.beats ?? null, total: d.beatRate?.total ?? null, inLine: d.beatRate?.inLine ?? 0, epsE: d.next?.epsBasis ? null : d.next?.epsE ?? null, cur: d.next?.currency, ...(d.next?.estBasis ? { estTag: estWord(d.next).trim() } : {}), ...(rc ?? {}) });
 }
 
 async function ogCard(sym: string, fmt: "svg" | "png", req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-  const fallback = () => env.ASSETS.fetch(new Request(new URL(`${BASE}/og.png`, req.url), req));
+  const fallback = siteCard;
   try {
     const day = iso(todayNY());
     const key = new Request(`https://cache.metaphases.internal/og-png-v15-${sym}-${day}`);
     // A card drawn while degraded is kept 30 s under its own key, so an unfurl burst renders it once, not per request.
     const shortKey = new Request(`https://cache.metaphases.internal/og-png-v15-${sym}-${day}-d`);
     if (fmt === "png") { const hit = (await caches.default.match(key)) ?? (await caches.default.match(shortKey)); if (hit) return hit; }
+    const render = fmt === "png" ? await pngRenderer(ctx) : null;
     // 0043: a card drawn while the sheet's date or history failed to load is served briefly and never cached.
     const svgKey = new Request(`https://cache.metaphases.internal/${encodeURIComponent(`og:svg:v15:${sym}:${day}`)}`);
     const svgHit = await caches.default.match(svgKey);
@@ -3794,8 +3815,7 @@ async function ogCard(sym: string, fmt: "svg" | "png", req: Request, env: Env, c
     const age = degraded ? SHEET_DEGRADED_TTL : 21600;
     if (!svgHit && !degraded) ctx.waitUntil(caches.default.put(svgKey, new Response(svg, { headers: { "Cache-Control": "public, max-age=21600" } })).catch(() => {}));
     if (fmt === "svg") return new Response(svg, { headers: { "Content-Type": "image/svg+xml; charset=utf-8", "Cache-Control": `public, max-age=${age}` } });
-    const { renderPng } = await import("./og");
-    const png = await renderPng(svg, ctx);
+    const png = await render!(svg);
     const res = new Response(png, { headers: { "Content-Type": "image/png", "Cache-Control": `public, max-age=${age}` } });
     ctx.waitUntil(caches.default.put(degraded ? shortKey : key, res.clone()).catch(() => {}));
     return res;
@@ -3806,18 +3826,18 @@ async function ogCard(sym: string, fmt: "svg" | "png", req: Request, env: Env, c
 
 // ── /og/d/:day.(svg|png): 0009, the day share card (who reports, the five biggest, S&P 500 count) ──
 async function dayOgCard(day: string, fmt: "svg" | "png", req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-  const fallback = () => env.ASSETS.fetch(new Request(new URL(`${BASE}/og.png`, req.url), req));
+  const fallback = siteCard;
   const today = iso(todayNY());
   if (!isRealDay(day) || !dayCardInRange(day, today)) return fallback();
   try {
     // Kept as long as the page's own meta (≤ 300 s), so the card's count never runs ahead of or behind the title's.
     const key = new Request(`https://cache.metaphases.internal/og-day-png-v1-${day}-${today}`);
     if (fmt === "png") { const hit = await caches.default.match(key); if (hit) return hit; }
+    const render = fmt === "png" ? await pngRenderer(ctx) : null;
     const { evs } = await dayShareRows(day, env, ctx);
     const svg = dayCardSvg(dayCardData(dayLabel(day, today), closedDay(day), evs, today, (s) => U[s] as { n?: string; mc?: number; sp?: boolean } | undefined));
     if (fmt === "svg") return new Response(svg, { headers: { "Content-Type": "image/svg+xml; charset=utf-8", "Cache-Control": "public, max-age=300" } });
-    const { renderPng } = await import("./og");
-    const res = new Response(await renderPng(svg, ctx), { headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=300" } });
+    const res = new Response(await render!(svg), { headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=300" } });
     ctx.waitUntil(caches.default.put(key, res.clone()).catch(() => {}));
     return res;
   } catch {
@@ -3838,9 +3858,17 @@ export function keepRecapWeek(from: string, to: string, body: CalendarResponse, 
 
 // ── /og/story/*.png: 9:16 story cards for Instagram / WhatsApp stories ─────
 async function storyCard(kind: string, req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-  const fallback = () => env.ASSETS.fetch(new Request(new URL(`${BASE}/og.png`, req.url), req));
+  const fallback = siteCard;
   try {
     const day = iso(todayNY());
+    // 0254: the finished PNG first, then the fonts, then the card's data, so the render is never the call refused.
+    const key = new Request(`https://cache.metaphases.internal/story-png-v8-${encodeURIComponent(kind)}-${day}`);
+    const hit = await caches.default.match(key);
+    if (hit) return hit;
+    // Fonts before a card that reads data (a sheet, macro); after one whose SVG costs at most one cache read, so a recap
+    // with no served copy answers the site card without spending 6–16 font calls (0254 review).
+    const light = kind === "kids" || kind.startsWith("kids-recap:") || kind.startsWith("recap:");
+    let render = light ? null : await pngRenderer(ctx);
     // 0249 revert: a full calendar() read here spent the invocation's 50 subrequests and the card came back 502
     // (live, 04:15 UTC 2027-01-01). The card claims nothing about this week; Today's card names it.
     const svg = await cached(`story:svg:v13:${kind}:${day}`, 21600, ctx, async () => {
@@ -3894,13 +3922,10 @@ async function storyCard(kind: string, req: Request, env: Env, ctx: ExecutionCon
       }
       throw new Error("no story");
     });
-    const key = new Request(`https://cache.metaphases.internal/story-png-v8-${encodeURIComponent(kind)}-${day}`);
-    const hit = await caches.default.match(key);
-    if (hit) return hit;
-    const { renderPng } = await import("./og");
     // 0020: the recap changes as the week's reports land, so browsers keep it 15 minutes, not 6 hours.
-    const res = new Response(await renderPng(svg, ctx, 1080), { headers: { "Content-Type": "image/png", "Cache-Control": `public, max-age=${kind.startsWith("recap:") ? 900 : 21600}` } });
-    ctx.waitUntil(caches.default.put(key, res.clone()));
+    render ??= await pngRenderer(ctx);
+    const res = new Response(await render(svg, 1080), { headers: { "Content-Type": "image/png", "Cache-Control": `public, max-age=${kind.startsWith("recap:") ? 900 : 21600}` } });
+    ctx.waitUntil(caches.default.put(key, res.clone()).catch(() => {}));
     return res;
   } catch {
     return fallback();
@@ -3959,7 +3984,7 @@ export default {
       if (p === "/og/story/kids-recap.png") return await storyCard(`kids-recap:${recapImageKey(parseRecapQuery(url.searchParams))}`, req, env, ctx);
       // 0020: tickers only (parseRecapSymbols drops anything else); the hour keeps a Friday-evening share current.
       // Only companies we know: a list with any unknown ticker gets the site card (the image would drop it), not a fresh render.
-      if (p === "/og/story/recap.png") { const asked = parseRecapSymbols(url.searchParams.get("s")), syms = asked.filter((s) => s in U); if (url.searchParams.has("s") && (!syms.length || syms.length < asked.length)) return env.ASSETS.fetch(new Request(new URL(`${BASE}/og.png`, req.url), req)); return await storyCard(`recap:${syms.length ? syms.join(",") : "big"}:${Math.floor(Date.now() / 3_600_000)}`, req, env, ctx); }
+      if (p === "/og/story/recap.png") { const asked = parseRecapSymbols(url.searchParams.get("s")), syms = asked.filter((s) => s in U); if (url.searchParams.has("s") && (!syms.length || syms.length < asked.length)) return siteCard(); return await storyCard(`recap:${syms.length ? syms.join(",") : "big"}:${Math.floor(Date.now() / 3_600_000)}`, req, env, ctx); }
       const story = p.match(/^\/og\/story\/(t\/[A-Za-z.\-]{1,10}|mood|week)\.png$/);
       if (story) return await storyCard(story[1].toUpperCase().replace(/^T\//, "t/").replace(/^MOOD$/, "mood").replace(/^WEEK$/, "week"), req, env, ctx);
       const ogDay = p.match(/^\/og\/d\/(\d{4}-\d{2}-\d{2})\.(svg|png)$/);
