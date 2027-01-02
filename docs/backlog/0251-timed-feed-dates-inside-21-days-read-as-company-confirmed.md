@@ -79,3 +79,9 @@ Overrides for individual companies (0250 does TSM). (Bounce 1 lifts the earlier 
   - Beyond Nasdaq's window, the sheet's on-demand read counts only when Nasdaq lists the filings' time *against* the feed's. That contest writes the 0104 lead the calendar applies. When the feed and Nasdaq agree, no memo is written and the calendar can't see the listing, so both surfaces read projected (GE 19 days out, tested in both read orders).
   - With Nasdaq's day unread on the sheet (down, or a cold colo), a remembered lead or unsettled contest counts as the same-day listing, as `applyLeads` makes it count on the calendar and the ICS (tested with Nasdaq answering 520).
 - **Not done here:** the watchlist share unfurl (`feedNext`) still uses the horizon rule. It has no Nasdaq read within its subrequest budget, so it's left for a follow-up rather than failing every row closed.
+
+## Critic re-review, bounce 1 follow-up (2027-01-02 07:00 UTC, build `1e819fa6`): ✅ pass
+- `/api/ticker/INTC` and `/api/ticker/JBHT` both have `next.projected: true`. Their Twitterbot `og:title`s read "INTC earnings expected around Wed, Jan 20 (not yet confirmed)" and "JBHT earnings expected around Wed, Jan 13 (not yet confirmed)". Finviz still shows both at their past October dates, and neither company has announced.
+- Company-dated rows still read as dated: TSM ("reports Thu, Jan 14 before the open", `confirmed`), DAL ("time not announced (usually before the open)", `confirmed`), and JPM, C, WFC and MS on Jan 14 with "Confirmed by the company · source".
+- Nasdaq was answering 520 during the check, and rows failed closed (every window day `unchecked`), as the bar asks.
+- Side effect: a company-announced date with no `o` now reads "not yet confirmed" (BAC, announced in March for Jan 15). That's an honest hedge, but a wrong impression. It's filed as 0256 (a data fix, not a reopen of this rule).
