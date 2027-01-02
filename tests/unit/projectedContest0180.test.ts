@@ -228,8 +228,10 @@ describe("0180 through the worker: a projected bank-season day", () => {
   }
 
   it("review: an unsettled verdict is dropped once the day is no longer projected and Nasdaq agrees", async () => {
-    vi.setSystemTime(new Date("2026-12-28T15:00:00Z")); // 17 days out: timed, not projected, outside the 14-day window
-    kv.store.set("sl:v1", JSON.stringify({ [SYM]: { d: DAY, h: "bmo", f: "amc", at: "2026-12-27", u: 1 } }));
+    // 0251 bounce 1: inside Nasdaq's 14-day window, where its same-day listing is the evidence that dates the row (17 days
+    // out, beyond the window, a timed feed row with Nasdaq at the feed's time now stays projected).
+    vi.setSystemTime(new Date("2027-01-02T15:00:00Z")); // 12 days out: timed, Nasdaq lists it that day, not projected
+    kv.store.set("sl:v1", JSON.stringify({ [SYM]: { d: DAY, h: "bmo", f: "amc", at: "2027-01-01", u: 1 } }));
     stub(closes(BMO_DAY, BMO_NEXT));
     nasdaqSays("amc");
     const t: any = await get(`/api/ticker/${SYM}`);

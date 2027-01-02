@@ -207,8 +207,13 @@ describe("0184 through the worker", () => {
     expect((await get(`/api/ticker/GE`)).next).toMatchObject({ date: "2027-01-20", session: "bmo" });
   });
 
-  it("the ICS (Dec 28, inside the horizon, where it states a time) puts DAL before the open and UAL after the close", async () => {
-    vi.unstubAllGlobals(); vi.useRealTimers(); at("2026-12-28");
+  it("the ICS (Dec 31, inside the horizon and Nasdaq's window, where it states a time) puts DAL before the open and UAL after the close", async () => {
+    vi.unstubAllGlobals(); vi.useRealTimers(); at("2026-12-31");
+    // 0251 bounce 1: UAL's feed row states a time only where Nasdaq lists it that day (read into the window first), so
+    // the day moved from Dec 28 (Jan 12 was 15 days out, past Nasdaq's 14-day window) to Dec 31.
+    NQ_DAY["2027-01-12"] = [{ symbol: "UAL", time: "time-after-hours", marketCap: "$30,000,000,000" }];
+    await get(`/api/calendar?from=2027-01-11&to=2027-01-12`);
+    await get(`/api/calendar?from=2027-01-11&to=2027-01-12&_r=1`);
     const ics = await (await fetchPath(`/api/ics?s=DAL,UAL`)).text();
     const ev = (sym: string) => ics.replace(/\r\n /g, "").split("BEGIN:VEVENT").find((b) => b.includes(`/t/${sym}`)) ?? "";
     expect(ev("DAL")).toMatch(/before the open/i);

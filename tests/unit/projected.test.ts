@@ -28,10 +28,11 @@ describe("isProjected", () => {
     expect(isProjected({ date: today, session: "" }, today)).toBe(false);
     expect(isProjected({ date: "2026-10-30", session: "" }, today)).toBe(false);
   });
-  it("calendar rows: empty h is projected, amc is not, an override is not", () => {
+  it("calendar rows: empty h is projected, amc is not once Nasdaq lists the day (0251), an override is not", () => {
     const ev = { s: "AXON", d: "2026-11-02", h: "" as const };
     expect(eventProjected(ev, today)).toBe(true);
-    expect(eventProjected({ ...ev, h: "amc" }, today)).toBe(false);
+    expect(eventProjected({ ...ev, h: "amc", x: "agree" }, today)).toBe(false);
+    expect(eventProjected({ ...ev, h: "amc" }, today)).toBe(true); // 0251 bounce 1: a session alone isn't evidence
     expect(eventProjected({ ...ev, d: "2026-11-05", h: "amc", o: "https://investor.axon.com/x" }, today)).toBe(false);
   });
 });
@@ -83,7 +84,9 @@ const env = { FINNHUB_API_KEY: "k", FRED_API_KEY: "k", ASSETS: { fetch: async ()
 let waits: Promise<unknown>[] = [];
 const ctx = { waitUntil: (p: Promise<unknown>) => { waits.push(p); }, passThroughOnException() {} } as any;
 const fhRow = (symbol: string, date: string, hour = "") => ({ symbol, date, hour, quarter: 4, year: 2026, epsEstimate: 1, epsActual: null, revenueEstimate: 5e9, revenueActual: null });
-const FH_ROWS = [fhRow("QQPF", "2027-02-02", "amc"), fhRow("QQPN", "2026-11-10", "amc"), fhRow("QQPB", "2026-11-12")];
+// QQPN: Nasdaq's day calendar lists it on its feed day and time. QQPU: the same near timed feed row, unlisted (0251 bounce 1).
+const FH_ROWS = [fhRow("QQPF", "2027-02-02", "amc"), fhRow("QQPN", "2026-11-10", "amc"), fhRow("QQPB", "2026-11-12"), fhRow("QQPU", "2026-11-10", "amc")];
+const NQ_DAY: Record<string, any[]> = { "2026-11-10": [{ symbol: "QQPN", time: "time-after-hours", marketCap: "$1,000,000,000" }] };
 
 describe("0007 through the worker", () => {
   beforeEach(() => {
@@ -93,7 +96,7 @@ describe("0007 through the worker", () => {
     (globalThis as any).caches = { default: new MemCache() };
     vi.stubGlobal("fetch", vi.fn(async (u: string) => {
       const url = new URL(u);
-      if (url.hostname === "api.nasdaq.com" && url.pathname === "/api/calendar/earnings") return new Response(JSON.stringify({ data: { rows: [] } }));
+      if (url.hostname === "api.nasdaq.com" && url.pathname === "/api/calendar/earnings") return new Response(JSON.stringify({ data: { rows: NQ_DAY[url.searchParams.get("date") ?? ""] ?? [] } }));
       if (url.hostname === "api.nasdaq.com") return new Response(JSON.stringify({ data: { earningsSurpriseTable: { rows: [] } } }));
       if (url.pathname.endsWith("/calendar/earnings")) {
         const sym = url.searchParams.get("symbol")!.split(",");
@@ -132,16 +135,21 @@ describe("0007 through the worker", () => {
     } finally { FH_ROWS.pop(); }
   }, 20_000);
 
-  it("a near amc date is not projected; a near blank-session date is", async () => {
+  it("a near amc date Nasdaq lists that day is not projected; a near blank-session date is, and so is an unlisted near amc date (0251)", async () => {
     expect((await (await get("/api/ticker/QQPN")).json() as any).next.projected).toBeUndefined();
+    expect((await (await get("/api/ticker/QQPU")).json() as any).next).toMatchObject({ date: "2026-11-10", projected: true });
     expect((await (await get("/api/ticker/QQPB")).json() as any).next).toMatchObject({ date: "2026-11-12", session: "", projected: true });
   }, 20_000);
 
   it("/api/ics marks only the projected ones TENTATIVE", async () => {
-    const text = (await (await get("/api/ics?s=QQPF,QQPN,QQPB")).text()).replace(/\r\n /g, "");
+    // The ICS reads Nasdaq's cached window (no upstream calls of its own): a calendar read fills it first.
+    await get("/api/calendar?from=2026-11-10&to=2026-11-10");
+    await get("/api/calendar?from=2026-11-10&to=2026-11-10&_r=1");
+    const text = (await (await get("/api/ics?s=QQPF,QQPN,QQPB,QQPU")).text()).replace(/\r\n /g, "");
     const ev = (sym: string) => text.split("BEGIN:VEVENT").find((b) => b.includes(`UID:${sym}-`)) ?? "";
     expect(ev("QQPF")).toContain("STATUS:TENTATIVE");
     expect(ev("QQPB")).toContain("STATUS:TENTATIVE");
+    expect(ev("QQPU")).toContain("STATUS:TENTATIVE"); // 0251 bounce 1: a session alone isn't evidence
     expect(ev("QQPN")).toContain("UID:QQPN-");
     expect(ev("QQPN")).not.toContain("TENTATIVE");
   }, 20_000);

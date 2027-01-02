@@ -51,7 +51,8 @@ beforeEach(() => {
     const url = new URL(u);
     if (url.hostname.endsWith("finance.yahoo.com")) return new Response("Not Found", { status: 404 });
     if (url.hostname === "api.nasdaq.com") {
-      if (url.pathname.includes("/calendar/")) return new Response(JSON.stringify({ data: { rows: null } }));
+      // 0251 bounce 1: Nasdaq's day calendar lists the report on its feed day and time, so the sheet reads it as dated.
+      if (url.pathname.includes("/calendar/")) return new Response(JSON.stringify({ data: { rows: url.searchParams.get("date") === next.date ? [{ symbol: SYM, time: "time-after-hours", marketCap: "$50,000,000,000" }] : null } }));
       return new Response(JSON.stringify({ data: { earningsSurpriseTable: { rows: nasdaqRows } } }));
     }
     finnhubCalls++;

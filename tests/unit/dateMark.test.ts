@@ -10,8 +10,9 @@ describe("dateMark", () => {
   it("a feed date with no session is projected (ANF Mon Nov 23, before 0069)", () => {
     expect(dateMark(row("ANF", "2026-11-23", ""), T)).toEqual({ kind: "projected" });
   });
-  it("a dated session inside three weeks is not marked", () => {
-    expect(dateMark(row("AMAT", "2026-11-19", "amc"), T)).toBeNull();
+  it("a dated session inside three weeks is not marked once Nasdaq lists that day (0251)", () => {
+    expect(dateMark(row("AMAT", "2026-11-19", "amc", { x: "agree" }), T)).toBeNull();
+    expect(dateMark(row("AMAT", "2026-11-19", "amc"), T)).toEqual({ kind: "projected" }); // 0251 bounce 1: the session alone isn't evidence
   });
   it("a company-announced override is never marked, with or without a session", () => {
     expect(dateMark(row("MRVL", "2026-12-01", "amc", { o: "https://example.com/8k" }), T)).toBeNull();
