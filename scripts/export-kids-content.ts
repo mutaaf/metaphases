@@ -12,6 +12,7 @@ import { TRANSFER_SAMPLE } from "../shared/kidsTransfer.sample";
 import * as P from "../shared/kidsPacks";
 import * as Y from "../shared/kidsWhy";
 import * as CO from "../shared/kidsCoach";
+import * as MW from "../shared/kidsWorld";
 import { readdirSync, readFileSync, existsSync } from "node:fs";
 import { createPublicKey, verify } from "node:crypto";
 
@@ -236,6 +237,34 @@ async function main() {
       ...[[100, 10, 5], [100, 20, 4], [100, 3, 10], [1000, 6.9, 10], [1000, 6, 10], [100, 10, 8], [250, 2.5, 6], [1, 30, 10]].flatMap(([start, rate, years]) =>
         (["compound", "simple", "jar"] as const).map((kind) => ({ start, rate, years, kind, out: P.growSeries(start, rate, years, kind) }))),
     ],
+    // Market World (0037): per-node stars and locks, the rocket and map points for hand-made progress, so the
+    // web map and MoonClubCore World.swift agree stop for stop.
+    world: (() => {
+      const wc = MW.worldContent(core, ["lemonade", "save", "dividends"]);
+      const rs = MW.regions(wc);
+      const coast = wc.lessons.filter((l) => rs[0].nodes.some((n) => n.kind === "unit" && n.ref === l.unit)).map((l) => l.id);
+      const states: MW.WorldState[] = [
+        { lessons: [], questDone: false, chapters: [], guesses: [], stars: {} },
+        { lessons: ["money"], questDone: true, chapters: ["lemonade"], guesses: [], stars: {} },
+        { lessons: coast, questDone: true, chapters: ["lemonade"], guesses: [{ result: "right" }], stars: { "coast-boss": 2, "canyon-build": 3 } },
+        { lessons: wc.lessons.map((l) => l.id), questDone: true, chapters: ["lemonade", "save", "dividends"], guesses: [{ result: "right" }, { result: "wrong" }], stars: { "coast-boss": 3, "isle-boss": 1 } },
+      ];
+      return {
+        regions: rs.map((r) => ({ id: r.id, nodes: r.nodes.map((n) => n.id) })),
+        // The Captain's Quiz draw and option order (the app may keep its own shuffle; these say what the web asks).
+        quiz: rs.filter((r) => MW.bossOf(r).kind === "review").map((r) => ({ region: r.id, checks: MW.reviewChecks(r, states[0], wc).map((q, i) => ({ q: q.q, order: MW.optionOrder(q, i) })) })),
+        starsFor: [[0, 0], [0, 5], [2, 5], [3, 5], [4, 5], [5, 5], [2, 3]].map(([right, of]) => ({ right, of, out: MW.starsFor(right, of) })),
+        cases: states.map((state) => ({
+          state,
+          stars: Object.fromEntries(rs.flatMap((r) => r.nodes.map((n) => [n.id, MW.stars(n, state, wc)]))),
+          regionOpen: rs.map((_, i) => MW.regionOpen(i, rs, state, wc)),
+          nodeOpen: Object.fromEntries(rs.flatMap((r, i) => r.nodes.map((n) => [n.id, MW.nodeOpen(n, r, MW.regionOpen(i, rs, state, wc), state, wc)]))),
+          current: MW.current(rs, state, wc),
+          points: MW.points(state, wc),
+          total: MW.totalStars(state, wc),
+        })),
+      };
+    })(),
     growSteps: core.units.flatMap((u) => u.lessons.flatMap((l) => l.steps.flatMap((s, i) => (s.t === "grow" ? [{ at: `${l.id}#${i}`, rows: P.growRows(s) }] : [])))),
   });
 

@@ -746,3 +746,51 @@ i.k-grow-vs { background: color-mix(in srgb, var(--k-muted) 35%, transparent); }
 .k-form-err { margin: 0; color: var(--k-bad); font-weight: 600; }
 .k-sent { display: grid; gap: 8px; justify-items: start; padding: 18px; border-radius: 18px; background: var(--k-mint); }
 .k-sent b { font: 800 22px var(--display); }
+
+/* Market World (0037): the map */
+.k-world-link { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 14px; width: 100%; padding: 16px 18px; text-align: left; border-radius: 24px; background: var(--k-card); color: var(--k-ink); border: 2px solid var(--k-line); }
+.k-world-link b { font: 800 21px/1.15 var(--display); }
+.k-world-link small { font-size: 14px; }
+.k-world-link .k-eyebrow { color: var(--accent); }
+.k-world-link small { color: var(--k-muted); }
+.k-world-link .k-upnext-emoji { background: var(--k-sky); }
+.k-world-intro { margin: 0; font-size: 18px; color: var(--k-ink-2); }
+.k-region { --hue: var(--k-sky); position: relative; display: grid; gap: 8px; padding: 14px 14px 16px; border-radius: var(--k-radius); border: 2px solid var(--k-line); background: linear-gradient(180deg, color-mix(in srgb, var(--hue) 70%, var(--k-card)), var(--k-card) 140px); }
+.k-region.hue-lemon { --hue: #fff0a8; } .k-region.hue-mint { --hue: var(--k-mint); } .k-region.hue-coral { --hue: #ffd6cc; }
+.k-region.hue-orange { --hue: var(--k-peach); } .k-region.hue-grape { --hue: var(--k-lav); } .k-region.hue-sky { --hue: var(--k-sky); }
+.k-region.hue-berry { --hue: #ffd9e6; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .k-region { --hue: var(--k-lav) !important; } }
+:root[data-theme="dark"] .k-region { --hue: var(--k-lav) !important; }
+.k-region.conquered { border-color: color-mix(in srgb, var(--k-good) 45%, var(--k-line)); }
+.k-region.fog { background: repeating-linear-gradient(135deg, var(--k-bg) 0 14px, color-mix(in srgb, var(--k-line) 45%, var(--k-bg)) 14px 28px); }
+.k-region.fog .k-region-head { opacity: .72; }
+.k-region-head { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; }
+.k-region-head h2 { margin: 0; font: 800 21px/1.15 var(--display); }
+.k-region-art { font-size: 34px; line-height: 1; }
+.k-region-count { font: 600 13px var(--mono); white-space: nowrap; }
+.k-fog-note { margin: 0; font-size: 16px; color: var(--k-muted); }
+.k-trail { position: relative; width: 100%; max-width: 460px; margin: 0 auto; }
+.k-trail-path { position: absolute; inset: 0; width: 100%; height: 100%; }
+.k-trail-path path { stroke: color-mix(in srgb, var(--k-ink) 28%, transparent); stroke-width: 4; stroke-dasharray: 2 10; stroke-linecap: round; }
+.k-stop-node { position: absolute; transform: translate(-50%, -50%); display: grid; justify-items: center; gap: 2px; width: 104px; padding: 0; border: 0; background: none; color: var(--k-ink); font: inherit; cursor: pointer; }
+.k-stop-art { position: relative; display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--k-card); border: 3px solid var(--k-line); font-size: 28px; box-shadow: 0 6px 0 -2px var(--k-line); }
+.k-stop-node.boss .k-stop-art { width: 64px; height: 64px; border-color: var(--k-moon-shade); background: var(--k-moon); }
+.k-stop-node.extra .k-stop-art { width: 46px; height: 46px; font-size: 22px; border-style: dashed; }
+.k-stop-node.here .k-stop-art { border-color: var(--accent); }
+.k-stop-node.on .k-stop-art { outline: 3px solid var(--accent); outline-offset: 2px; }
+.k-stop-node.locked .k-stop-art { opacity: .55; font-size: 20px; }
+.k-rocket { position: absolute; top: -14px; right: -14px; font-size: 22px; }
+@media (prefers-reduced-motion: no-preference) { .k-rocket { animation: k-bob 1.6s ease-in-out infinite; } }
+@keyframes k-bob { 50% { transform: translateY(-4px); } }
+.k-stop-t { font: 700 13px/1.15 var(--display); text-align: center; max-width: 104px; }
+.k-stop-stars { font-size: 13px; letter-spacing: 1px; color: #d9a400; }
+.k-stop { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: start; padding: 14px; border-radius: 18px; background: var(--k-card); border: 2px solid var(--k-line); }
+.k-stop b { font-size: 19px; }
+.k-stop p { margin: 4px 0 10px; font-size: 16px; color: var(--k-ink-2); }
+.k-stop-big { font-size: 40px; line-height: 1; }
+.k-stars { display: inline-flex; gap: 4px; font-size: 34px; color: var(--k-line); }
+.k-stars .on { color: #e6b000; }
+.k-boss-done { display: grid; justify-items: center; gap: 8px; text-align: center; }
+.k-boss-done h2 { margin: 0; }
+.k-boss-done p { margin: 0; }
+.k-world .k-boss-card { min-height: 0; }
