@@ -83,7 +83,7 @@ const get = async (path: string) => {
   return r.json() as Promise<any>;
 };
 
-describe("0256 through the worker: BAC", () => {
+describe("0256 through the worker", () => {
   beforeEach(() => {
     pending = [];
     vi.useFakeTimers({ toFake: ["Date"] });
@@ -112,6 +112,19 @@ describe("0256 through the worker: BAC", () => {
     expect(r.next).toMatchObject({ date: "2027-01-15", session: "bmo", confirmed: FILE.BAC.source, call: "8:30 a.m. ET" });
     expect(r.next.projected).toBeUndefined();
   });
+
+  // Moved rows and entries whose session comes from the call time alone, end to end.
+  for (const [s, date, session, day] of [["GE", "2027-01-21", "bmo", "Thu, Jan 21 before the open"], ["CSX", "2027-01-28", "amc", "Thu, Jan 28 after the close"], ["BAH", "2027-01-29", "bmo", "Fri, Jan 29 before the open"]] as const) {
+    it(`/api/ticker/${s}: next is the company's ${date} ${session}, confirmed; the calendar has it there and not on the feed's day`, async () => {
+      const r = await get(`/api/ticker/${s}`);
+      expect(r.next).toMatchObject({ date, session, confirmed: FILE[s].source });
+      expect(r.next.projected).toBeUndefined();
+      expect(tickerShareTitle(s, s, r.next, r.justReported)).toBe(`${s} reports ${day} · Metaphases`);
+      const c = CASES.find((x) => x.s === s)!;
+      expect((await get(`/api/calendar?from=${date}&to=${date}`)).events.filter((e: any) => e.s === s)).toEqual([expect.objectContaining({ d: date, h: session, o: FILE[s].source })]);
+      expect((await get(`/api/calendar?from=${c.feedD}&to=${c.feedD}`)).events.filter((e: any) => e.s === s)).toEqual([]);
+    });
+  }
 
   it("/t/BAC unfurls as Fri, Jan 15 before the open, never 'not yet confirmed'", async () => {
     vi.stubGlobal("HTMLRewriter", class {

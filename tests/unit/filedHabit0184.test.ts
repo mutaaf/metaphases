@@ -3,10 +3,10 @@ import settledFile from "../../data/settled-sessions.json" with { type: "json" }
 import { applyFiledHabit, filedHabitBefore, validateSettled, type SettledSessions } from "../../shared/settledSessions";
 import type { EarningsEvent } from "../../shared/types";
 import worker from "../../worker/index";
-// 0256: GE and UAL now have a company date in data/date-overrides.json (its own notice), which takes the row off the path without a company date that this file tests. Hide only those entries; announced0256Overrides.test.ts covers the company-dated path.
+// 0256: GE now has a company date in data/date-overrides.json (its own notice), which takes the row off the path without a company date that this file tests. Hide only that entry; announced0256Overrides.test.ts covers the company-dated path.
 vi.mock("../../data/date-overrides.json", async (importOriginal) => {
   const real = ((await importOriginal()) as { default: Record<string, unknown> }).default;
-  return { default: Object.fromEntries(Object.entries(real).filter(([s]) => !["GE", "UAL"].includes(s))) };
+  return { default: Object.fromEntries(Object.entries(real).filter(([s]) => !["GE"].includes(s))) };
 });
 
 // 0184: 21 projected January reports (GE, DAL, TRV…) sat under "After close" on /api/calendar, the day view and the ICS,
