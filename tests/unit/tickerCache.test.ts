@@ -5,7 +5,7 @@ import type { TickerResponse } from "../../shared/types";
 
 // resvg/wasm doesn't load in Node: stand in a renderer that counts renders.
 let renders = 0;
-vi.mock("../../worker/og", () => ({ renderPng: async () => { renders++; return new Uint8Array([137, 80, 78, 71]); } }));
+vi.mock("../../worker/og", () => ({ loadFonts: async () => [], renderPng: async () => { renders++; return new Uint8Array([137, 80, 78, 71]); } }));
 
 // 0043: a sheet that lost its upcoming date or its earnings history to a Finnhub rate limit is never edge-cached
 // for 5 minutes or used for a share card. Shape recorded from production on 2026-11-10 06:56 UTC (NVDA, a week

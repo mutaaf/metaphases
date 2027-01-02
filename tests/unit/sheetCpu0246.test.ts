@@ -12,7 +12,7 @@ import { cmp } from "../../shared/clock";
 import type { SettledSessions } from "../../shared/settledSessions";
 import type { SettledDaysFile } from "../../shared/settledDays";
 
-vi.mock("../../worker/og", () => ({ renderPng: async () => new Uint8Array([137, 80, 78, 71]) }));
+vi.mock("../../worker/og", () => ({ loadFonts: async () => [], renderPng: async () => new Uint8Array([137, 80, 78, 71]) }));
 
 // 0246 bounce 2: a burst of cold ticker sheets took the worker down with Cloudflare 1102. Measured in workerd itself
 // (scripts/sheet-cpu.mjs), in the state production was in (Nasdaq 520 for ~6 days, so no window day cached anywhere):

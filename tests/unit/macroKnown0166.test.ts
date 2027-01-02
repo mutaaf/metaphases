@@ -3,7 +3,7 @@ import worker from "../../worker/index";
 import { macroKnownThrough, macroUnpublishedOn, macroUnpublishedRange } from "../../shared/macroGap";
 import type { MacroResponse } from "../../shared/types";
 
-vi.mock("../../worker/og", () => ({ renderPng: async () => new Uint8Array([137, 80, 78, 71]) }));
+vi.mock("../../worker/og", () => ({ loadFonts: async () => [], renderPng: async () => new Uint8Array([137, 80, 78, 71]) }));
 
 // 0166: FRED's release-date feed stops at Dec 23 (it publishes 2027's schedule late), then nothing until the Jan 27
 // FOMC. The strip must say the dates aren't published yet, never look like a quiet stretch.

@@ -1,12 +1,12 @@
 ---
 id: 0254
 title: A ticker's share image (`/og/t/:sym.png`) answers 502 JSON "Too many subrequests" when the sheet is cold, so a link pasted into a chat can unfurl with no picture
-status: ready
+status: shipped
 priority: P1
 size: M
 lens: growth
 created: 2027-01-01
-pr:
+pr: 510
 by: critic
 ---
 

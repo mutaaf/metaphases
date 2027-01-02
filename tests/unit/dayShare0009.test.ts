@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker, { shareMeta } from "../../worker/index";
+import { siteCardPng } from "../../worker/ogFallback";
 // resvg's wasm doesn't load in node: the PNG step is stubbed, everything before it is real.
-vi.mock("../../worker/og", () => ({ renderPng: async () => new Uint8Array([137, 80, 78, 71]) }));
+vi.mock("../../worker/og", () => ({ loadFonts: async () => [], renderPng: async () => new Uint8Array([137, 80, 78, 71]) }));
 import { dayCardData, dayCardInRange, dayCardLine, dayCardSvg, dayLabel } from "../../shared/dayCard";
 import { isRealDay, SHARE_DAY } from "../../shared/dayPath";
 import { isDeepLink } from "../../src/lib/deepLink";
@@ -81,6 +82,8 @@ class MemCache {
   async put(req: Request, res: Response) { this.store.set(req.url, await res.text()); }
   async delete(req: Request) { return this.store.delete(req.url); }
 }
+// 0254: the site card comes from the bundle (no subrequest), not env.ASSETS.
+const siteCard = async (r: Response) => r.headers.get("Content-Type") === "image/png" && Buffer.from(await r.arrayBuffer()).equals(Buffer.from(siteCardPng()));
 const env = { FINNHUB_API_KEY: "k", FRED_API_KEY: "k", ASSETS: { fetch: async () => new Response("fallback-og", { headers: { "Content-Type": "image/png" } }) } } as any;
 let waits: Promise<unknown>[] = [];
 const ctx = { waitUntil: (p: Promise<unknown>) => { waits.push(p); }, passThroughOnException() {} } as any;
@@ -148,10 +151,10 @@ describe("0009 through the worker", () => {
     const m = await meta("/d/2027-01-05"); // three months back from Apr 13 2027
     expect(m?.title).toBe("Earnings on Tuesday, January 5 · Metaphases");
     expect(m?.image).toBeUndefined();
-    expect(await (await get("/og/d/2027-01-05.png")).text()).toBe("fallback-og");
-    expect(await (await get("/og/d/2029-01-05.png")).text()).toBe("fallback-og");
+    expect(await siteCard(await get("/og/d/2027-01-05.png"))).toBe(true);
+    expect(await siteCard(await get("/og/d/2029-01-05.png"))).toBe(true);
   });
   it("an /og/d/ image for a date that isn't real falls back to the site card", async () => {
-    expect(await (await get("/og/d/2026-13-45.png")).text()).toBe("fallback-og");
+    expect(await siteCard(await get("/og/d/2026-13-45.png"))).toBe(true);
   });
 });

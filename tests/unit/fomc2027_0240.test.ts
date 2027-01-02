@@ -5,7 +5,7 @@ import { macroKnownThrough, macroUnpublishedOn, macroUnpublishedRange } from "..
 import type { MacroResponse } from "../../shared/types";
 import macroFixture from "../fixtures/macro.json" with { type: "json" };
 
-vi.mock("../../worker/og", () => ({ renderPng: async () => new Uint8Array([137, 80, 78, 71]) }));
+vi.mock("../../worker/og", () => ({ loadFonts: async () => [], renderPng: async () => new Uint8Array([137, 80, 78, 71]) }));
 
 // 0240: the Fed's revised tentative 2027 schedule (press release 2026-11-12) and its SEP markers
 // (federalreserve.gov/monetarypolicy/fomccalendars.htm, updated 2026-12-09). Decision day = second day of each

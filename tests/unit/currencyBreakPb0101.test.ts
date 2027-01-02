@@ -4,7 +4,7 @@ import { currencyBreak, sanitizeMetric } from "../../shared/currencyBreak";
 import { compassGrade } from "../../shared/grades";
 import type { TickerResponse } from "../../shared/types";
 
-vi.mock("../../worker/og", () => ({ renderPng: async () => new Uint8Array([137, 80, 78, 71]) }));
+vi.mock("../../worker/og", () => ({ loadFonts: async () => [], renderPng: async () => new Uint8Array([137, 80, 78, 71]) }));
 
 // 0101: when the feed's newest quarter is in another currency (dollars per ordinary share beside yuan quarters),
 // Finnhub's quarterly price-to-book is that quarter's book against the ADS price: about the ADS ratio too high
