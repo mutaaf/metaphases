@@ -18,6 +18,8 @@ export interface TransferState {
   piggy: { started: string; holdings: PiggyHolding[]; history: Record<string, number> } | null;
   lessons: string[]; lessonDates: Record<string, string>; seenBadges: string[];
   me: number | null; league: LeaguePlayer[]; quest: string[]; questDone: boolean;
+  /** Market World stars by map node id (0037). Sent only when there are some, so older codes are unchanged. */
+  stars?: Record<string, number>;
 }
 
 /** FNV-1a 32-bit over the body's UTF-8, folded to 20 bits → 4 Crockford characters. */
@@ -52,6 +54,7 @@ export function transferPayload(st: TransferState) {
     me: st.me,
     lg: st.league.map((p) => encodeLeague(p)),
     g: guesses.map((g) => [g.s, g.d, g.pick === "miss" ? "m" : "b", g.price === "up" ? "u" : g.price === "down" ? "d" : "", g.at, res(g.result), res(g.priceResult)]),
+    ...(st.stars && Object.keys(st.stars).length ? { s: Object.entries(st.stars).sort(([a], [b]) => cmp(a, b)).map(([id, n]) => [id, n]) } : {}),
     p: st.piggy && {
       st: st.piggy.started,
       h: st.piggy.holdings.map((h) => [h.s, h.coins, h.shares, h.start]),

@@ -18,6 +18,14 @@ describe("Move my progress codes", () => {
     expect(r.payload.qd).toBe(1);
   });
 
+  it("carries Market World stars only when there are some (0037), so older codes stay byte-identical", () => {
+    const none = decodeTransfer(encodeTransfer({ ...empty, stars: {} }));
+    expect(none.ok && "s" in none.payload).toBe(false);
+    expect(encodeTransfer({ ...empty, stars: {} })).toBe(encodeTransfer(empty));
+    const r = decodeTransfer(encodeTransfer({ ...empty, stars: { "coast-boss": 2, "canyon-build": 3 } }));
+    expect(r.ok && (r.payload as { s?: unknown }).s).toEqual([["canyon-build", 3], ["coast-boss", 2]]);
+  });
+
   it("is found inside pasted text and survives line breaks", () => {
     const code = encodeTransfer(TRANSFER_SAMPLE);
     const pasted = `here you go:\n${code.slice(0, 40)}\n${code.slice(40)}  thanks!`;

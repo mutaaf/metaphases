@@ -33,6 +33,7 @@ import { isLeagueLinkCode, isLinkId } from "../../shared/kidsLinks";
 import { PrivacyPage } from "./KidsPrivacy";
 import { SupportPage } from "./KidsSupport";
 import { WhyCard } from "./KidsWhy";
+import { BossPage, mapPoints, WorldPage } from "./KidsWorld";
 import { guessLearn, guessReveal, piggyTip } from "../../shared/kidsCoach";
 import { growRows } from "../../shared/kidsPacks";
 import { groupFor } from "../../shared/kidsWhy";
@@ -181,7 +182,7 @@ function QuizCard({ q, seed }: { q: Quiz; seed: number }) {
 function useRecap(): Recap | null {
   const st = useKids();
   const today = todayISO();
-  const points = pointsFor(progressOf(st));
+  const points = pointsFor(progressOf(st)) + mapPoints(st);
   return useMemo(() => buildRecap({ guesses: st.guesses, lessonDates: st.lessonDates, piggy: st.piggy, points, level: levelFor(points).index }, today), [st, today, points]);
 }
 
@@ -660,6 +661,11 @@ function SchoolPage() {
         <div><span className="k-eyebrow">{lessons.length} of {LESSONS.length} done · about a minute each</span><h1>Moon <em>School</em></h1></div>
       </header>
       <StartHere />
+      <button className="k-world-link" onClick={() => navigate("/kids/world")}>
+        <span className="k-upnext-emoji" aria-hidden>🗺️</span>
+        <span className="k-starthere-t"><span className="k-eyebrow">The map</span><b>Market World</b><small>Cross seven lands and earn stars</small></span>
+        <span className="k-starthere-go" aria-hidden>→</span>
+      </button>
       {next && (
         <button className="k-upnext" onClick={() => navigate(`/kids/school/${next.id}`)}>
           <span className="k-upnext-emoji" aria-hidden>{next.emoji}</span>
@@ -1277,7 +1283,7 @@ export default function KidsApp() {
   const path = appPath();
   const st = useKids();
   const [gate, setGate] = useState(false);
-  const points = pointsFor(progressOf(st));
+  const points = pointsFor(progressOf(st)) + mapPoints(st);
   const lvl = levelFor(points);
   useEffect(() => { if (!path.endsWith("/print")) document.title = path === "/kids/privacy" ? "Privacy policy · Moon Club and Metaphases Kids" : path === "/kids/support" ? "Moon Club help & support" : "Metaphases Kids: the Market Moon Club"; window.scrollTo({ top: 0 }); }, [path]);
   const lessonId = path.match(/^\/kids\/school\/([a-z-]+)(\/print)?$/);
@@ -1286,12 +1292,15 @@ export default function KidsApp() {
   // Deep links (shared/kidsLinks.ts): the same URLs open Moon Club when it's installed.
   const leagueCode = path.match(/^\/kids\/league\/([^/]+)$/)?.[1];
   const packId = path.match(/^\/kids\/pack\/([^/]+)$/)?.[1];
+  const bossId = path.match(/^\/kids\/world\/boss\/([a-z0-9-]+)$/)?.[1];
   const body =
     path === "/kids/guess" ? <GuessPage /> :
     path === "/kids/piggy" ? <PiggyPage /> :
     path === "/kids/school" ? <SchoolPage /> :
     lesson ? <LessonPage key={lesson.id} lesson={lesson} /> :
     path === "/kids/ask" ? <AskPage /> :
+    path === "/kids/world" ? <WorldPage /> :
+    bossId ? <BossPage key={bossId} regionId={bossId} /> :
     path === "/kids/start" ? <QuestPage key={location.search} /> :
     path === "/kids/grownups" ? <GrownUps /> :
     path === "/kids/app" ? <AppPage Gate={ParentGate} /> :

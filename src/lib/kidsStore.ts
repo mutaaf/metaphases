@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from "react";
 import type { Guess, PiggyHolding } from "../../shared/kids";
 import type { LeaguePlayer } from "../../shared/kidsWeek";
+import { earn } from "../../shared/kidsWorld";
 
 export interface Piggy { started: string; holdings: PiggyHolding[]; history: Record<string, number> }
 export interface KidsState {
@@ -15,10 +16,12 @@ export interface KidsState {
   recapSeen: string | null;
   /** Luna's Lemonade Stand: finished stages, and whether the whole quest is done. */
   quest: string[]; questDone: boolean;
+  /** Market World (0037): stars games and bosses earned, by map node id (0–3, only ever up). */
+  stars: Record<string, number>;
 }
 
 const KEY = "metaphases:kids:v1";
-const DEFAULT: KidsState = { guesses: [], piggy: null, lessons: [], seenBadges: [], lessonDates: {}, me: null, league: [], recapSeen: null, quest: [], questDone: false };
+const DEFAULT: KidsState = { guesses: [], piggy: null, lessons: [], seenBadges: [], lessonDates: {}, me: null, league: [], recapSeen: null, quest: [], questDone: false, stars: {} };
 
 let state: KidsState = (() => {
   try { const raw = localStorage.getItem(KEY); if (raw) return { ...DEFAULT, ...JSON.parse(raw) }; } catch {}
@@ -56,5 +59,6 @@ export const kids = {
   closeRecap(monday: string) { set({ recapSeen: monday }); },
   questStage(id: string) { if (!state.quest.includes(id)) set({ quest: [...state.quest, id] }); },
   finishQuest() { set({ questDone: true }); },
+  earnStars(node: string, n: number) { const stars = earn(state.stars, node, n); if (stars[node] !== state.stars?.[node]) set({ stars }); },
   seeBadges(ids: string[]) { set({ seenBadges: Array.from(new Set([...state.seenBadges, ...ids])) }); },
 };
