@@ -158,11 +158,11 @@ describe("/api/ticker: a projected next report after a print (TGT/TJX, 0086)", (
     r.history.filter((h: any) => REPORTS.includes(h.date)).forEach((h: any) => expect(h.session).toBe("amc"));
   });
 
-  it("a date within three weeks with a session (not projected) is never altered", async () => {
+  it("a date within three weeks with a session is never altered", async () => {
     stub([{ date: LAST, hour: "bmo" }, { date: "2026-12-03", hour: "amc" }], closes(BMO_DAY, BMO_NEXT));
     const r = await sheet();
     expect(r.next).toMatchObject({ date: "2026-12-03", session: "amc" });
-    expect(r.next.projected).toBeUndefined();
+    expect(r.next.projected).toBe(true); // 0251 bounce 1: no company date and no Nasdaq listing that day, so still projected
     expect(r.next.hs).toBeUndefined();
   });
 

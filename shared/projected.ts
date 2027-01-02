@@ -24,16 +24,27 @@ export function isProjected(r: { date: string; session: string; source?: string 
 }
 
 /**
- * 0251: the session that counts as evidence of an announced date. The company's usual time from its filings (`hs: "h"`),
- * standing in for the feed's placeholder, is not: J.B. Hunt's "after close" on a feed Jan 13 read as "JBHT reports Wed,
- * Jan 13 after the close" 13 days out, though it hadn't announced. Only Nasdaq listing the report that same day (a second
- * current calendar) lets such a row read as dated inside the confirm horizon. A company date (`source`) is confirmed anyway.
- * One rule for the calendar row (`eventProjected`) and the sheet's `next.projected` (worker), so both surfaces agree.
+ * 0251 (bounce 1): a feed date is dated only on evidence. A session alone is not evidence inside the confirm horizon:
+ * Finnhub carries timed placeholders for companies that announce about ten days ahead (J.B. Hunt "Wed, Jan 13 after the
+ * close" and Intel "Wed, Jan 20 after the close", neither announced, both habitual Thursday reporters). Before the report
+ * day a feed row (no company `source`) reads as dated only when Nasdaq's calendar, a second current source, lists it on
+ * that same day (`nasdaqSameDay`), and then only inside the horizon and with a session (`isProjected`). Otherwise it is
+ * projected: "expected around … (not yet confirmed)". Nasdaq not answering fails closed to projected. One rule for the
+ * calendar row (`eventProjected`), the sheet's `next.projected` and the ICS (worker), so every surface agrees.
  */
-export const evidenceSession = (session: string, hs: string | undefined, nasdaqSameDay: boolean): string => (hs === "h" && !nasdaqSameDay ? "" : session);
+export function isUnconfirmed(r: { date: string; session: string; source?: string | null }, today: string, nasdaqSameDay: boolean): boolean {
+  if (r.source || !r.date || r.date <= today) return false;
+  return !nasdaqSameDay || isProjected(r, today);
+}
+
+/** A calendar row Nasdaq lists on its own day: the same day and time (`x: "agree"`), the same day at a contested time
+ *  (`differs` with no other day), or a session Nasdaq's day gave (`hs: "n"`, the 0104 lead, unless a check says otherwise). `xf` sits on Nasdaq's day
+ *  over the feed's and is its own case. */
+export const listedSameDay = (e: { d: string; x?: string; xd?: string; hs?: string }) =>
+  e.x === "agree" || (e.x === "differs" && (!e.xd || e.xd === e.d)) || (e.hs === "n" && !e.x);
 
 /** The calendar row form (`d`, `h`, `o`). */
-export const eventProjected = (e: { d: string; h: string; o?: string; fh?: string; c?: string; xf?: 1; hb?: 1; hs?: string; x?: string }, today: string) => !!e.c || (!!e.xf && !e.o) || isProjected({ date: e.d, session: e.hb ? "" : evidenceSession(e.fh || e.h, e.hs, e.x === "agree"), source: e.o }, today);
+export const eventProjected = (e: { d: string; h: string; o?: string; fh?: string; c?: string; xf?: 1; hb?: 1; hs?: string; x?: string; xd?: string }, today: string) => !!e.c || (!!e.xf && !e.o) || isUnconfirmed({ date: e.d, session: e.hb ? "" : e.fh || e.h, source: e.o }, today, listedSameDay(e));
 // `hb` (0207): the feed gave no time and the company's filings filled the usual one (`hs: "h"`): the blank feed time is
 // still the evidence that the date is a projection, so the filled session never makes the row read as confirmed.
 // `fh` (0062): a row whose session the two calendars contest shows h "" but still carries the feed's session,

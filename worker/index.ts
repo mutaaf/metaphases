@@ -28,7 +28,7 @@ import { actualCurrency, actualsSplit, revenueActualOff, epsIn, estimateCurrency
 import { currencyBreak, dropsPb, sanitizeMetric, withoutOff } from "../shared/currencyBreak";
 import { companyCurrencyPairs, periodEnd, rateOn } from "../shared/adrPairs";
 import { ADS_SHARES, adsMemoEntry, adsMemoKey, fromAdsMemo, mergeAdsMemo, onAdsBasis, restoreAdsReports, type AdsMemo } from "../shared/adsBasis";
-import { evidenceSession, isProjected } from "../shared/projected";
+import { isProjected, isUnconfirmed, listedSameDay } from "../shared/projected";
 import { buildIcs, cardSvg, quartersFrom, shapeChart, nyDate, type IcsItem } from "../shared/depth";
 import { closedDayReport, contestedSession, isContested, pastSession, projectedSession, reactionMove, sessionHabit, typicalMove, usualSession } from "../shared/reaction";
 import { applyPreReport, calendarFeedActual, feedActualsSplit, snapIsBar, epsVerdict, epsJudged, fillMovedFigures, isReit, judgeReaction, matchQuarters, moveEstimatesDisagree, nasdaqHistoryOffBasis, reitEstimateOffBasis, sameActual, nasdaqDayActuals, nasdaqDayEps, needsEpsBasis, periodKey, pickConsensus, sameEpsUnit, type EstSnapshot } from "../shared/compare";
@@ -53,7 +53,7 @@ import { periodEndOf, periodWords } from "../shared/quarterLabel";
 import { alreadyReported, daysApart, isDated, lookbackDays, LOOKBACK_DAYS, tickerShareTitle, tradingDaysSince, nqDate, passedQuarter, SAME_REPORT_AFTER, skippedQuarter, undatedQuarter, filedCadence, unlistedQuarter, filedQuarterly, FILED_FRESH_DAYS } from "../shared/pending";
 import { beatRecord, estWord, JUST_DAYS, pendingLine, reportedCard, reportedLine, recordLine, reportOutcome, sessionPassed, surprisePct, tickerShareDesc, type DayRow, type Outcome } from "../shared/reported";
 import { holdUnchecked, settleContested, shownSession } from "../shared/contestedTime";
-import { applyLeads, leadFor, LEAD_MEMO_DAYS, nasdaqSessionLeads, noteLead, type SessionLeads } from "../shared/sessionLead";
+import { applyLeads, leadFor, unsettledFor, LEAD_MEMO_DAYS, nasdaqSessionLeads, noteLead, type SessionLeads } from "../shared/sessionLead";
 import { applyMemos, contestsIn, dayStanding, memoCross, noteContests, windowCovered, XMEMO_DAYS, type XMemos } from "../shared/contestMemo";
 import { leadIns, leadRows, leadsNasdaq } from "../shared/leadDay";
 import { buildIndex, companyDayFill, crossCheck, crossOne, keepNasdaq, nasdaqDaySessions, withDay, windowDays, windowEnd, XCHECK_REACH, type Cross, type NqDay, type NqWindow } from "../shared/crossCheck";
@@ -2845,16 +2845,21 @@ async function buildTicker(symbol: string, env: Env, ctx: ExecutionContext): Pro
   const closed = upNext && !upNext.source && !pending ? closedDay(upNext.date) : null;
   const longDay = (d: string) => fmtDay(d, { weekday: "long", month: "short", day: true });
   const out = reported || duePending || checking || latest;
-  // 0251: the filings' usual time over the feed's contradicting one is no evidence of a date unless Nasdaq lists the report
-  // that day, inside the cross-check window, as the calendar row reads it (`x: "agree"`,
-  // `eventProjected`). The on-demand day read reaches further than the window, so it only counts inside it: otherwise a
-  // 19-day-out row read projected on the calendar and dated on the sheet. The habit contradicting the feed counts even
-  // when the sheet kept the feed's time (Nasdaq listed the feed's time outside the window), as the calendar takes the habit.
-  const habitOverFeed = !!upNext && !upNext.source && (upNext.hs === "h" || (upNext === nextE && !!filedHabit && (fhNextHour === "bmo" || fhNextHour === "amc") && fhNextHour !== filedHabit));
-  // Beyond the window, only Nasdaq listing the filings' own time counts: the calendar takes that through the remembered
-  // lead (0104, `hs: "n"`), so both surfaces settle on dated.
-  const nqAgrees = !!upNext && upNext === nextE && nqOnNext !== undefined && (upNext.date <= windowEnd(today) || (!!filedHabit && nqOnNext === filedHabit));
-  const projected = !!upNext && !pending && !duePending && !closed && isProjected({ date: upNext.date, session: evidenceSession(upNext.hour || "", habitOverFeed ? "h" : upNext.hs, nqAgrees), source: upNext.source }, today);
+  // 0251 (bounce 1): a feed date is dated only when Nasdaq lists the report that same day (`isUnconfirmed`), as the
+  // calendar row reads it (`x: "agree"` or a same-day contest, `eventProjected`). A session alone, the feed's or the
+  // filings' usual time, is no evidence: J.B. Hunt and Intel carried timed placeholders 12 and 19 days out, unannounced.
+  // The on-demand day read reaches further than the window, so it only counts inside it, except where Nasdaq lists the
+  // filings' own time against the feed's: that contest is remembered as a lead (0104) the calendar applies, so both
+  // surfaces settle on dated. Nasdaq agreeing with the feed out there leaves no memo, so the calendar can't see it: projected.
+  const sheetNqLoaded = !!upNext && (!!nqNextDay || !!nqWin?.loaded.includes(upNext.date));
+  let nqAgrees = !!upNext && ((upNext === nextE && nqOnNext !== undefined && (upNext.date <= windowEnd(today) || (!!filedHabit && nqOnNext === filedHabit && isContested(fhNextHour, nqOnNext)))) || upNext.hs === "n");
+  // Review: Nasdaq's day not read on this request (down, or a cold colo): the calendar applies a remembered verdict for the
+  // row (`applyLeads`: a lead or an unsettled contest, both a same-day listing), so the sheet counts the same memo.
+  if (!nqAgrees && upNext && upNext === nextE && !upNext.source && upNext.date > today && !sheetNqLoaded && (fhNextHour === "bmo" || fhNextHour === "amc")) {
+    const memos = await readLeads(env);
+    nqAgrees = !!(leadFor(memos, symbol, upNext.date, fhNextHour, today) || unsettledFor(memos, symbol, upNext.date, fhNextHour, today));
+  }
+  const projected = !!upNext && !pending && !duePending && !closed && isUnconfirmed({ date: upNext.date, session: upNext.hour || "", source: upNext.source }, today, nqAgrees);
   // 0015: name Nasdaq's day when it lists the next report elsewhere (the date itself stays the feed's).
   let nqNext: { date: string; session: Session } | undefined = skipContested ?? undefined;
   if (upNext && upNext === nextE && !duePending && !pending && !reported && !upNext.source && !closed) {
@@ -3735,8 +3740,10 @@ async function ics(url: URL, env: Env, ctx: ExecutionContext): Promise<Response>
         }
       }
       // 0099: the feed's timeless projection against Nasdaq's timed listing elsewhere: Nasdaq's day, still tentative.
+      // 0251 (bounce 1): `projected` below (STATUS:TENTATIVE) unless the company dated it or Nasdaq lists that same day, as
+      // on the calendar and the sheet. Nasdaq not answering (`c` null) fails closed.
       const lead = c?.x === "differs" && c.xd && !closedDay(e.date) && leadsNasdaq({ date: e.date, session: feedH, source: e.source }, { date: c.xd, session: c.xh ?? "" }, today) ? { date: c.xd, session: c.xh! } : null;
-      items.push({ symbol: sym, name: U[sym]?.n ?? sym, date: lead?.date ?? e.date, session: lead ? "" : sl ? sl.h : contestedH ? "" : feedH, ...((sl || nqFill || filedH || filedDated) && !lead ? { expected: true } : {}), quarter: e.quarter, year: e.year, epsE: shareEps(sym, e.epsEstimate ?? null), cur: U[sym]?.ec, ...(estimateBasis(EPS_BASIS, sym) ? { estTag: BASIS_LABEL[estimateBasis(EPS_BASIS, sym)!.estimate] } : {}), url: `${SITE}${BASE}/t/${sym}`, ...(!e.source && closedDay(e.date) ? { closed: closedDay(e.date)! } : {}), ...(lead || isProjected({ date: e.date, session: e.hour || "", source: e.source }, today) ? { projected: true } : {}) });
+      items.push({ symbol: sym, name: U[sym]?.n ?? sym, date: lead?.date ?? e.date, session: lead ? "" : sl ? sl.h : contestedH ? "" : feedH, ...((sl || nqFill || filedH || filedDated) && !lead ? { expected: true } : {}), quarter: e.quarter, year: e.year, epsE: shareEps(sym, e.epsEstimate ?? null), cur: U[sym]?.ec, ...(estimateBasis(EPS_BASIS, sym) ? { estTag: BASIS_LABEL[estimateBasis(EPS_BASIS, sym)!.estimate] } : {}), url: `${SITE}${BASE}/t/${sym}`, ...(!e.source && closedDay(e.date) ? { closed: closedDay(e.date)! } : {}), ...(lead || isUnconfirmed({ date: e.date, session: e.hour || "", source: e.source }, today, !!sl || (!!c && listedSameDay({ d: e.date, ...c }))) ? { projected: true } : {}) });
     }
   });
   items.sort((a, b) => cmp(a.date, b.date));

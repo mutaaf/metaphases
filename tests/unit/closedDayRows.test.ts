@@ -12,7 +12,8 @@ const row = (s: string, d: string, h: "" | "bmo" | "amc" | "dmh", extra: Record<
 
 describe("eventProjected with c", () => {
   it("a holiday row with a session is projected (VEEV amc on Thanksgiving, 13 days out)", () => {
-    expect(eventProjected(row("VEEV", "2026-11-26", "amc"), "2026-11-13")).toBe(false); // without c: a dated session
+    expect(eventProjected(row("VEEV", "2026-11-26", "amc", { x: "agree" }), "2026-11-13")).toBe(false); // without c: a dated session Nasdaq lists that day
+    expect(eventProjected(row("VEEV", "2026-11-26", "amc", { x: "agree", c: "Thanksgiving" }), "2026-11-13")).toBe(true);
     expect(eventProjected(row("VEEV", "2026-11-26", "amc", { c: "Thanksgiving" }), "2026-11-13")).toBe(true);
   });
   it("still projected on the holiday itself, when date ≤ today would otherwise clear it", () => {

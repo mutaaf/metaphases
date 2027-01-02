@@ -175,9 +175,11 @@ describe("0207: applyFiledHabit and eventProjected with the blank-feed mark", ()
     expect(statedSession({ h: "amc" })).toBe("amc");
     expect(weekContext([a], null, "2027-01-25", "2027-01-29", TODAY).events[0].h).toBe("");
   });
-  it("the mark keeps a date inside the confirm horizon projected; a timed feed row there isn't", () => {
+  it("the mark keeps a date inside the confirm horizon projected; a timed feed row Nasdaq lists that day isn't", () => {
     expect(eventProjected({ d: "2027-01-05", h: "amc", hb: 1 }, TODAY)).toBe(true);
-    expect(eventProjected({ d: "2027-01-05", h: "amc" }, TODAY)).toBe(false);
+    expect(eventProjected({ d: "2027-01-05", h: "amc", hb: 1, x: "agree" }, TODAY)).toBe(true); // the blank feed time still decides
+    expect(eventProjected({ d: "2027-01-05", h: "amc", x: "agree" }, TODAY)).toBe(false);
+    expect(eventProjected({ d: "2027-01-05", h: "amc" }, TODAY)).toBe(true); // 0251 bounce 1: no Nasdaq listing
     expect(eventProjected({ d: TODAY, h: "amc", hb: 1 }, TODAY)).toBe(false); // the report day speaks for itself (0039)
   });
 });
